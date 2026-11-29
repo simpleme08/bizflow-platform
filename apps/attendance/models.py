@@ -3,6 +3,7 @@ from datetime import timedelta
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.core.files.storage import storages
 from django.utils import timezone
 
 from apps.core.models import BaseModel
@@ -31,8 +32,8 @@ class AttendanceRecord(BaseModel):
     attendance_date = models.DateField()
     time_in = models.DateTimeField(null=True, blank=True)
     time_out = models.DateTimeField(null=True, blank=True)
-    clock_in_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', null=True, blank=True)
-    clock_out_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', null=True, blank=True)
+    clock_in_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', storage=storages['attendance_proofs'], null=True, blank=True)
+    clock_out_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', storage=storages['attendance_proofs'], null=True, blank=True)
     late_minutes = models.PositiveIntegerField(default=0)
     undertime_minutes = models.PositiveIntegerField(default=0)
     overtime_minutes = models.PositiveIntegerField(default=0)
