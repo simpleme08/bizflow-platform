@@ -129,18 +129,11 @@ if STORAGE_BACKEND == 's3':
     STORAGES = {
         'default': {'BACKEND': 'storages.backends.s3.S3Storage'},
         'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
-        # Attendance proofs use unique UUID filenames and skip S3 HEAD checks,
-        # which Supabase may reject for private objects despite upload access.
-        'attendance_proofs': {
-            'BACKEND': 'storages.backends.s3.S3Storage',
-            'OPTIONS': {'file_overwrite': True},
-        },
     }
 else:
     STORAGES = {
         'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
         'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
-        'attendance_proofs': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
     }
 
 SECURE_SSL_REDIRECT = ENVIRONMENT == 'production'
