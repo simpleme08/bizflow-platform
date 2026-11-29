@@ -1,99 +1,200 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Employee Self-Service | BizFlow HRIS</title>
 <link rel="stylesheet" href="/static/adminlte/plugins/fontawesome-free/css/all.min.css">
 <link rel="stylesheet" href="/static/css/custom.css">
 <style>
-.ess-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.ess-metric{min-height:118px}
-.ess-profile{display:grid;grid-template-columns:84px 1fr;gap:20px;align-items:center}
-.ess-avatar{width:76px;height:76px;border-radius:22px;display:grid;place-items:center;background:linear-gradient(135deg,#64d9ff,#8077ff);color:#07111f;font-size:1.8rem}
-.ess-detail-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin-top:18px}
-.ess-detail{padding:13px 14px;border:1px solid var(--biz-line);border-radius:12px;background:#f9fbfd}
-.ess-detail span{display:block;color:var(--biz-muted);font-size:.62rem;font-weight:800;text-transform:uppercase;letter-spacing:.06em}
-.ess-detail strong{display:block;margin-top:4px;font-size:.82rem}
-.ess-table{width:100%;border-collapse:collapse}
-.ess-table th,.ess-table td{padding:11px 12px;border-bottom:1px solid var(--biz-line);text-align:left;font-size:.7rem}
-.ess-table th{background:#f2f6f9;color:#40566d;font-size:.62rem;text-transform:uppercase;letter-spacing:.05em}
-.ess-table tr:last-child td{border-bottom:0}
-.ess-section{margin-top:16px;min-width:0}
-.ess-profile,.ess-grid,.ess-detail-grid,.floot-grid>*{min-width:0}
+:root{--ess-ink:#172b4d;--ess-muted:#718096;--ess-line:#e5ebf3;--ess-blue:#2867d8;--ess-surface:#fff;--ess-soft:#f5f8fc}
+.ess-page{max-width:1320px;margin:0 auto;padding-bottom:42px;color:var(--ess-ink)}
+.ess-page *{box-sizing:border-box;min-width:0}
+.ess-heading{display:flex;justify-content:space-between;align-items:flex-end;gap:20px;margin:10px 0 22px}
+.ess-kicker{font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:#4775b8;margin-bottom:7px}
+.ess-heading h1{font-size:clamp(1.65rem,3vw,2.25rem);font-weight:800;letter-spacing:-.04em;margin:0;color:#14294a}
+.ess-heading p{margin:7px 0 0;color:var(--ess-muted);font-size:.92rem}
+.ess-date{white-space:nowrap;color:#536782;font-size:.78rem;font-weight:700;background:#eef4fc;border:1px solid #dce8f7;border-radius:999px;padding:9px 13px}
+.ess-card{background:var(--ess-surface);border:1px solid var(--ess-line);border-radius:17px;box-shadow:0 5px 20px rgba(28,54,92,.045)}
+.ess-profile-card{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(300px,.85fr);gap:24px;padding:23px 25px;align-items:center;position:relative;overflow:hidden}
+.ess-profile-card:after{content:"";position:absolute;width:260px;height:260px;border-radius:50%;background:radial-gradient(circle,rgba(76,139,231,.11),transparent 68%);right:20%;top:-170px;pointer-events:none}
+.ess-profile-main{display:flex;align-items:center;gap:17px;position:relative;z-index:1}
+.ess-avatar{width:68px;height:68px;flex:0 0 68px;border-radius:20px;display:grid;place-items:center;background:linear-gradient(145deg,#d8eaff,#e9e7ff);color:#2d5eb3;font-size:1.65rem}
+.ess-profile-main h2{font-size:1.2rem;font-weight:800;margin:0;color:#1a3154}
+.ess-profile-main p{font-size:.83rem;color:var(--ess-muted);margin:5px 0 0}
+.ess-profile-details{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;position:relative;z-index:1}
+.ess-detail{padding:11px 12px;border:1px solid #e9eef5;border-radius:11px;background:#f9fbfe}
+.ess-detail span{display:block;color:#7b8ba1;font-size:.59rem;font-weight:800;text-transform:uppercase;letter-spacing:.07em}
+.ess-detail strong{display:block;margin-top:5px;font-size:.76rem;color:#263d5e;overflow-wrap:anywhere}
+.ess-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0}
+.ess-stat{padding:17px 18px;display:flex;align-items:center;gap:13px;min-height:102px}
+.ess-stat-icon{width:42px;height:42px;flex:0 0 42px;border-radius:13px;display:grid;place-items:center;font-size:1rem;background:#edf4ff;color:#3471cf}
+.ess-stat:nth-child(2) .ess-stat-icon{background:#fff4e8;color:#d1842c}
+.ess-stat:nth-child(3) .ess-stat-icon{background:#f1edff;color:#7656c9}
+.ess-stat:nth-child(4) .ess-stat-icon{background:#e9f8f1;color:#279267}
+.ess-stat-label{font-size:.68rem;color:#74849a;font-weight:700}
+.ess-stat-value{display:block;font-size:1.28rem;line-height:1.3;font-weight:800;color:#1a3154;margin-top:3px;overflow-wrap:anywhere}
+.ess-stat-note{font-size:.65rem;color:#9aa6b6;margin-top:2px}
+.ess-columns{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);gap:16px;margin-top:16px;align-items:stretch}
+.ess-panel{padding:19px 20px;min-width:0}
+.ess-panel-head{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:15px}
+.ess-panel-head h2{font-size:.98rem;font-weight:800;margin:0;color:#1b3152}
+.ess-panel-head p{font-size:.72rem;color:#8592a5;margin:5px 0 0}
+.ess-panel-link{font-size:.72rem;font-weight:800;color:var(--ess-blue);white-space:nowrap}
+.ess-mini-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin-bottom:15px}
+.ess-mini{padding:10px 11px;background:var(--ess-soft);border:1px solid #edf1f6;border-radius:10px}
+.ess-mini span{display:block;font-size:.58rem;text-transform:uppercase;letter-spacing:.05em;color:#7d8ca1;font-weight:800}
+.ess-mini strong{display:block;font-size:.88rem;color:#233b5d;margin-top:4px}
 .ess-table-wrap{width:100%;min-width:0;overflow-x:auto;-webkit-overflow-scrolling:touch}
-.ess-schedule-toolbar>*{min-width:0;max-width:100%}
-.ess-schedule-tabs{flex-wrap:wrap}
-.ess-schedule-nav{flex-wrap:wrap}
-.ess-payroll-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;align-items:center}
-.ess-payroll-summary>*{min-width:0}
-@media(max-width:980px){.ess-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ess-detail-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.ess-payroll-summary{grid-template-columns:1fr 1fr}}
-@media(max-width:650px){.ess-grid,.ess-detail-grid,.ess-payroll-summary{grid-template-columns:1fr}.ess-profile{grid-template-columns:1fr;text-align:center}.ess-avatar{margin:auto}.ess-table{min-width:560px}.ess-schedule-nav strong{min-width:0;flex:1}.ess-schedule-toolbar{align-items:flex-start}.ess-schedule-nav{width:100%;justify-content:space-between}}
-
-.ess-schedule-panel{margin-top:18px;background:linear-gradient(135deg,rgba(255,255,255,.92),rgba(237,245,255,.88));border:1px solid rgba(255,255,255,.8);box-shadow:0 14px 36px rgba(25,67,125,.10);backdrop-filter:blur(16px);border-radius:18px;padding:20px}
-.ess-schedule-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:12px 0 16px}
-.ess-schedule-tabs{display:flex;gap:6px;padding:4px;background:#eaf1fc;border-radius:12px}
-.ess-schedule-tabs button,.ess-schedule-nav button{border:0;border-radius:9px;padding:8px 14px;font-weight:700;color:#304563;background:transparent;cursor:pointer}
-.ess-schedule-tabs button[aria-pressed=true]{background:linear-gradient(135deg,#1677ee,#5757e8);color:#fff;box-shadow:0 5px 14px rgba(34,105,220,.25)}
-.ess-schedule-nav{display:flex;align-items:center;gap:8px}.ess-schedule-nav button{background:#fff;border:1px solid #dce7f6}.ess-schedule-nav strong{min-width:180px;text-align:center;color:#182d50}
-.ess-today-card{padding:16px 18px;border-radius:14px;background:linear-gradient(120deg,#e7f1ff,#f1efff);border:1px solid #d6e5ff;margin-bottom:14px}
-.ess-today-card small{display:block;color:#536987;font-weight:700;text-transform:uppercase;letter-spacing:.06em}.ess-today-card strong{display:block;font-size:1.25rem;color:#16386c;margin-top:5px}
-.ess-schedule-table{width:100%;border-collapse:collapse}.ess-schedule-table th,.ess-schedule-table td{padding:12px;border-bottom:1px solid #e3ebf6;text-align:left;font-size:.78rem}.ess-schedule-table th{font-size:.65rem;text-transform:uppercase;color:#60738f;letter-spacing:.06em;background:#f4f7fc}.ess-shift-state{display:inline-block;padding:4px 9px;border-radius:99px;background:#e3f5ec;color:#14734a;font-size:.68rem;font-weight:800}.ess-shift-state.rest{background:#edf0f5;color:#637087}.ess-shift-state.exception,.ess-shift-state.cover{background:#fff1d9;color:#88570a}
-@media(max-width:650px){.ess-schedule-panel{padding:14px}.ess-schedule-toolbar{align-items:flex-start}.ess-schedule-nav{width:100%;justify-content:space-between}.ess-schedule-table{min-width:560px}}
+.ess-table{width:100%;border-collapse:collapse}
+.ess-table th,.ess-table td{padding:10px 9px;border-bottom:1px solid #edf1f6;text-align:left;font-size:.69rem;white-space:nowrap}
+.ess-table th{background:#f7f9fc;color:#73839a;font-size:.59rem;text-transform:uppercase;letter-spacing:.06em;font-weight:800}
+.ess-table tr:last-child td{border-bottom:0}
+.ess-empty{text-align:center!important;color:#96a2b2;padding:22px!important;white-space:normal!important}
+.ess-status{display:inline-block;border-radius:999px;padding:4px 8px;font-size:.59rem;font-weight:800;background:#fff4dc;color:#9a6a16}
+.ess-status.approved{background:#e7f7ef;color:#218158}.ess-status.rejected{background:#ffeded;color:#b84a4a}
+.ess-attendance-panel,.ess-leave-panel{height:100%}
+.ess-schedule{margin-top:16px;padding:20px}
+.ess-schedule-toolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin:14px 0}
+.ess-tabs{display:flex;gap:4px;padding:4px;background:#f0f4fa;border-radius:11px}
+.ess-tabs button,.ess-nav button{border:1px solid transparent;border-radius:8px;padding:8px 12px;font-size:.7rem;font-weight:800;color:#536782;background:transparent;cursor:pointer}
+.ess-tabs button[aria-pressed=true]{background:#fff;color:#245fbd;box-shadow:0 2px 7px rgba(30,62,108,.1)}
+.ess-nav{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.ess-nav button{background:#fff;border-color:#e3eaf3}
+.ess-nav strong{min-width:165px;text-align:center;font-size:.75rem;color:#304968}
+.ess-today{display:flex;align-items:center;justify-content:space-between;gap:15px;padding:14px 16px;background:linear-gradient(110deg,#edf5ff,#f5f3ff);border:1px solid #e0e9fa;border-radius:12px;margin-bottom:13px}
+.ess-today small{display:block;font-size:.59rem;text-transform:uppercase;letter-spacing:.07em;color:#6c7f9c;font-weight:800}
+.ess-today strong{display:block;margin-top:4px;font-size:.94rem;color:#244b83}
+.ess-today span{font-size:.7rem;color:#71839d;text-align:right}
+.ess-schedule-table{width:100%;border-collapse:collapse}
+.ess-schedule-table th,.ess-schedule-table td{padding:11px 10px;border-bottom:1px solid #edf1f6;text-align:left;font-size:.69rem;white-space:nowrap}
+.ess-schedule-table th{font-size:.59rem;text-transform:uppercase;color:#7a8ba1;letter-spacing:.06em;background:#f7f9fc}
+.ess-shift-state{display:inline-block;padding:4px 8px;border-radius:99px;background:#e7f7ef;color:#218158;font-size:.6rem;font-weight:800}
+.ess-shift-state.rest{background:#eef1f5;color:#718096}.ess-shift-state.exception,.ess-shift-state.cover{background:#fff3df;color:#96651a}
+.ess-payroll{margin-top:16px;padding:20px}
+.ess-payroll-content{display:grid;grid-template-columns:1fr 1fr auto;align-items:center;gap:18px;padding:15px 16px;background:#f7f9fd;border:1px solid #edf1f6;border-radius:12px}
+.ess-payroll-label{display:block;font-size:.6rem;text-transform:uppercase;letter-spacing:.06em;font-weight:800;color:#7b8ba1}
+.ess-payroll-value{display:block;margin-top:5px;font-size:.9rem;font-weight:800;color:#253d60}
+.ess-payroll-amount{font-size:1.35rem;color:#218158;font-weight:800}
+.ess-payroll-button{display:inline-flex;align-items:center;gap:8px;padding:10px 14px;border-radius:9px;background:#2867d8;color:#fff!important;font-size:.7rem;font-weight:800;text-decoration:none;white-space:nowrap}
+.ess-footnote{font-size:.67rem;color:#8794a7;margin:12px 0 0}
+@media(max-width:1000px){.ess-profile-card{grid-template-columns:1fr}.ess-profile-details{grid-template-columns:repeat(4,minmax(0,1fr))}.ess-columns{grid-template-columns:1fr}.ess-stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:650px){.ess-page{padding-left:0;padding-right:0}.ess-heading{align-items:flex-start;flex-direction:column;gap:10px}.ess-date{white-space:normal}.ess-profile-card{padding:17px}.ess-profile-main{align-items:flex-start}.ess-profile-details{grid-template-columns:repeat(2,minmax(0,1fr))}.ess-stats{gap:9px}.ess-stat{padding:13px;gap:9px;min-height:90px}.ess-stat-icon{width:35px;height:35px;flex-basis:35px}.ess-stat-value{font-size:1.05rem}.ess-panel,.ess-schedule,.ess-payroll{padding:15px}.ess-mini-stats{grid-template-columns:repeat(2,minmax(0,1fr))}.ess-tabs{width:100%;justify-content:space-between}.ess-nav{width:100%;justify-content:space-between}.ess-nav strong{min-width:0;flex:1}.ess-today{align-items:flex-start;flex-direction:column}.ess-today span{text-align:left}.ess-payroll-content{grid-template-columns:1fr 1fr}.ess-payroll-button{grid-column:1/-1;justify-content:center}.ess-table,.ess-schedule-table{min-width:540px}}
 </style>
 </head>
 <body>
 {% include "partials/app_nav.html" with active_page="ess" %}
-<main class="floot-shell">
-<div class="floot-back"><i class="fas fa-user-circle"></i> Employee self-service</div>
-<section class="floot-hero"><div><div class="floot-eyebrow">My workspace</div><h1>Employee Self-Service</h1><p class="page-subtitle">Your profile, attendance, leave, and payroll information in one place.</p></div><span class="floot-status success"><i class="fas fa-user-check"></i> ESS Portal</span></section>
-<section class="floot-panel">
-<div class="ess-profile"><div class="ess-avatar"><i class="fas fa-user"></i></div><div><h2 id="employeeName" style="margin:0;font-size:1.25rem">Loading profile…</h2><p id="employeePosition" class="page-subtitle" style="margin:5px 0 0">Employee</p><div class="ess-detail-grid"><div class="ess-detail"><span>Employee No.</span><strong id="employeeNumber">—</strong></div><div class="ess-detail"><span>Department</span><strong id="employeeDepartment">—</strong></div><div class="ess-detail"><span>Employment Type</span><strong id="employeeType">—</strong></div><div class="ess-detail"><span>Status</span><strong><span class="floot-status success">Active</span></strong></div></div></div></div>
-</section>
-<div class="ess-grid ess-section">
-<article class="floot-stat ess-metric"><span class="floot-stat-label">Days present</span><strong class="floot-stat-value" id="presentCount">0</strong><span class="text-muted">Attendance records</span></article>
-<article class="floot-stat ess-metric"><span class="floot-stat-label">Late records</span><strong class="floot-stat-value" id="lateCount">0</strong><span class="text-muted">Days with late time-in</span></article>
-<article class="floot-stat ess-metric"><span class="floot-stat-label">Pending leave requests</span><strong class="floot-stat-value" id="pendingLeave">0</strong></article>
-<article class="floot-stat ess-metric"><span class="floot-stat-label">Latest net pay</span><strong class="floot-stat-value" id="latestPay">PHP 0.00</strong></article>
-</div>
-<section class="floot-grid ess-section">
-<article class="floot-panel"><div class="panel-head"><h2>Attendance summary</h2><span>Current records</span></div><div class="ess-detail-grid" style="margin-top:0"><div class="ess-detail"><span>Late minutes</span><strong id="lateMinutes">0</strong></div><div class="ess-detail"><span>Undertime</span><strong id="undertime">0</strong></div><div class="ess-detail"><span>Overtime</span><strong id="overtime">0</strong></div><div class="ess-detail"><span>Approved leave</span><strong id="approvedLeave">0</strong></div></div></article>
-</section>
-<section class="floot-grid ess-section">
-<article class="floot-panel"><div class="panel-head"><h2>Recent attendance</h2><span>Latest records</span></div><div class="ess-table-wrap"><table class="ess-table"><thead><tr><th>Date</th><th>Status</th><th>In</th><th>Out</th></tr></thead><tbody id="attendanceRows"><tr><td colspan="4">Loading…</td></tr></tbody></table></div></article>
-<article class="floot-panel"><div class="panel-head"><h2>Recent leave</h2><span><a href="/leave/">View all</a></span></div><div class="ess-table-wrap"><table class="ess-table"><thead><tr><th>Leave type</th><th>Period</th><th>Days</th><th>Status</th></tr></thead><tbody id="leaveRows"><tr><td colspan="4">Loading…</td></tr></tbody></table></div></article>
-</section>
+<main class="floot-shell ess-page">
+ <header class="ess-heading">
+  <div><div class="ess-kicker">Your BizFlow workspace</div><h1>Good to see you</h1><p>Your employee information, time, leave and pay — organized in one place.</p></div>
+  <div class="ess-date"><i class="far fa-calendar-alt"></i> <span id="essTodayDate">Employee Self-Service</span></div>
+ </header>
 
-<section class="ess-schedule-panel ess-section" aria-labelledby="essScheduleTitle">
- <div class="panel-head"><div><h2 id="essScheduleTitle"><i class="fas fa-calendar-alt mr-2"></i>My Shift Schedule</h2><p class="text-muted mb-0">View the shifts assigned to you. Changes made by your scheduling team appear here.</p></div><span class="floot-status success">Personal schedule</span></div>
- <div class="ess-schedule-toolbar"><div class="ess-schedule-tabs" role="group" aria-label="Schedule view"><button type="button" data-schedule-mode="day" aria-pressed="false">Day</button><button type="button" data-schedule-mode="week" aria-pressed="true">Week</button><button type="button" data-schedule-mode="month" aria-pressed="false">Month</button></div><div class="ess-schedule-nav"><button type="button" id="schedulePrev" aria-label="Previous period"><i class="fas fa-chevron-left"></i></button><strong id="schedulePeriod">Loading…</strong><button type="button" id="scheduleNext" aria-label="Next period"><i class="fas fa-chevron-right"></i></button><button type="button" id="scheduleToday">Today</button></div></div>
- <div class="ess-today-card" id="todayShiftCard"><small>Today's assignment</small><strong id="todayShiftTitle">Loading schedule…</strong><span id="todayShiftDetail" class="text-muted"></span></div>
- <div class="ess-table-wrap"><table class="ess-schedule-table"><thead><tr><th>Date</th><th>Day</th><th>Assigned shift</th><th>Time</th><th>Work location</th><th>Status</th></tr></thead><tbody id="essScheduleRows"><tr><td colspan="6">Loading your schedule…</td></tr></tbody></table></div>
- <p id="essScheduleMessage" class="text-muted small mb-0 mt-2" role="status"></p>
-</section>
+ <section class="ess-card ess-profile-card" aria-label="Employee profile">
+  <div class="ess-profile-main"><div class="ess-avatar"><i class="fas fa-user"></i></div><div><h2 id="employeeName">Loading profile…</h2><p id="employeePosition">Employee</p></div></div>
+  <div class="ess-profile-details">
+   <div class="ess-detail"><span>Employee number</span><strong id="employeeNumber">—</strong></div>
+   <div class="ess-detail"><span>Department</span><strong id="employeeDepartment">—</strong></div>
+   <div class="ess-detail"><span>Employment type</span><strong id="employeeType">—</strong></div>
+   <div class="ess-detail"><span>Account status</span><strong><span class="ess-status approved">Active</span></strong></div>
+  </div>
+ </section>
 
-<section class="floot-panel ess-section"><div class="panel-head"><h2>Latest payroll</h2><span><a href="/payroll/">Payroll history</a></span></div><div id="payrollSummary"><p class="text-muted">Loading payroll information…</p></div></section>
+ <section class="ess-stats" aria-label="Personal summary">
+  <article class="ess-card ess-stat"><div class="ess-stat-icon"><i class="fas fa-calendar-check"></i></div><div><div class="ess-stat-label">Days present</div><strong class="ess-stat-value" id="presentCount">—</strong><div class="ess-stat-note">Recorded attendance</div></div></article>
+  <article class="ess-card ess-stat"><div class="ess-stat-icon"><i class="fas fa-clock"></i></div><div><div class="ess-stat-label">Late records</div><strong class="ess-stat-value" id="lateCount">—</strong><div class="ess-stat-note">Days with late time-in</div></div></article>
+  <article class="ess-card ess-stat"><div class="ess-stat-icon"><i class="fas fa-envelope-open-text"></i></div><div><div class="ess-stat-label">Pending leave</div><strong class="ess-stat-value" id="pendingLeave">—</strong><div class="ess-stat-note">Awaiting a decision</div></div></article>
+  <article class="ess-card ess-stat"><div class="ess-stat-icon"><i class="fas fa-wallet"></i></div><div><div class="ess-stat-label">Latest net pay</div><strong class="ess-stat-value" id="latestPay">PHP 0.00</strong><div class="ess-stat-note">Most recent payroll record</div></div></article>
+ </section>
+
+ <section class="ess-columns" aria-label="Attendance and leave overview">
+  <article class="ess-card ess-panel ess-attendance-panel">
+   <div class="ess-panel-head"><div><h2><i class="fas fa-chart-line"></i> Attendance overview</h2><p>Your recent timekeeping activity and totals</p></div></div>
+   <div class="ess-mini-stats">
+    <div class="ess-mini"><span>Late minutes</span><strong id="lateMinutes">0</strong></div>
+    <div class="ess-mini"><span>Undertime</span><strong id="undertime">0</strong></div>
+    <div class="ess-mini"><span>Overtime</span><strong id="overtime">0</strong></div>
+    <div class="ess-mini"><span>Approved leave days</span><strong id="approvedLeave">0</strong></div>
+   </div>
+   <div class="ess-panel-head"><div><h2>Recent attendance</h2></div></div>
+   <div class="ess-table-wrap"><table class="ess-table"><thead><tr><th>Date</th><th>Status</th><th>Time in</th><th>Time out</th></tr></thead><tbody id="attendanceRows"><tr><td colspan="4" class="ess-empty">Loading attendance…</td></tr></tbody></table></div>
+  </article>
+  <article class="ess-card ess-panel ess-leave-panel">
+   <div class="ess-panel-head"><div><h2><i class="fas fa-plane-departure"></i> Leave activity</h2><p>Your latest leave applications</p></div><a class="ess-panel-link" href="/leave/">View leave <i class="fas fa-arrow-right"></i></a></div>
+   <div class="ess-table-wrap"><table class="ess-table"><thead><tr><th>Leave type</th><th>Dates</th><th>Days</th><th>Status</th></tr></thead><tbody id="leaveRows"><tr><td colspan="4" class="ess-empty">Loading leave…</td></tr></tbody></table></div>
+   <p class="ess-footnote">For application details or updates, open your leave page.</p>
+  </article>
+ </section>
+
+ <section class="ess-card ess-schedule ess-section" aria-labelledby="essScheduleTitle">
+  <div class="ess-panel-head"><div><h2 id="essScheduleTitle"><i class="fas fa-calendar-alt"></i> My shift schedule</h2><p>See the shifts assigned by your scheduling team.</p></div><span class="ess-status approved">Personal schedule</span></div>
+  <div class="ess-schedule-toolbar">
+   <div class="ess-tabs" role="group" aria-label="Schedule view"><button type="button" data-schedule-mode="day" aria-pressed="false">Day</button><button type="button" data-schedule-mode="week" aria-pressed="true">Week</button><button type="button" data-schedule-mode="month" aria-pressed="false">Month</button></div>
+   <div class="ess-nav"><button type="button" id="schedulePrev" aria-label="Previous period"><i class="fas fa-chevron-left"></i></button><strong id="schedulePeriod">Loading…</strong><button type="button" id="scheduleNext" aria-label="Next period"><i class="fas fa-chevron-right"></i></button><button type="button" id="scheduleToday">Today</button></div>
+  </div>
+  <div class="ess-today"><div><small>Today's assignment</small><strong id="todayShiftTitle">Loading schedule…</strong></div><span id="todayShiftDetail"></span></div>
+  <div class="ess-table-wrap"><table class="ess-schedule-table"><thead><tr><th>Date</th><th>Day</th><th>Assigned shift</th><th>Time</th><th>Work location</th><th>Status</th></tr></thead><tbody id="essScheduleRows"><tr><td colspan="6">Loading your schedule…</td></tr></tbody></table></div>
+  <p id="essScheduleMessage" class="ess-footnote" role="status"></p>
+ </section>
+
+ <section class="ess-card ess-payroll ess-section">
+  <div class="ess-panel-head"><div><h2><i class="fas fa-file-invoice-dollar"></i> Latest payroll</h2><p>Your most recent payroll summary and payslip</p></div><a class="ess-panel-link" href="/payroll/">Payroll history <i class="fas fa-arrow-right"></i></a></div>
+  <div id="payrollSummary"><p class="ess-footnote">Loading payroll information…</p></div>
+ </section>
 </main>
-<script>const money=x=>`PHP ${Number(x||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2})}`,time=x=>x?new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'}).format(new Date(x)):'—',badge=x=>`<span class="badge badge-${x==='APPROVED'?'success':x==='REJECTED'?'danger':'warning'}">${x}</span>`;fetch('/api/ess/').then(r=>r.ok?r.json():Promise.reject()).then(d=>{const a=d.attendance,l=d.leave,p=d.payroll,e=d.employee;document.title=`${e.name} · Employee Self-Service | BizFlow HRIS`;employeeName.textContent=e.name;employeeNumber.textContent=e.number;employeePosition.textContent=e.position||'Employee';employeeDepartment.textContent=e.department||'—';employeeType.textContent=e.employment_type||'—';presentCount.textContent=a.filter(x=>x.status==='PRESENT').length;lateCount.textContent=a.filter(x=>x.late_minutes>0).length;pendingLeave.textContent=l.filter(x=>x.status==='PENDING').length;latestPay.textContent=money(p[0]?.net_pay);lateMinutes.textContent=a.reduce((n,x)=>n+x.late_minutes,0);undertime.textContent=a.reduce((n,x)=>n+x.undertime_minutes,0);overtime.textContent=a.reduce((n,x)=>n+x.overtime_minutes,0);approvedLeave.textContent=l.filter(x=>x.status==='APPROVED').reduce((n,x)=>n+Number(x.days),0);attendanceRows.innerHTML=a.length?a.slice(0,5).map(x=>`<tr><td>${x.date}</td><td>${x.status}</td><td>${time(x.time_in)}</td><td>${time(x.time_out)}</td></tr>`).join(''):'<tr><td colspan="4" class="text-center text-muted p-3">No attendance records found.</td></tr>';leaveRows.innerHTML=l.length?l.slice(0,5).map(x=>`<tr><td>${x.type}</td><td>${x.start_date} – ${x.end_date}</td><td>${x.days}</td><td>${badge(x.status)}</td></tr>`).join(''):'<tr><td colspan="4" class="text-center text-muted p-3">No leave applications found.</td></tr>';payrollSummary.innerHTML=p.length?`<div class="ess-payroll-summary"><div><strong>Payroll Period</strong><br>${p[0].period}</div><div><strong>Net Pay</strong><br><h4 class="text-success">${money(p[0].net_pay)}</h4></div><div><a class="btn btn-primary" href="/api/payroll/${p[0].id}/payslip/" target="_blank" rel="noopener"><i class="fas fa-print mr-1"></i>Print payslip</a></div></div>`:'<p class="text-muted mb-0">No payroll records are currently available.</p>'}).catch(()=>location='/login/')</script>
-
 <script>
-(function(){
- const modeButtons=[...document.querySelectorAll('[data-schedule-mode]')];
- const rows=document.getElementById('essScheduleRows'); if(!rows)return;
- let mode='week', anchor=new Date(); anchor.setHours(12,0,0,0);
+(()=>{
+ const $=id=>document.getElementById(id);
+ const money=x=>'PHP '+Number(x||0).toLocaleString('en-PH',{minimumFractionDigits:2,maximumFractionDigits:2});
+ const time=x=>x?new Intl.DateTimeFormat('en-PH',{timeZone:'Asia/Manila',hour:'numeric',minute:'2-digit'}).format(new Date(x)):'—';
+ const safe=value=>String(value??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+ const status=x=>{const s=String(x||'PENDING').toUpperCase();const cls=s==='APPROVED'?'approved':s==='REJECTED'?'rejected':'';return '<span class="ess-status '+cls+'">'+safe(s)+'</span>'};
+ $('essTodayDate').textContent=new Intl.DateTimeFormat('en-PH',{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:'Asia/Manila'}).format(new Date());
+ fetch('/api/ess/',{credentials:'same-origin',headers:{Accept:'application/json'}})
+ .then(r=>{if(!r.ok)throw new Error('Unable to load your employee information.');return r.json()})
+ .then(d=>{
+  const a=d.attendance||[],l=d.leave||[],p=d.payroll||[],e=d.employee||{};
+  document.title=(e.name||'Employee')+' · Employee Self-Service | BizFlow HRIS';
+  $('employeeName').textContent=e.name||'Employee';$('employeePosition').textContent=e.position||'Employee';
+  $('employeeNumber').textContent=e.number||'—';$('employeeDepartment').textContent=e.department||'—';$('employeeType').textContent=e.employment_type||'—';
+  $('presentCount').textContent=a.filter(x=>x.status==='PRESENT').length;
+  $('lateCount').textContent=a.filter(x=>Number(x.late_minutes)>0).length;
+  $('pendingLeave').textContent=l.filter(x=>x.status==='PENDING').length;
+  $('latestPay').textContent=money(p[0]?.net_pay);
+  $('lateMinutes').textContent=a.reduce((n,x)=>n+Number(x.late_minutes||0),0);
+  $('undertime').textContent=a.reduce((n,x)=>n+Number(x.undertime_minutes||0),0);
+  $('overtime').textContent=a.reduce((n,x)=>n+Number(x.overtime_minutes||0),0);
+  $('approvedLeave').textContent=l.filter(x=>x.status==='APPROVED').reduce((n,x)=>n+Number(x.days||0),0);
+  $('attendanceRows').innerHTML=a.length?a.slice(0,5).map(x=>'<tr><td>'+safe(x.date)+'</td><td>'+safe(x.status)+'</td><td>'+time(x.time_in)+'</td><td>'+time(x.time_out)+'</td></tr>').join(''):'<tr><td colspan="4" class="ess-empty">No attendance records found.</td></tr>';
+  $('leaveRows').innerHTML=l.length?l.slice(0,5).map(x=>'<tr><td>'+safe(x.type)+'</td><td>'+safe(x.start_date)+' – '+safe(x.end_date)+'</td><td>'+safe(x.days)+'</td><td>'+status(x.status)+'</td></tr>').join(''):'<tr><td colspan="4" class="ess-empty">No leave applications found.</td></tr>';
+  $('payrollSummary').innerHTML=p.length?'<div class="ess-payroll-content"><div><span class="ess-payroll-label">Payroll period</span><strong class="ess-payroll-value">'+safe(p[0].period)+'</strong></div><div><span class="ess-payroll-label">Net pay</span><strong class="ess-payroll-value ess-payroll-amount">'+money(p[0].net_pay)+'</strong></div><a class="ess-payroll-button" href="/api/payroll/'+encodeURIComponent(p[0].id)+'/payslip/" target="_blank" rel="noopener"><i class="fas fa-print"></i> View payslip</a></div>':'<p class="ess-footnote">No payroll records are currently available.</p>';
+ })
+ .catch(()=>{ $('employeeName').textContent='Profile unavailable';$('employeePosition').textContent='Please sign in again or contact HR if this continues.'; });
+})();
+</script>
+<script>
+(()=>{
+ const modeButtons=[...document.querySelectorAll('[data-schedule-mode]')],rows=document.getElementById('essScheduleRows');if(!rows)return;
+ let mode='week',anchor=new Date();anchor.setHours(12,0,0,0);
  const iso=d=>{const y=d.getFullYear(),m=String(d.getMonth()+1).padStart(2,'0'),day=String(d.getDate()).padStart(2,'0');return y+'-'+m+'-'+day};
  const addDays=(d,n)=>{const x=new Date(d);x.setDate(x.getDate()+n);return x};
- const range=()=>{let start,end;if(mode==='day'){start=new Date(anchor);end=new Date(anchor)}else if(mode==='week'){start=addDays(anchor,-((anchor.getDay()+6)%7));end=addDays(start,6)}else{start=new Date(anchor.getFullYear(),anchor.getMonth(),1,12);end=new Date(anchor.getFullYear(),anchor.getMonth()+1,0,12)}return {start,end}};
+ const range=()=>{let start,end;if(mode==='day'){start=new Date(anchor);end=new Date(anchor)}else if(mode==='week'){start=addDays(anchor,-((anchor.getDay()+6)%7));end=addDays(start,6)}else{start=new Date(anchor.getFullYear(),anchor.getMonth(),1,12);end=new Date(anchor.getFullYear(),anchor.getMonth()+1,0,12)}return{start,end}};
  const fmt=d=>d.toLocaleDateString('en-PH',{month:'short',day:'numeric',year:'numeric'});
  const cell=(tr,value)=>{const td=document.createElement('td');td.textContent=value||'—';tr.appendChild(td);return td};
- const statusLabel=k=>({SCHEDULED:'Scheduled',COVER:'Cover shift',EXCEPTION:'Schedule change',REST:'Rest day'})[k]||k||'Unassigned';
- function render(list){rows.replaceChildren();if(!list.length){const tr=document.createElement('tr');cell(tr,'No schedule entries found for this period.').colSpan=6;rows.appendChild(tr);return}list.forEach(item=>{const d=new Date(item.date+'T12:00:00');const tr=document.createElement('tr');cell(tr,fmt(d));cell(tr,d.toLocaleDateString('en-PH',{weekday:'long'}));cell(tr,item.shift||'No shift assigned');cell(tr,item.start_time&&item.end_time?item.start_time+' – '+item.end_time:(item.kind==='REST'?'—':'Time not set'));cell(tr,[item.client,item.site].filter(Boolean).join(' · ')||'—');const td=cell(tr,statusLabel(item.kind));const pill=document.createElement('span');pill.className='ess-shift-state '+(item.kind==='REST'?'rest':item.kind==='COVER'?'cover':item.kind==='EXCEPTION'?'exception':'');pill.textContent=statusLabel(item.kind);td.replaceChildren(pill);rows.appendChild(tr)});
- const today=iso(new Date());const item=list.find(x=>x.date===today);document.getElementById('todayShiftTitle').textContent=item?(item.shift||'Rest day'): 'No shift information for today';document.getElementById('todayShiftDetail').textContent=item?(item.start_time&&item.end_time?item.start_time+' – '+item.end_time+' · ':'')+[item.client,item.site].filter(Boolean).join(' · '):'Your schedule for today is not included in this view.';
+ const label=k=>({SCHEDULED:'Scheduled',COVER:'Cover shift',EXCEPTION:'Schedule change',REST:'Rest day'})[k]||k||'Unassigned';
+ function render(list){
+  rows.replaceChildren();
+  if(!list.length){const tr=document.createElement('tr');const td=cell(tr,'No schedule entries found for this period.');td.colSpan=6;rows.appendChild(tr)}
+  list.forEach(item=>{const d=new Date(item.date+'T12:00:00'),tr=document.createElement('tr');cell(tr,fmt(d));cell(tr,d.toLocaleDateString('en-PH',{weekday:'long'}));cell(tr,item.shift||'No shift assigned');cell(tr,item.start_time&&item.end_time?item.start_time+' – '+item.end_time:(item.kind==='REST'?'—':'Time not set'));cell(tr,[item.client,item.site].filter(Boolean).join(' · ')||'—');const td=cell(tr,label(item.kind)),pill=document.createElement('span');pill.className='ess-shift-state '+(item.kind==='REST'?'rest':item.kind==='COVER'?'cover':item.kind==='EXCEPTION'?'exception':'');pill.textContent=label(item.kind);td.replaceChildren(pill);rows.appendChild(tr)});
+  const today=iso(new Date()),item=list.find(x=>x.date===today);document.getElementById('todayShiftTitle').textContent=item?(item.shift||'Rest day'):'No shift information for today';
+  document.getElementById('todayShiftDetail').textContent=item?(item.start_time&&item.end_time?item.start_time+' – '+item.end_time+' · ':'')+[item.client,item.site].filter(Boolean).join(' · '):'Your schedule for today is not included in this view.';
  }
- async function load(){const r=range();document.getElementById('schedulePeriod').textContent=mode==='day'?fmt(r.start):fmt(r.start)+' – '+fmt(r.end);rows.innerHTML='<tr><td colspan="6">Loading your schedule…</td></tr>';document.getElementById('essScheduleMessage').textContent='';try{const response=await fetch('/api/ess/schedule/?start_date='+iso(r.start)+'&end_date='+iso(r.end),{credentials:'same-origin',headers:{Accept:'application/json'}});const data=await response.json();if(!response.ok)throw new Error(data.detail||'Unable to load schedule');render(data.schedule||[]);document.getElementById('essScheduleMessage').textContent='Schedule data is read-only in ESS. Contact your supervisor or HR if an assignment needs to be corrected.'}catch(e){rows.innerHTML='<tr><td colspan="6">Unable to load your schedule. Please refresh or contact HR.</td></tr>';document.getElementById('essScheduleMessage').textContent=e.message}}
+ async function load(){const r=range();document.getElementById('schedulePeriod').textContent=mode==='day'?fmt(r.start):fmt(r.start)+' – '+fmt(r.end);rows.innerHTML='<tr><td colspan="6">Loading your schedule…</td></tr>';document.getElementById('essScheduleMessage').textContent='';try{const response=await fetch('/api/ess/schedule/?start_date='+iso(r.start)+'&end_date='+iso(r.end),{credentials:'same-origin',headers:{Accept:'application/json'}}),data=await response.json();if(!response.ok)throw new Error(data.detail||'Unable to load schedule');render(data.schedule||[]);document.getElementById('essScheduleMessage').textContent='Schedule is read-only in ESS. Contact your supervisor or HR if an assignment needs to be corrected.'}catch(e){rows.innerHTML='<tr><td colspan="6">Unable to load your schedule. Please refresh or contact HR.</td></tr>';document.getElementById('essScheduleMessage').textContent=e.message}}
  modeButtons.forEach(b=>b.addEventListener('click',()=>{mode=b.dataset.scheduleMode;modeButtons.forEach(x=>x.setAttribute('aria-pressed',String(x===b)));load()}));
  document.getElementById('schedulePrev').addEventListener('click',()=>{anchor=mode==='day'?addDays(anchor,-1):mode==='week'?addDays(anchor,-7):new Date(anchor.getFullYear(),anchor.getMonth()-1,15,12);load()});
  document.getElementById('scheduleNext').addEventListener('click',()=>{anchor=mode==='day'?addDays(anchor,1):mode==='week'?addDays(anchor,7):new Date(anchor.getFullYear(),anchor.getMonth()+1,15,12);load()});
  document.getElementById('scheduleToday').addEventListener('click',()=>{anchor=new Date();anchor.setHours(12,0,0,0);load()});load();
 })();
 </script>
-</body></html>
+</body>
+</html>
