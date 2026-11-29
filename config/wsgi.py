@@ -40,3 +40,18 @@ if os.environ.get("BIZFLOW_STAGING_DEMO_PROVISION_ON_START", "false").lower() ==
             logging.getLogger(__name__).exception("Staging demo account provisioning failed; web startup will continue.")
     else:
         logging.getLogger(__name__).error("Staging demo provisioning flag ignored outside the exact staging service.")
+
+# Explicitly opt-in, one-time staging-only synthetic CEO demo data seeding.
+if os.environ.get("BIZFLOW_STAGING_DEMO_DATA_SEED_ON_START", "false").lower() == "true":
+    staging_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
+    if (
+        os.environ.get("DJANGO_ENV", "").lower() == "production"
+        and staging_host == "bizflow-hris-staging.onrender.com"
+    ):
+        from django.core.management import call_command
+        try:
+            call_command("seed_staging_ceo_demo_data")
+        except Exception:
+            logging.getLogger(__name__).exception("Staging CEO demo data seeding failed; web startup will continue.")
+    else:
+        logging.getLogger(__name__).error("Staging CEO demo data seeding flag ignored outside the exact staging service.")
