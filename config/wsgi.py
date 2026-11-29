@@ -7,6 +7,26 @@ from django.core.wsgi import get_wsgi_application
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
 application = get_wsgi_application()
 
+# One-time, explicitly enabled password repair for synthetic staging demo accounts.
+# The command independently enforces the exact staging host and fixed username allowlist.
+if os.environ.get("BIZFLOW_STAGING_DEMO_PASSWORD_RESET_ON_START", "false").lower() == "true":
+    staging_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
+    if (
+        os.environ.get("DJANGO_ENV", "").lower() == "production"
+        and staging_host == "bizflow-hris-staging.onrender.com"
+    ):
+        from django.core.management import call_command
+        try:
+            call_command("reset_staging_demo_passwords")
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Staging demo password repair failed; web startup will continue."
+            )
+    else:
+        logging.getLogger(__name__).error(
+            "Staging demo password repair flag ignored outside the exact staging service."
+        )
+
 # Compatibility path for an existing Render service; only runs when explicitly enabled.
 if (
     os.environ.get("DJANGO_ENV", "development").lower() == "production"
