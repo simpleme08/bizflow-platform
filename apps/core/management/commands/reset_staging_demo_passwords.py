@@ -45,8 +45,8 @@ class Command(BaseCommand):
             )
 
         password = os.environ.get("BIZFLOW_DEMO_PASSWORD", "")
-        if not password:
-            raise CommandError("BIZFLOW_DEMO_PASSWORD is not configured.")
+        if len(password) < 12:
+            raise CommandError("BIZFLOW_DEMO_PASSWORD must be at least 12 characters long.")
 
         User = get_user_model()
         users = list(User.objects.filter(username__in=self.DEMO_USERNAMES).order_by("username"))
