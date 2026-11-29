@@ -1,6 +1,7 @@
 import json
 import math
 import logging
+import uuid
 from datetime import date, datetime, time
 from io import BytesIO
 from pathlib import Path
@@ -61,6 +62,10 @@ def _validate_clock_photo(uploaded):
     except (UnidentifiedImageError, OSError, ValueError) as error:
         if isinstance(error, ValueError) and str(error): raise
         raise ValueError('The clock photo is not a valid image.')
+    # Use an unpredictable unique object key so S3 storage does not need a
+    # HeadObject availability check to avoid filename collisions.
+    suffix = Path(uploaded.name).suffix.lower()
+    uploaded.name = f'{uuid.uuid4().hex}{suffix}'
     return uploaded
 
 
