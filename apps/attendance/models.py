@@ -33,7 +33,7 @@ class AttendanceRecord(BaseModel):
     time_in = models.DateTimeField(null=True, blank=True)
     time_out = models.DateTimeField(null=True, blank=True)
     clock_in_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', storage=AttendanceProofStorage(), null=True, blank=True)
-    clock_out_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', storage=storages['attendance_proofs'], null=True, blank=True)
+    clock_out_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', storage=AttendanceProofStorage(), null=True, blank=True)
     late_minutes = models.PositiveIntegerField(default=0)
     undertime_minutes = models.PositiveIntegerField(default=0)
     overtime_minutes = models.PositiveIntegerField(default=0)
