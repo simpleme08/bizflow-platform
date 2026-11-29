@@ -26,8 +26,8 @@ if (
         from django.core.management import call_command
         call_command("provision_production_accounts")
 
-# One-time staging-only read-only audit. Failures are logged but never prevent startup.
-if os.environ.get("BIZFLOW_STAGING_DEMO_AUDIT_ON_START", "false").lower() == "true":
+# Explicitly opt-in, one-time staging-only demo account creation.
+if os.environ.get("BIZFLOW_STAGING_DEMO_PROVISION_ON_START", "false").lower() == "true":
     staging_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
     if (
         os.environ.get("DJANGO_ENV", "").lower() == "production"
@@ -35,8 +35,8 @@ if os.environ.get("BIZFLOW_STAGING_DEMO_AUDIT_ON_START", "false").lower() == "tr
     ):
         from django.core.management import call_command
         try:
-            call_command("audit_staging_demo_state")
+            call_command("provision_staging_demo_accounts")
         except Exception:
-            logging.getLogger(__name__).exception("Staging demo audit failed; web startup will continue.")
+            logging.getLogger(__name__).exception("Staging demo account provisioning failed; web startup will continue.")
     else:
-        logging.getLogger(__name__).error("Staging demo audit flag ignored outside the exact staging service.")
+        logging.getLogger(__name__).error("Staging demo provisioning flag ignored outside the exact staging service.")
