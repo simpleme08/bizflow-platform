@@ -35,3 +35,21 @@ if (
 
         call_command("provision_production_accounts")
 
+
+ 
+# One-time, explicitly enabled repair for synthetic demo credentials on staging.
+# The management command independently verifies the exact staging hostname and
+# only updates passwords for its fixed allowlist of existing demo accounts.
+if os.environ.get("BIZFLOW_STAGING_DEMO_PASSWORD_RESET_ON_START", "false").lower() == "true":
+    from urllib.parse import urlparse
+
+    staging_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
+    if (
+        os.environ.get("DJANGO_ENV", "").lower() != "production"
+        or staging_host != "bizflow-hris-staging.onrender.com"
+    ):
+        raise RuntimeError("Staging demo password repair is restricted to the BizFlow staging service.")
+
+    from django.core.management import call_command
+
+    call_command("reset_staging_demo_passwords")
