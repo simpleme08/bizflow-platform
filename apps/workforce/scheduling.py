@@ -25,7 +25,7 @@ def resolve_schedule(employee, work_date):
     exception = ScheduleException.objects.filter(
         employee=employee,
         work_date=work_date,
-        approved=True,
+        status=ScheduleException.Status.APPROVED,
     ).select_related('shift_template').first()
     if exception:
         return {
