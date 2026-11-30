@@ -4,7 +4,7 @@ from io import BytesIO
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.test import TestCase, override_settings
+from django.test import Client, TestCase, override_settings
 from unittest.mock import patch
 from django.utils import timezone
 
@@ -86,6 +86,28 @@ class AttendanceCalculatorTests(TestCase):
         self.assertTrue(record.clock_out_photo)
         self.assertGreaterEqual(record.hours_worked.total_seconds(), 0)
         self.assertEqual(AttendanceRecord.objects.filter(employee=self.assignment.employee).count(), 1)
+
+    def test_clock_action_uses_rotated_csrf_token_after_clock_login(self):
+        client = Client(enforce_csrf_checks=True)
+        client.get('/clock/')
+        initial_csrf_token = client.cookies['csrftoken'].value
+
+        login_response = client.post(
+            '/clock/login/',
+            {'username': 'juan', 'password': 'clock-password'},
+            HTTP_X_CSRFTOKEN=initial_csrf_token,
+        )
+        self.assertEqual(login_response.status_code, 200)
+        rotated_csrf_token = client.cookies['csrftoken'].value
+        self.assertNotEqual(rotated_csrf_token, initial_csrf_token)
+
+        clock_in_response = client.post(
+            '/clock/action/',
+            {'action': 'CLOCK_IN', 'photo': self.photo()},
+            HTTP_X_CSRFTOKEN=rotated_csrf_token,
+        )
+        self.assertEqual(clock_in_response.status_code, 200)
+        self.assertEqual(clock_in_response.json()['last_action'], 'CLOCKED_IN')
 
     def test_clocking_requires_photo(self):
         response = self.client.post('/clock/action/', {'action': 'CLOCK_IN'})
