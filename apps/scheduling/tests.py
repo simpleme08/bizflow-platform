@@ -370,6 +370,22 @@ class SchedulingDecisionHardeningTests(TestCase):
             status=Employee.Status.REGULAR,
         )
 
+    def test_schedule_exception_creation_rejects_string_rest_day(self):
+        response = self.client.post(
+            '/api/scheduling/exceptions/',
+            data={
+                'employee_id': str(self.employee.id),
+                'work_date': '2026-11-28',
+                'shift_id': str(self.shift_day.id),
+                'is_rest_day': 'false',
+                'reason': 'Strict boolean test',
+            },
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(ScheduleException.objects.filter(employee=self.employee, work_date=date(2026, 11, 28)).exists())
+
     def test_schedule_exception_decision_rejects_string_boolean(self):
         exception = ScheduleException.objects.create(
             employee=self.employee,
