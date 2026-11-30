@@ -1,4 +1,6 @@
 from django.test import TestCase, Client as TestClient
+from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.contrib.auth.models import User
 from datetime import date
 
@@ -500,6 +502,32 @@ class SchedulingDecisionHardeningTests(TestCase):
         self.assertEqual(exception.decided_by, self.manager_user)
         self.assertIsNotNone(exception.decided_at)
         self.assertEqual(exception.decision_note, 'Insufficient coverage')
+
+    def test_decided_schedule_exception_is_immutable_at_model_level(self):
+        exception = ScheduleException.objects.create(
+            employee=self.employee,
+            work_date=date(2026, 11, 28),
+            shift_template=self.shift_day,
+            reason='Immutable decision test',
+            status=ScheduleException.Status.REJECTED,
+            decided_by=self.manager_user,
+            decided_at=timezone.now(),
+            decision_note='Rejected once',
+        )
+
+        exception.status = ScheduleException.Status.APPROVED
+        exception.approved = True
+        with self.assertRaises(ValidationError):
+            exception.save()
+
+        exception.refresh_from_db()
+        self.assertEqual(exception.status, ScheduleException.Status.REJECTED)
+        self.assertFalse(exception.approved)
+        self.assertEqual(exception.decision_note, 'Rejected once')
+
+        exception.reason = 'Edited after rejection'
+        with self.assertRaises(ValidationError):
+            exception.save()
 
     def test_cover_shift_decision_rejects_string_boolean(self):
         cover = CoverShift.objects.create(
