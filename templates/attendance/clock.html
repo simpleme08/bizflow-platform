@@ -5,11 +5,42 @@
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Time Clock | BizFlow HRIS</title>
     <style>
-        :root{font-family:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;color:#102a5c;background:#062a63}*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;background:radial-gradient(circle at 76% 10%,rgba(24,201,239,.28),transparent 26%),radial-gradient(circle at 15% 85%,rgba(255,189,18,.2),transparent 20%),linear-gradient(135deg,#031b48,#0663bd 62%,#08a0df)}main{width:min(560px,calc(100% - 30px));padding:34px;background:#fff;border-radius:26px;box-shadow:0 30px 85px rgba(0,12,45,.3);text-align:center}.logo{width:64px;height:52px;position:relative;margin:0 auto 8px}.dot{position:absolute;border-radius:50%;box-shadow:0 2px 8px rgba(15,23,42,.15)}.d1{width:22px;height:22px;background:#ef1724;left:23px;top:0}.d2{width:19px;height:19px;background:#ffbd12;left:0;top:13px}.d3{width:19px;height:19px;background:#0876e8;left:25px;top:18px}.d4{width:16px;height:16px;background:#18b9bc;left:5px;top:31px}.d5{width:21px;height:21px;background:#55c51b;left:43px;top:24px}.d6{width:10px;height:10px;background:#e50083;left:27px;top:42px}.brand{font-size:1.55rem;font-weight:950;letter-spacing:-.06em;color:#062a63}.tagline{font-size:.58rem;color:#6a7b94;font-weight:800}.kicker{margin-top:27px;color:#0876e8;font-size:.72rem;letter-spacing:.13em;text-transform:uppercase;font-weight:900}.clock{margin:7px 0 25px;color:#062a63;font-size:3rem;line-height:1;font-weight:900}.field{display:block;width:100%;margin:11px 0;padding:14px;border:1px solid #cbd8e8;border-radius:11px;background:#f8fbff;font-size:16px;text-align:center}.button{width:100%;padding:14px;margin-top:11px;border:0;border-radius:999px;background:#0876e8;color:#fff;font-size:15px;font-weight:900;cursor:pointer}.button.out{background:#062a63}.button:disabled{cursor:not-allowed;opacity:.45}.status{margin:17px 0 4px;color:#607391;font-size:14px}.last{color:#062a63;font-size:13px;font-weight:800}.error{min-height:20px;margin-top:15px;color:#be123c;font-size:14px}.back{display:inline-block;margin-top:22px;color:#0876e8;font-size:13px;font-weight:850;text-decoration:none}.hidden{display:none}.trust{display:flex;justify-content:center;gap:22px;margin-top:22px;padding-top:17px;border-top:1px solid #e4edf7;color:#6a7b94;font-size:.7rem}.trust strong{display:block;color:#163b72;font-size:.75rem}.camera{margin:18px auto 10px;border:1px solid #d8e5f2;border-radius:18px;padding:10px;background:#f5f9fd}.camera video{display:block;width:100%;max-height:310px;object-fit:cover;border-radius:12px;background:#061b3d;transform:scaleX(-1)}.camera-note{font-size:12px;color:#607391;margin:9px 0 0}.capture-state{font-size:12px;font-weight:800;color:#0876e8;margin-top:8px}.camera-button{margin-top:10px;padding:10px 16px;border:0;border-radius:999px;background:#18b9bc;color:#062a63;font-weight:900;cursor:pointer}.camera-button:disabled{opacity:.5;cursor:not-allowed}@media(max-width:600px){main{padding:24px}.clock{font-size:2.5rem}.camera video{max-height:260px}}
+        :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#071322;background:#050b16;--ink:#071322;--muted:#68798f;--blue:#1478d4;--purple:#7c5cff;--line:#dbe5ee}
+        *{box-sizing:border-box}
+        body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 16% 15%,rgba(103,217,255,.18),transparent 28%),radial-gradient(circle at 86% 12%,rgba(124,92,255,.22),transparent 26%),linear-gradient(135deg,#040914,#0b1e39 58%,#061020)}
+        main{width:min(560px,100%);padding:34px;background:#f8fafc;border:1px solid rgba(255,255,255,.2);border-radius:26px;box-shadow:0 30px 90px rgba(0,0,0,.36);text-align:center}
+        .logo{display:grid;place-items:center;margin:0 auto 10px}
+        .logo-mark{width:52px;height:52px;display:grid;place-items:center;border-radius:16px;background:linear-gradient(135deg,#67d9ff,#8077ff);color:#07111f;font-size:1.35rem;font-weight:950;letter-spacing:-.06em;box-shadow:0 12px 26px rgba(20,120,212,.2)}
+        .brand{font-size:1.55rem;font-weight:950;letter-spacing:-.06em;color:var(--ink)}
+        .tagline{font-size:.58rem;color:var(--muted);font-weight:850;letter-spacing:.16em}
+        .kicker{margin-top:27px;color:var(--blue);font-size:.67rem;letter-spacing:.15em;text-transform:uppercase;font-weight:950}
+        .clock{margin:9px 0 25px;color:var(--ink);font-size:3rem;line-height:1;font-weight:900;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
+        .field{display:block;width:100%;margin:11px 0;padding:14px 15px;border:1px solid #cbd8e4;border-radius:12px;background:#fff;color:var(--ink);font-size:16px;text-align:left}
+        .field:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px rgba(20,120,212,.12)}
+        .button{width:100%;padding:14px;margin-top:11px;border:0;border-radius:12px;background:linear-gradient(135deg,var(--blue),var(--purple));color:#fff;font-size:14px;font-weight:900;cursor:pointer;box-shadow:0 10px 24px rgba(20,120,212,.2);transition:transform .15s ease,filter .15s ease}
+        .button:hover{filter:brightness(.97);transform:translateY(-1px)}
+        .button.out{background:#13243d;box-shadow:none}
+        .button:disabled{cursor:not-allowed;opacity:.45;transform:none}
+        .status{margin:17px 0 4px;color:var(--muted);font-size:13px}
+        .last{color:#29415f;font-size:13px;font-weight:850}
+        .error{min-height:20px;margin-top:15px;color:#be123c;font-size:13px}
+        .back{display:inline-block;margin-top:22px;color:var(--blue);font-size:12px;font-weight:850;text-decoration:none}
+        .back:hover{text-decoration:underline}
+        .hidden{display:none}
+        .trust{display:flex;justify-content:center;gap:22px;margin-top:22px;padding-top:17px;border-top:1px solid var(--line);color:var(--muted);font-size:.65rem}
+        .trust strong{display:block;color:#29415f;font-size:.72rem}
+        .camera{margin:18px auto 10px;border:1px solid var(--line);border-radius:17px;padding:11px;background:#fff}
+        .camera video{display:block;width:100%;max-height:310px;object-fit:cover;border-radius:12px;background:#061b3d;transform:scaleX(-1)}
+        .camera-note{font-size:11px;color:var(--muted);margin:9px 0 0}
+        .capture-state{font-size:12px;font-weight:850;color:var(--blue);margin-top:8px}
+        .camera-button{margin-top:10px;padding:10px 16px;border:1px solid #b9def4;border-radius:999px;background:#eaf6ff;color:#126dbb;font-weight:900;cursor:pointer}
+        .camera-button:disabled{opacity:.5;cursor:not-allowed}
+        @media(max-width:600px){body{padding:14px}main{padding:25px 20px;border-radius:22px}.clock{font-size:2.5rem}.camera video{max-height:260px}.trust{gap:14px;font-size:.6rem}}
+        @media(prefers-reduced-motion:reduce){.button{transition:none}.button:hover{transform:none}}
     </style>
 </head>
 <body class="clock-page"><main>
-<div class="logo"><i class="dot d1"></i><i class="dot d2"></i><i class="dot d3"></i><i class="dot d4"></i><i class="dot d5"></i><i class="dot d6"></i></div><div class="brand">BizFlow</div><div class="tagline">PEOPLE OPERATIONS · PHILIPPINES</div>
+<div class="logo"><span class="logo-mark" aria-hidden="true">B</span></div><div class="brand">BizFlow</div><div class="tagline">PEOPLE OPERATIONS · PHILIPPINES</div>
 <div id="login-box"><div class="kicker">Employee time clock</div><div class="clock" id="clock">--:--:-- --</div><form id="login-form">{% csrf_token %}<input class="field" name="username" placeholder="Username" autocomplete="username" required><input class="field" name="password" placeholder="Password" type="password" autocomplete="current-password" required><button class="button" type="submit">Sign in &amp; continue</button></form></div>
 <div id="clock-box" class="hidden"><div class="kicker">Philippine Standard Time</div><div class="clock" id="clock-auth">--:--:-- --</div><div class="status" id="employee"></div><div class="last" id="last-action"></div><div class="camera"><video id="camera" autoplay playsinline muted></video><div class="camera-note">A live camera photo is required for every Clock In and Clock Out.</div><button class="camera-button" id="camera-start" type="button">Enable camera</button><div class="capture-state" id="capture-state">Camera not ready</div></div><button class="button" id="clock-in" disabled>CLOCK IN — CAPTURE PHOTO</button><button class="button out" id="clock-out" disabled>CLOCK OUT — CAPTURE PHOTO</button></div>
 <div class="error" id="error"></div><div class="trust"><div><strong>Secure</strong>Attendance record</div><div><strong>Photo proof</strong>Every clock action</div><div><strong>Accurate</strong>PH time</div></div><a class="back" id="back-to-bizflow" href="/">← Back to BizFlow</a>
