@@ -22,7 +22,7 @@ if not SECRET_KEY:
 
 ALLOWED_HOSTS = [host.strip() for host in os.getenv('DJANGO_ALLOWED_HOSTS', '').split(',') if host.strip()]
 if not ALLOWED_HOSTS:
-    ALLOWED_HOSTS = ['127.0.0.1', 'localhost'] if ENVIRONMENT != 'production' else []
+    ALLOWED_HOSTS = ['127.0.0.1', 'localhost'] if not IS_SECURE_ENVIRONMENT else []
 
 # Render exposes the service's canonical public URL. Add only that exact
 # hostname when configured; never use a broad wildcard/suffix for production.
@@ -89,7 +89,7 @@ else:
 
 REDIS_URL = os.getenv('REDIS_URL', '').strip()
 if IS_SECURE_ENVIRONMENT and not REDIS_URL:
-    raise RuntimeError('REDIS_URL must be set in production for shared cache and login throttling')
+    raise RuntimeError('REDIS_URL must be set in staging and production for shared cache and login throttling')
 if REDIS_URL:
     CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': REDIS_URL}}
 else:
@@ -160,7 +160,7 @@ if render_external_url:
     if render_origin.startswith('https://') and render_origin not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(render_origin)
 if IS_SECURE_ENVIRONMENT and not CSRF_TRUSTED_ORIGINS:
-    raise RuntimeError('DJANGO_CSRF_TRUSTED_ORIGINS must be configured in production or supplied by Render external URL')
+    raise RuntimeError('DJANGO_CSRF_TRUSTED_ORIGINS must be configured in staging and production or supplied by Render external URL')
 
 LOGIN_URL = '/login/'
 LOGIN_REDIRECT_URL = '/'
