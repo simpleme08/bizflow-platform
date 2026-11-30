@@ -9,11 +9,11 @@ Production release: LOCKED
 - Repository: `simpleme08/bizflow-platform`
 - Working branch: `audit/leave-authorization-hardening-2026-11-24`
 - Review: draft PR #42 targeting `release/production-hardening`
-- Latest staged commit: `b0090bb05d6ca4034e203ee54fc2b414af3ccce2`
+- Latest staged commit: `15883f6ba26ef36c27ae79f9690e39cfb9f12b85`
 - Render service: `bizflow-hris-staging`
 - Staging URL: https://bizflow-hris-staging.onrender.com
-- Deployment: `dep-dc6o80h7lnhs73forcbg` — LIVE
-- GitHub Actions: run #222 succeeded; 283 tests passed.
+- Deployment: `dep-dc6onc95efls73acmk2g` — LIVE
+- GitHub Actions: run #264 succeeded; 289 tests passed.
 - Build checks: Django deploy check passed with two deliberate staging HSTS warnings; migration drift check passed; collectstatic completed.
 - Runtime checks: PostgreSQL and cache readiness returned HTTP 200; homepage returned HTTP 200; no application traceback or HTTP 5xx logs were observed in the post-deploy verification window.
 - Staging environment: `DJANGO_ENV=staging`, `DJANGO_DEBUG=False`; hosted configuration requires PostgreSQL, Redis and S3-compatible private storage.
@@ -27,6 +27,13 @@ Production release: LOCKED
 - [x] Add production-only payroll processing and approval blocks when payroll confidence is not READY.
 - [x] Serialize payroll rule-set UUIDs safely in JSON confidence summaries.
 - [x] Add regression tests for payroll confidence gating and UUID serialization.
+- [x] Add explicit schedule-exception states, one-time decisions, decision metadata and immutable terminal decisions.
+- [x] Preserve legacy approved schedule exceptions with an additive data migration; explicitly mark unavailable historical decision timestamps.
+- [x] Make schedule-exception audit writes transactional.
+- [x] Protect past, active or attendance-linked shift assignments from deletion; audit permitted future-assignment deletion.
+- [x] Make shift-assignment audit writes transactional.
+- [x] Separate attendance proof-storage duration from SQL execution timing in clock-action logs.
+- [x] Normalize shared UI styling to the BizFlow navy / electric-blue / violet palette and unify login, navigation and time-clock brand marks.
 - [x] Add environment-specific security defaults for development, staging and production.
 - [x] Require an explicit environment mode on Render-hosted services.
 - [x] Require PostgreSQL, Redis, a private S3-compatible storage configuration, a Django secret and trusted HTTPS origin in hosted environments.
@@ -36,7 +43,7 @@ Production release: LOCKED
 
 - [ ] User-operated browser test of clock-in and clock-out with camera permissions enabled.
 - [ ] Confirm clock actions complete without manual refresh and show accurate progress/error states.
-- [ ] Capture client timing logs and correlate them with server timing logs.
+- [ ] Capture client timing logs and correlate them with server timing logs, including the new S3 storage duration and SQL query duration fields.
 - [ ] Verify a real proof-photo upload, private object access and signed download behavior against the staging bucket.
 - [ ] Walk through HR, SME, manager, CEO and employee roles using the actual staging demo accounts.
 - [ ] Complete an end-to-end employee lifecycle scenario: onboarding, profile update, scheduling, attendance, leave, payroll review, ESS and offboarding.
