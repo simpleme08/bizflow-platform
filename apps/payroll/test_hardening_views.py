@@ -2,11 +2,13 @@ from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from unittest.mock import patch
 
 from apps.employees.models import Employee
 from apps.organization.models import Organization, OrganizationMembership
 
+from .hardening import PayrollConfidence
 from .models import PayrollPeriod, PayrollRecord
 
 
@@ -103,6 +105,35 @@ class PayrollAuthoritySeparationTests(TestCase):
         self.assertEqual(response.status_code, 404)
         foreign_record.refresh_from_db()
         self.assertEqual(foreign_record.status, PayrollRecord.Status.APPROVED)
+
+    @override_settings(ENVIRONMENT='production')
+    def test_production_approval_is_blocked_when_confidence_is_not_ready(self):
+        self.period.confidence_status = 'REVIEW'
+        self.period.save(update_fields=('confidence_status', 'updated_at'))
+        self.client.login(username='approver', password='password')
+
+        response = self.client.post(f'/api/payroll/{self.record.id}/approve/')
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('confidence', response.json()['detail'].lower())
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, PayrollRecord.Status.DRAFT)
+
+    @override_settings(ENVIRONMENT='production')
+    @patch('apps.payroll.hardening.PayrollCalculator.process_period')
+    @patch('apps.payroll.hardening.PayrollConfidence.preflight')
+    def test_production_processing_is_blocked_when_confidence_is_review(self, preflight, process_period):
+        preflight.return_value = {
+            'confidence': 'REVIEW',
+            'errors': [],
+            'warnings': ['Statutory rules require review.'],
+        }
+
+        with self.assertRaisesMessage(ValueError, 'blocked until the statutory rule engine'):
+            PayrollConfidence.process_period(self.period, self.organization, actor=self.processor)
+
+        process_period.assert_not_called()
+        self.assertFalse(PayrollRecord.objects.filter(payroll_period=self.period).exists())
 
     def test_duplicate_payment_is_rejected_without_changing_paid_record(self):
         self.client.login(username='approver', password='password')
