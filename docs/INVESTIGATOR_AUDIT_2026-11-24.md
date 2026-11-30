@@ -177,3 +177,48 @@ No completed database restore drill, object-storage restore test, incident runbo
 The Render service metadata and deployment list were read from the connected Render workspace. The production branch reference was checked against the latest Render deployment commit. Django source files and tests were reviewed from the same Git branch. Render service logs and metrics were queried; the logs returned no errors for the selected window and metrics returned empty data. No live database contents or secret environment values were read. The public web endpoints could not be independently reached by the available inspection channel.
 
 This report is a source/configuration audit, not a certified penetration test. The fixes in PR #42 are isolated from the production branch; they have not been merged or deployed.
+
+## 30 November 2026 — staging stabilization addendum
+
+The following work was completed after the original investigation and is now deployed to the staging service only.
+
+### Verified staging baseline
+
+- Service: `bizflow-hris-staging` — https://bizflow-hris-staging.onrender.com
+- Latest deployed commit: `15883f6ba26ef36c27ae79f9690e39cfb9f12b85`
+- Render deployment: `dep-dc6onc95efls73acmk2g` — LIVE
+- Staging environment explicitly set to `DJANGO_ENV=staging` and `DJANGO_DEBUG=False`.
+- Hosted configuration fails closed unless PostgreSQL, Redis, a Django secret, trusted HTTPS origin and private S3-compatible storage are configured.
+- Django deploy checks and migration drift check passed; static files were collected.
+- GitHub Actions run #264 passed 289 tests.
+- PostgreSQL and cache readiness returned HTTP 200; the homepage returned HTTP 200.
+- No application traceback/error logs or HTTP 5xx responses were observed in the post-deployment verification window.
+- Production service and production data were not modified.
+
+### Fixes deployed to staging
+
+- Clock-action UI now shows progress and records browser-side photo capture, request/response and UI-update durations.
+- Attendance proof storage logs upload duration and byte count without logging object keys or employee identifiers.
+- Clock-action server logs now separate SQL execution time/query count from total record-write duration.
+- Initial clock-session restoration failures are surfaced to the employee rather than silently ignored.
+- Schedule exceptions now have explicit pending/approved/rejected/cancelled states, one-time decisions, decision actor/time/note fields, and immutable terminal decisions.
+- Migration `workforce.0005_schedule_exception_decision_state` preserves legacy approved flags and records when historical decision timestamps were unavailable.
+- Schedule-exception creation and decision audit writes are transactional.
+- Past, active and attendance-linked shift assignments cannot be hard-deleted; permitted future assignment deletions are audited.
+- Shift assignment create/update and audit writes are transactional.
+- Production payroll processing and approval fail closed unless payroll confidence is `READY`.
+- Payroll rule-set UUIDs are serialized safely in confidence JSON.
+- Staging security defaults enforce HTTPS redirect and secure cookies, with short HSTS and no preload/subdomain policy on the staging hostname.
+- Shared UI styling is normalized to navy, electric blue and violet; login, navigation and time-clock brand marks are unified.
+
+### Remaining release blockers
+
+- Real browser acceptance is still required for clock login, camera capture, proof-photo upload, clock-in/out, no-refresh behavior and client/server timing correlation.
+- Supabase private bucket behavior, signed URL expiry, access controls and object recovery have not been independently exercised against the live bucket in this pass.
+- Email provider configuration and real delivery/retry/bounce verification remain outstanding.
+- Database backup/restore and object-storage recovery drills remain outstanding.
+- Payroll rule-set provenance is not yet an executable statutory calculation engine. The production confidence gate is intentionally fail-closed until the calculation engine and current Philippine statutory rules are independently validated by a qualified reviewer.
+- Remaining payroll workflow integrations, full role/module regression, legal hold/retention, notification idempotency, monitoring and production rollback evidence remain open.
+- The larger PR remains draft; CI success and a live staging deployment are not production release approval.
+
+**Decision:** staging stabilization continues. Production remains locked.
