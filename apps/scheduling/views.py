@@ -146,28 +146,29 @@ def assign_shift(request):
     except (Employee.DoesNotExist, Client.DoesNotExist, ClientSite.DoesNotExist, ValueError):
         return JsonResponse({'detail': 'Invalid parameters.'}, status=400)
     try:
-        if assignment_id:
-            try:
-                assignment = EmployeeAssignment.objects.get(id=assignment_id, employee__organization=membership.organization, employee=employee)
-            except EmployeeAssignment.DoesNotExist:
-                return JsonResponse({'detail': 'Assignment not found.'}, status=404)
-            assignment.shift_template = shift
-            assignment.client = client
-            assignment.client_site = site
-            assignment.start_date = start_dt
-            assignment.end_date = end_dt
-            assignment.is_primary = is_primary
-            assignment.full_clean()
-            assignment.save()
-            created = False
-        else:
-            assignment = EmployeeAssignment(employee=employee, shift_template=shift, start_date=start_dt, client=client, client_site=site, end_date=end_dt, is_primary=is_primary)
-            assignment.full_clean()
-            assignment.save()
-            created = True
+        with transaction.atomic():
+            if assignment_id:
+                try:
+                    assignment = EmployeeAssignment.objects.select_for_update().get(id=assignment_id, employee__organization=membership.organization, employee=employee)
+                except EmployeeAssignment.DoesNotExist:
+                    return JsonResponse({'detail': 'Assignment not found.'}, status=404)
+                assignment.shift_template = shift
+                assignment.client = client
+                assignment.client_site = site
+                assignment.start_date = start_dt
+                assignment.end_date = end_dt
+                assignment.is_primary = is_primary
+                assignment.full_clean()
+                assignment.save()
+                created = False
+            else:
+                assignment = EmployeeAssignment(employee=employee, shift_template=shift, start_date=start_dt, client=client, client_site=site, end_date=end_dt, is_primary=is_primary)
+                assignment.full_clean()
+                assignment.save()
+                created = True
+            record_audit(organization=employee.organization, actor=request.user, action='scheduling.assign_shift', entity=assignment)
     except ValidationError as exc:
         return JsonResponse({'detail': 'Assignment violates a scheduling validation rule.', 'errors': exc.message_dict}, status=400)
-    record_audit(organization=employee.organization, actor=request.user, action='scheduling.assign_shift', entity=assignment)
     return JsonResponse({'id': str(assignment.id), 'status': 'created' if created else 'updated', 'message': 'Shift assignment saved successfully.'})
 
 
@@ -201,7 +202,7 @@ def delete_assignment(request):
             )
             if assignment.end_date:
                 attendance = attendance.filter(attendance_date__lte=assignment.end_date)
-            if attendance.exists():
+            if assignment.attendance_records.exists() or attendance.exists():
                 return JsonResponse({
                     'detail': 'This assignment has attendance history and cannot be deleted.',
                 }, status=409)
