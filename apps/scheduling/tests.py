@@ -2,7 +2,7 @@ from django.test import TestCase, Client as TestClient
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 from django.contrib.auth.models import User
-from datetime import date
+from datetime import date, timedelta
 
 from apps.core.models import AuditEvent
 from apps.attendance.models import AttendanceRecord
@@ -112,7 +112,8 @@ class ShiftSchedulingTests(TestCase):
         self.assertFalse(EmployeeAssignment.objects.filter(employee=self.employee).exists())
 
     def test_delete_assignment_removes_shift(self):
-        assignment = EmployeeAssignment.objects.create(employee=self.employee, shift_template=self.shift_day, client=self.client_obj, start_date=date(2026, 12, 1))
+        future_start_date = timezone.localdate() + timedelta(days=1)
+        assignment = EmployeeAssignment.objects.create(employee=self.employee, shift_template=self.shift_day, client=self.client_obj, start_date=future_start_date)
         response = self.client.delete('/api/scheduling/delete/', content_type='application/json', data={'assignment_id': str(assignment.id)})
         self.assertEqual(response.status_code, 200)
         self.assertFalse(EmployeeAssignment.objects.filter(id=assignment.id).exists())
