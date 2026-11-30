@@ -201,7 +201,7 @@ class PayrollCalculator:
             from apps.workforce.models import CoverShift, ScheduleException, ScheduleRule
             if CoverShift.objects.filter(employee=attendance.employee, work_date=attendance.attendance_date, status=CoverShift.Status.APPROVED).exists():
                 return False
-            if ScheduleException.objects.filter(employee=attendance.employee, work_date=attendance.attendance_date, approved=True).exists():
+            if ScheduleException.objects.filter(employee=attendance.employee, work_date=attendance.attendance_date, status=ScheduleException.Status.APPROVED).exists():
                 return True
             if ScheduleRule.objects.filter(employee=attendance.employee, is_active=True, effective_from__lte=attendance.attendance_date).filter(models_q_effective_to(attendance.attendance_date)).exists():
                 return True
