@@ -114,7 +114,7 @@ class PayrollAuthoritySeparationTests(TestCase):
         response = self.client.post(f'/api/payroll/{self.record.id}/approve/')
 
         self.assertEqual(response.status_code, 409)
-        self.assertIn('confidence', response.json()['detail'].lower())
+        self.assertIn('confidence status', response.json()['detail'].lower())
         self.record.refresh_from_db()
         self.assertEqual(self.record.status, PayrollRecord.Status.DRAFT)
 
