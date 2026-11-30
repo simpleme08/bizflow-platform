@@ -123,6 +123,17 @@ class ScheduleException(BaseModel):
     def save(self, *args, **kwargs):
         if self.status == self.Status.PENDING and self.approved:
             self.status = self.Status.APPROVED
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).first()
+            if previous and previous.status != self.Status.PENDING:
+                changed_fields = [
+                    field.attname
+                    for field in self._meta.concrete_fields
+                    if field.name != 'updated_at'
+                    and getattr(self, field.attname) != getattr(previous, field.attname)
+                ]
+                if changed_fields:
+                    raise ValidationError('A decided schedule exception is immutable; create a new request to change the schedule.')
         self.approved = self.status == self.Status.APPROVED
         return super().save(*args, **kwargs)
 
