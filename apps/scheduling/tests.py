@@ -387,6 +387,61 @@ class SchedulingDecisionHardeningTests(TestCase):
         exception.refresh_from_db()
         self.assertFalse(exception.approved)
 
+    def test_schedule_exception_can_be_decided_only_once(self):
+        exception = ScheduleException.objects.create(
+            employee=self.employee,
+            work_date=date(2026, 11, 26),
+            shift_template=self.shift_day,
+            reason='One-time decision test',
+        )
+
+        approved = self.client.post(
+            f'/api/scheduling/exceptions/{exception.id}/decision/',
+            data={'approved': True, 'decision_note': 'Approved by manager'},
+            content_type='application/json',
+        )
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.json()['status'], ScheduleException.Status.APPROVED)
+
+        exception.refresh_from_db()
+        self.assertEqual(exception.status, ScheduleException.Status.APPROVED)
+        self.assertTrue(exception.approved)
+        self.assertEqual(exception.decided_by, self.manager_user)
+        self.assertIsNotNone(exception.decided_at)
+        self.assertEqual(exception.decision_note, 'Approved by manager')
+
+        repeated = self.client.post(
+            f'/api/scheduling/exceptions/{exception.id}/decision/',
+            data={'approved': False},
+            content_type='application/json',
+        )
+        self.assertEqual(repeated.status_code, 409)
+        exception.refresh_from_db()
+        self.assertEqual(exception.status, ScheduleException.Status.APPROVED)
+        self.assertTrue(exception.approved)
+
+    def test_rejected_schedule_exception_has_terminal_rejected_state(self):
+        exception = ScheduleException.objects.create(
+            employee=self.employee,
+            work_date=date(2026, 11, 27),
+            shift_template=self.shift_day,
+            reason='Rejected decision test',
+        )
+        response = self.client.post(
+            f'/api/scheduling/exceptions/{exception.id}/decision/',
+            data={'approved': False, 'decision_note': 'Insufficient coverage'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['status'], ScheduleException.Status.REJECTED)
+        exception.refresh_from_db()
+        self.assertEqual(exception.status, ScheduleException.Status.REJECTED)
+        self.assertFalse(exception.approved)
+        self.assertEqual(exception.decided_by, self.manager_user)
+        self.assertIsNotNone(exception.decided_at)
+        self.assertEqual(exception.decision_note, 'Insufficient coverage')
+
     def test_cover_shift_decision_rejects_string_boolean(self):
         cover = CoverShift.objects.create(
             employee=self.employee,
