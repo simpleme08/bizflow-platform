@@ -37,10 +37,12 @@ def _scheduler_employee_queryset(membership):
         OrganizationMembership.Role.TEAM_LEADER,
     ):
         try:
-            manager_profile_id = membership.user.employee_profile.id
+            manager_profile = membership.user.employee_profile
         except Employee.DoesNotExist:
             return employees.none()
-        return employees.filter(manager_id=manager_profile_id)
+        if not manager_profile.is_active or manager_profile.status in INELIGIBLE_ASSIGNMENT_STATUSES:
+            return employees.none()
+        return employees.filter(manager_id=manager_profile.id)
     return employees
 
 
