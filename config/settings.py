@@ -10,7 +10,10 @@ from config.environment import SECURE_ENVIRONMENTS, security_defaults
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-ENVIRONMENT = os.getenv('DJANGO_ENV', 'development').lower()
+DJANGO_ENVIRONMENT = os.getenv('DJANGO_ENV', '').strip()
+if os.getenv('RENDER_EXTERNAL_URL') and not DJANGO_ENVIRONMENT:
+    raise RuntimeError('DJANGO_ENV must be explicitly set to staging or production on Render-hosted services')
+ENVIRONMENT = (DJANGO_ENVIRONMENT or 'development').lower()
 IS_SECURE_ENVIRONMENT = ENVIRONMENT in SECURE_ENVIRONMENTS
 ENV_SECURITY = security_defaults(ENVIRONMENT)
 DEBUG = os.getenv('DJANGO_DEBUG', 'True' if ENV_SECURITY['debug_default'] else 'False').lower() in ('1', 'true', 'yes')
