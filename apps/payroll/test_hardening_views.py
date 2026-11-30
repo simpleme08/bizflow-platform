@@ -108,8 +108,7 @@ class PayrollAuthoritySeparationTests(TestCase):
 
     @override_settings(ENVIRONMENT='production')
     def test_production_approval_is_blocked_when_confidence_is_not_ready(self):
-        self.period.confidence_status = 'REVIEW'
-        self.period.save(update_fields=('confidence_status', 'updated_at'))
+        PayrollPeriod.objects.filter(pk=self.period.pk).update(confidence_status='REVIEW')
         self.client.login(username='approver', password='password')
 
         response = self.client.post(f'/api/payroll/{self.record.id}/approve/')
@@ -133,7 +132,8 @@ class PayrollAuthoritySeparationTests(TestCase):
             PayrollConfidence.process_period(self.period, self.organization, actor=self.processor)
 
         process_period.assert_not_called()
-        self.assertFalse(PayrollRecord.objects.filter(payroll_period=self.period).exists())
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, PayrollRecord.Status.DRAFT)
 
     def test_duplicate_payment_is_rejected_without_changing_paid_record(self):
         self.client.login(username='approver', password='password')
