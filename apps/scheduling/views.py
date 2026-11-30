@@ -10,6 +10,7 @@ from django.views.decorators.http import require_http_methods
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Font, PatternFill
 
+from apps.attendance.models import AttendanceRecord
 from apps.organization.context import current_membership
 from apps.organization.models import OrganizationMembership
 from apps.employees.models import Employee, EmployeeAssignment
@@ -182,10 +183,42 @@ def delete_assignment(request):
         assignment_id = data.get('assignment_id')
     except json.JSONDecodeError:
         return JsonResponse({'detail': 'Invalid JSON.'}, status=400)
+    if not assignment_id:
+        return JsonResponse({'detail': 'assignment_id is required.'}, status=400)
     try:
-        assignment = EmployeeAssignment.objects.get(id=assignment_id, employee__organization=membership.organization)
-        assignment.delete()
-        return JsonResponse({'message': 'Assignment deleted successfully.'})
+        with transaction.atomic():
+            assignment = EmployeeAssignment.objects.select_for_update().select_related('employee', 'shift_template').get(
+                id=assignment_id,
+                employee__organization=membership.organization,
+            )
+            if assignment.start_date <= timezone.localdate():
+                return JsonResponse({
+                    'detail': 'Past or active assignments cannot be deleted. End-date the assignment to preserve scheduling and payroll history.',
+                }, status=409)
+            attendance = AttendanceRecord.objects.filter(
+                employee=assignment.employee,
+                attendance_date__gte=assignment.start_date,
+            )
+            if assignment.end_date:
+                attendance = attendance.filter(attendance_date__lte=assignment.end_date)
+            if attendance.exists():
+                return JsonResponse({
+                    'detail': 'This assignment has attendance history and cannot be deleted.',
+                }, status=409)
+            record_audit(
+                organization=membership.organization,
+                actor=request.user,
+                action='scheduling.assignment_deleted',
+                entity=assignment,
+                details={
+                    'employee_id': str(assignment.employee_id),
+                    'shift_template_id': str(assignment.shift_template_id),
+                    'start_date': assignment.start_date.isoformat(),
+                    'end_date': assignment.end_date.isoformat() if assignment.end_date else None,
+                },
+            )
+            assignment.delete()
+        return JsonResponse({'message': 'Future shift assignment deleted successfully.'})
     except EmployeeAssignment.DoesNotExist:
         return JsonResponse({'detail': 'Assignment not found.'}, status=404)
 
@@ -281,11 +314,12 @@ def schedule_exception_api(request):
             approved=False,
         )
         exception.full_clean()
-        exception.save()
+        with transaction.atomic():
+            exception.save()
+            record_audit(organization=membership.organization, actor=request.user, action='scheduling.exception_created', entity=exception)
     except (KeyError, ValueError, Employee.DoesNotExist, ValidationError) as exc:
         return JsonResponse({'detail': 'Invalid schedule exception.', 'errors': getattr(exc, 'message_dict', str(exc))}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action='scheduling.exception_created', entity=exception)
-    return JsonResponse({'id': str(exception.id), 'status': 'PENDING'})
+    return JsonResponse({'id': str(exception.id), 'status': ScheduleException.Status.PENDING})
 
 
 @require_http_methods(['POST'])
@@ -312,11 +346,11 @@ def schedule_exception_decision(request, exception_id):
             exception.decision_note = str(data.get('decision_note', '')).strip()[:255]
             exception.full_clean()
             exception.save(update_fields=('status', 'approved', 'approved_by', 'decided_by', 'decided_at', 'decision_note', 'updated_at'))
+            record_audit(organization=membership.organization, actor=request.user, action='scheduling.exception_decision', entity=exception, details={'approved': approved, 'status': exception.status})
     except (json.JSONDecodeError, ScheduleException.DoesNotExist):
         return JsonResponse({'detail': 'Schedule exception not found or invalid JSON.'}, status=404)
     except ValidationError as exc:
         return JsonResponse({'detail': 'Invalid schedule exception decision.', 'errors': getattr(exc, 'message_dict', str(exc))}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action='scheduling.exception_decision', entity=exception, details={'approved': approved, 'status': exception.status})
     return JsonResponse({'status': exception.status})
 
 
