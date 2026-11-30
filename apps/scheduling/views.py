@@ -299,13 +299,22 @@ def schedule_exception_decision(request, exception_id):
             return JsonResponse({'detail': 'approved must be a boolean.'}, status=400)
         with transaction.atomic():
             exception = ScheduleException.objects.select_for_update().get(id=exception_id, employee__organization=membership.organization)
+            if exception.status != ScheduleException.Status.PENDING:
+                return JsonResponse({'detail': 'This schedule exception has already been decided and cannot be changed.'}, status=409)
+            exception.status = ScheduleException.Status.APPROVED if approved else ScheduleException.Status.REJECTED
             exception.approved = approved
             exception.approved_by = request.user if approved else None
-            exception.save(update_fields=('approved', 'approved_by', 'updated_at'))
+            exception.decided_by = request.user
+            exception.decided_at = timezone.now()
+            exception.decision_note = str(data.get('decision_note', '')).strip()[:255]
+            exception.full_clean()
+            exception.save(update_fields=('status', 'approved', 'approved_by', 'decided_by', 'decided_at', 'decision_note', 'updated_at'))
     except (json.JSONDecodeError, ScheduleException.DoesNotExist):
-        return JsonResponse({'detail': 'Schedule exception not found or invalid JSON.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action='scheduling.exception_decision', entity=exception, details={'approved': approved})
-    return JsonResponse({'status': 'APPROVED' if approved else 'REJECTED'})
+        return JsonResponse({'detail': 'Schedule exception not found or invalid JSON.'}, status=404)
+    except ValidationError as exc:
+        return JsonResponse({'detail': 'Invalid schedule exception decision.', 'errors': getattr(exc, 'message_dict', str(exc))}, status=400)
+    record_audit(organization=membership.organization, actor=request.user, action='scheduling.exception_decision', entity=exception, details={'approved': approved, 'status': exception.status})
+    return JsonResponse({'status': exception.status})
 
 
 @require_http_methods(['POST'])
