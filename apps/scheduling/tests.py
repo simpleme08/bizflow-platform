@@ -2,6 +2,8 @@ from django.test import TestCase, Client as TestClient
 from django.contrib.auth.models import User
 from datetime import date
 
+from apps.core.models import AuditEvent
+from apps.attendance.models import AttendanceRecord
 from apps.organization.models import Organization, OrganizationMembership
 from apps.employees.models import Employee, EmployeeAssignment
 from apps.workforce.models import ShiftTemplate, Client, ClientSite, ScheduleRule, CoverShift, ScheduleException
@@ -108,10 +110,51 @@ class ShiftSchedulingTests(TestCase):
         self.assertFalse(EmployeeAssignment.objects.filter(employee=self.employee).exists())
 
     def test_delete_assignment_removes_shift(self):
-        assignment = EmployeeAssignment.objects.create(employee=self.employee, shift_template=self.shift_day, client=self.client_obj, start_date=date(2026, 9, 1))
+        assignment = EmployeeAssignment.objects.create(employee=self.employee, shift_template=self.shift_day, client=self.client_obj, start_date=date(2026, 12, 1))
         response = self.client.delete('/api/scheduling/delete/', content_type='application/json', data={'assignment_id': str(assignment.id)})
         self.assertEqual(response.status_code, 200)
         self.assertFalse(EmployeeAssignment.objects.filter(id=assignment.id).exists())
+        self.assertTrue(AuditEvent.objects.filter(organization=self.organization, actor=self.user, action='scheduling.assignment_deleted', entity_id=str(assignment.id)).exists())
+
+    def test_past_assignment_cannot_be_deleted(self):
+        assignment = EmployeeAssignment.objects.create(
+            employee=self.employee,
+            shift_template=self.shift_day,
+            start_date=date(2026, 11, 29),
+        )
+        response = self.client.delete(
+            '/api/scheduling/delete/',
+            content_type='application/json',
+            data={'assignment_id': str(assignment.id)},
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(EmployeeAssignment.objects.filter(id=assignment.id).exists())
+        self.assertFalse(AuditEvent.objects.filter(action='scheduling.assignment_deleted', entity_id=str(assignment.id)).exists())
+
+    def test_assignment_with_attendance_history_cannot_be_deleted(self):
+        assignment = EmployeeAssignment.objects.create(
+            employee=self.employee,
+            shift_template=self.shift_day,
+            start_date=date(2026, 12, 1),
+        )
+        AttendanceRecord.objects.create(
+            employee=self.employee,
+            attendance_date=date(2026, 12, 2),
+            segment_number=1,
+            clock_in_mode=AttendanceRecord.ClockInMode.UNSCHEDULED,
+            time_in=None,
+            time_out=None,
+            status=AttendanceRecord.Status.PRESENT,
+        )
+        response = self.client.delete(
+            '/api/scheduling/delete/',
+            content_type='application/json',
+            data={'assignment_id': str(assignment.id)},
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(EmployeeAssignment.objects.filter(id=assignment.id).exists())
 
     def test_scheduling_mutations_require_csrf(self):
         csrf_client = TestClient(enforce_csrf_checks=True)
