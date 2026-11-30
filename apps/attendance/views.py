@@ -5,6 +5,7 @@ import uuid
 from datetime import date, datetime, time
 from io import BytesIO
 from pathlib import Path
+from time import perf_counter
 from zipfile import BadZipFile, ZipFile
 
 from django.contrib.auth import authenticate, login
@@ -190,6 +191,16 @@ def _clock_controls_valid(request, organization):
         return False, 'You are outside the configured attendance geofence.'
     return True, ''
 
+
+def _log_clock_performance(action, started_at, photo_size, timings):
+    timings['total_ms']=round((perf_counter()-started_at)*1000,1)
+    logger.info(
+        'clock_action_performance action=%s photo_bytes=%s timings=%s',
+        action,
+        photo_size,
+        json.dumps(timings, sort_keys=True),
+    )
+
 def clock_action(request):
     if not request.user.is_authenticated: return JsonResponse({'detail':'Sign in before using the time clock.'},status=401)
     try: employee=request.user.employee_profile
@@ -207,6 +218,9 @@ def clock_action(request):
     if not controls_ok: return JsonResponse({'detail': controls_error}, status=403)
     try: photo=_validate_clock_photo(request.FILES.get('photo'))
     except ValueError as error: return JsonResponse({'detail':str(error)},status=400)
+    action_started=perf_counter()
+    timings={}
+    photo_size=getattr(photo, 'size', 0)
     now=timezone.now(); attendance_date=timezone.localdate()
     if action=='CLOCK_IN':
         if employee.attendance_records.filter(attendance_date=attendance_date,time_in__isnull=False,time_out__isnull=True).exists(): return JsonResponse({'detail':'You are already clocked in.'},status=409)
@@ -216,15 +230,37 @@ def clock_action(request):
             if requested_mode not in (AttendanceRecord.ClockInMode.COVER, AttendanceRecord.ClockInMode.UNSCHEDULED): return JsonResponse({'detail':'No scheduled shift is assigned. Confirm this is a cover or unscheduled work shift and try again.'},status=400)
             mode=requested_mode
         else: mode=AttendanceRecord.ClockInMode.SCHEDULED
+        stage_started=perf_counter()
         record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,defaults={'assignment':assignment,'clock_shift':assignment.shift_template if assignment else None,'clock_in_mode':mode,'time_in':now,'time_out':None,'clock_in_photo':photo,'clock_out_photo':None,'status':AttendanceRecord.Status.PRESENT,'remarks':'' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.'})
+        timings['record_write_ms']=round((perf_counter()-stage_started)*1000,1)
+        stage_started=perf_counter()
         record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_in',entity=record,details={'photo_required':True,'clock_in_mode':mode})
-        return JsonResponse(_clock_state(employee))
+        timings['audit_ms']=round((perf_counter()-stage_started)*1000,1)
+        stage_started=perf_counter()
+        response_state=_clock_state(employee)
+        timings['response_state_ms']=round((perf_counter()-stage_started)*1000,1)
+        _log_clock_performance(action, action_started, photo_size, timings)
+        return JsonResponse(response_state)
     if action=='CLOCK_OUT':
         record=employee.attendance_records.filter(time_in__isnull=False,time_out__isnull=True).order_by('-attendance_date','-time_in').first()
         if record is None: return JsonResponse({'detail':'You are not currently clocked in.'},status=409)
-        record.time_out=now; record.clock_out_photo=photo; record.full_clean(); record.save(update_fields=('time_out','clock_out_photo','updated_at')); AttendanceCalculator.update_record(record)
+        stage_started=perf_counter()
+        record.time_out=now; record.clock_out_photo=photo; record.full_clean()
+        timings['validation_ms']=round((perf_counter()-stage_started)*1000,1)
+        stage_started=perf_counter()
+        record.save(update_fields=('time_out','clock_out_photo','updated_at'))
+        timings['record_write_ms']=round((perf_counter()-stage_started)*1000,1)
+        stage_started=perf_counter()
+        AttendanceCalculator.update_record(record)
+        timings['calculation_ms']=round((perf_counter()-stage_started)*1000,1)
+        stage_started=perf_counter()
         record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_out',entity=record,details={'photo_required':True})
-        return JsonResponse(_clock_state(employee))
+        timings['audit_ms']=round((perf_counter()-stage_started)*1000,1)
+        stage_started=perf_counter()
+        response_state=_clock_state(employee)
+        timings['response_state_ms']=round((perf_counter()-stage_started)*1000,1)
+        _log_clock_performance(action, action_started, photo_size, timings)
+        return JsonResponse(response_state)
     return JsonResponse({'detail':'Action must be CLOCK_IN or CLOCK_OUT.'},status=400)
 
 
