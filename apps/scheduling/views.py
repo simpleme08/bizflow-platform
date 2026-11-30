@@ -268,12 +268,15 @@ def schedule_exception_api(request):
     try:
         data = json.loads(request.body)
         employee = Employee.objects.get(id=data['employee_id'], organization=membership.organization)
+        is_rest_day = data.get('is_rest_day', False)
+        if not isinstance(is_rest_day, bool):
+            return JsonResponse({'detail': 'is_rest_day must be a boolean.'}, status=400)
         shift = _tenant_shift_queryset(membership.organization).filter(id=data.get('shift_id')).first() if data.get('shift_id') else None
         exception = ScheduleException(
             employee=employee,
             work_date=date.fromisoformat(data['work_date']),
             shift_template=shift,
-            is_rest_day=bool(data.get('is_rest_day', False)),
+            is_rest_day=is_rest_day,
             reason=str(data.get('reason', '')).strip(),
             approved=False,
         )
