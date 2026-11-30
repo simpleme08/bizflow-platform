@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -131,8 +132,6 @@ class ScheduleException(BaseModel):
             raise ValidationError('A working schedule exception requires a shift.')
         if self.shift_template_id and self.shift_template.organization_id not in (None, self.employee.organization_id):
             raise ValidationError('The exception shift must belong to the employee organization.')
-        if self.status == self.Status.APPROVED and not self.approved_by_id and not self.decided_by_id:
-            raise ValidationError({'status': 'An approved exception requires a recorded decision maker.'})
 
 
 class CoverShift(BaseModel):
