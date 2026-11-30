@@ -11,7 +11,7 @@ from zipfile import BadZipFile, ZipFile
 from django.contrib.auth import authenticate, login
 from django.conf import settings
 from django.core.cache import cache
-from django.db import transaction
+from django.db import connection, transaction
 from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
@@ -192,6 +192,17 @@ def _clock_controls_valid(request, organization):
     return True, ''
 
 
+def _clock_database_timer(metrics):
+    def execute_with_timing(execute, sql, params, many, context):
+        started = perf_counter()
+        try:
+            return execute(sql, params, many, context)
+        finally:
+            metrics['database_sql_ms'] = metrics.get('database_sql_ms', 0.0) + (perf_counter() - started) * 1000
+            metrics['database_sql_queries'] = metrics.get('database_sql_queries', 0) + 1
+    return execute_with_timing
+
+
 def _log_clock_performance(action, started_at, photo_size, timings):
     timings['total_ms']=round((perf_counter()-started_at)*1000,1)
     logger.info(
@@ -231,8 +242,12 @@ def clock_action(request):
             mode=requested_mode
         else: mode=AttendanceRecord.ClockInMode.SCHEDULED
         stage_started=perf_counter()
-        record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,defaults={'assignment':assignment,'clock_shift':assignment.shift_template if assignment else None,'clock_in_mode':mode,'time_in':now,'time_out':None,'clock_in_photo':photo,'clock_out_photo':None,'status':AttendanceRecord.Status.PRESENT,'remarks':'' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.'})
+        database_metrics={}
+        with connection.execute_wrapper(_clock_database_timer(database_metrics)):
+            record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,defaults={'assignment':assignment,'clock_shift':assignment.shift_template if assignment else None,'clock_in_mode':mode,'time_in':now,'time_out':None,'clock_in_photo':photo,'clock_out_photo':None,'status':AttendanceRecord.Status.PRESENT,'remarks':'' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.'})
         timings['record_write_ms']=round((perf_counter()-stage_started)*1000,1)
+        timings['database_sql_ms']=round(database_metrics.get('database_sql_ms',0.0),1)
+        timings['database_sql_queries']=database_metrics.get('database_sql_queries',0)
         stage_started=perf_counter()
         record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_in',entity=record,details={'photo_required':True,'clock_in_mode':mode})
         timings['audit_ms']=round((perf_counter()-stage_started)*1000,1)
@@ -248,8 +263,12 @@ def clock_action(request):
         record.time_out=now; record.clock_out_photo=photo; record.full_clean()
         timings['validation_ms']=round((perf_counter()-stage_started)*1000,1)
         stage_started=perf_counter()
-        record.save(update_fields=('time_out','clock_out_photo','updated_at'))
+        database_metrics={}
+        with connection.execute_wrapper(_clock_database_timer(database_metrics)):
+            record.save(update_fields=('time_out','clock_out_photo','updated_at'))
         timings['record_write_ms']=round((perf_counter()-stage_started)*1000,1)
+        timings['database_sql_ms']=round(database_metrics.get('database_sql_ms',0.0),1)
+        timings['database_sql_queries']=database_metrics.get('database_sql_queries',0)
         stage_started=perf_counter()
         AttendanceCalculator.update_record(record)
         timings['calculation_ms']=round((perf_counter()-stage_started)*1000,1)
