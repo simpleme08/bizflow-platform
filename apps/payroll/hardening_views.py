@@ -1,5 +1,6 @@
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import transaction
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
@@ -83,6 +84,8 @@ def approve_payroll(request, record_id):
         period = PayrollPeriod.objects.select_for_update().get(pk=record.payroll_period_id)
         if period.status != PayrollPeriod.Status.CALCULATED:
             return JsonResponse({'detail': 'Payroll must be calculated before records can be approved.'}, status=409)
+        if settings.ENVIRONMENT == 'production' and period.confidence_status != 'READY':
+            return JsonResponse({'detail': 'Production payroll approval is blocked until the statutory rule engine and all preflight checks are verified as READY.'}, status=409)
         if period.processed_by_id == request.user.id:
             return JsonResponse({'detail': 'Maker/checker separation: the payroll processor cannot approve the same payroll.'}, status=409)
         if record.status != PayrollRecord.Status.DRAFT:
