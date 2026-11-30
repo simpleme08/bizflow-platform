@@ -8,8 +8,8 @@ def backfill_schedule_exception_states(apps, schema_editor):
     for exception in ScheduleException.objects.filter(approved=True).iterator():
         exception.status = 'APPROVED'
         exception.decided_by_id = exception.approved_by_id
-        exception.decided_at = exception.updated_at
-        exception.save(update_fields=('status', 'decided_by', 'decided_at'))
+        exception.decision_note = 'Migrated from legacy approved flag; original decision timestamp unavailable.'
+        exception.save(update_fields=('status', 'decided_by', 'decision_note'))
 
 
 class Migration(migrations.Migration):
