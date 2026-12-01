@@ -89,3 +89,27 @@ class ApprovalSeparationTests(TestCase):
 
         approval.refresh_from_db()
         self.assertEqual(approval.status, ApprovalRequest.Status.PENDING)
+
+    def test_employee_without_management_permission_cannot_be_assigned_as_approver(self):
+        employee_approver = get_user_model().objects.create_user(
+            username='ordinary-employee-approver', password='password',
+        )
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=employee_approver,
+            role=OrganizationMembership.Role.EMPLOYEE,
+        )
+
+        response = self.client.post(
+            '/api/operations/',
+            data={
+                'kind': 'approval',
+                'approver_id': str(employee_approver.id),
+                'category': 'COMPENSATION',
+                'title': 'Salary change',
+            },
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(ApprovalRequest.objects.filter(title='Salary change').exists())
