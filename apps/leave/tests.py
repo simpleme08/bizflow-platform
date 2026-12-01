@@ -13,6 +13,8 @@ class LeaveLifecycleIntegrationTests(TestCase):
         self.organization = Organization.objects.create(slug='leave-org', name='Leave Org')
         self.user = User.objects.create_user(username='employee', password='Pass12345!')
         OrganizationMembership.objects.create(user=self.user, organization=self.organization, role=OrganizationMembership.Role.EMPLOYEE)
+        self.approver = User.objects.create_user(username='leave-approver', password='Pass12345!')
+        OrganizationMembership.objects.create(user=self.approver, organization=self.organization, role=OrganizationMembership.Role.MANAGER)
         self.employee = Employee.objects.create(employee_number='EMP-LEAVE', user=self.user, organization=self.organization, first_name='Leave', last_name='Employee', status=Employee.Status.REGULAR, is_active=True)
         self.leave_type = LeaveType.objects.create(code='VL', name='Vacation Leave', annual_credits=10)
         EmployeeLeaveBalance.objects.create(employee=self.employee, leave_type=self.leave_type, year=2026, credits=10)
@@ -95,9 +97,9 @@ class LeaveLifecycleIntegrationTests(TestCase):
             total_days=3,
             reason='Overlapping request',
         )
-        first.approve(self.user)
+        first.approve(self.approver)
         with self.assertRaisesMessage(ValidationError, 'overlaps an already approved'):
-            second.approve(self.user)
+            second.approve(self.approver)
         second.refresh_from_db()
         self.assertEqual(second.status, LeaveApplication.Status.PENDING)
         balance = EmployeeLeaveBalance.objects.get(employee=self.employee, leave_type=self.leave_type, year=2026)
@@ -112,8 +114,31 @@ class LeaveLifecycleIntegrationTests(TestCase):
             total_days=2,
             reason='Rest',
         )
-        application.approve(self.user)
+        application.approve(self.approver)
         with self.assertRaises(ValidationError):
-            application.approve(self.user)
+            application.approve(self.approver)
         balance = EmployeeLeaveBalance.objects.get(employee=self.employee, leave_type=self.leave_type, year=2026)
         self.assertEqual(balance.used, 2)
+
+    def test_employee_cannot_approve_their_own_leave_request(self):
+        membership = OrganizationMembership.objects.get(user=self.user, organization=self.organization)
+        membership.role = OrganizationMembership.Role.MANAGER
+        membership.save(update_fields=('role', 'updated_at'))
+        application = LeaveApplication.objects.create(
+            employee=self.employee,
+            leave_type=self.leave_type,
+            start_date='2026-09-15',
+            end_date='2026-09-16',
+            total_days=2,
+            reason='Rest',
+        )
+
+        response = self.client.post(
+            f'/api/leave/{application.id}/decision/',
+            data='{"decision": "approve"}',
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 403)
+        application.refresh_from_db()
+        self.assertEqual(application.status, LeaveApplication.Status.PENDING)

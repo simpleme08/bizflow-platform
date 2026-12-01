@@ -101,9 +101,6 @@ def clock_login(request):
     return JsonResponse(_clock_state(employee))
 
 
-@require_http_methods(['GET','POST'])
-
-
 def _clock_controls_valid(request, organization):
     device_id = request.POST.get('device_id', '').strip()
     allowed_devices = organization.clock_device_ids or []
@@ -128,6 +125,8 @@ def _clock_controls_valid(request, organization):
         return False, 'You are outside the configured attendance geofence.'
     return True, ''
 
+
+@require_http_methods(['GET', 'POST'])
 def clock_action(request):
     if not request.user.is_authenticated: return JsonResponse({'detail':'Sign in before using the time clock.'},status=401)
     try: employee=request.user.employee_profile

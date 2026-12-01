@@ -147,6 +147,8 @@ def approval_decision(request, approval_id):
         return error
     try:
         approval = ApprovalRequest.objects.get(id=approval_id, organization=membership.organization, status=ApprovalRequest.Status.PENDING)
+        if approval.requester_id == request.user.id:
+            return JsonResponse({'detail': 'Requesters cannot decide their own approvals.'}, status=403)
         if approval.approver_id and approval.approver_id != request.user.id:
             return JsonResponse({'detail': 'This approval is assigned to another approver.'}, status=403)
         payload = _json(request)
@@ -172,6 +174,8 @@ def profile_request_decision(request, request_id):
     try:
         with transaction.atomic():
             item = ProfileChangeRequest.objects.select_for_update().select_related('employee__user').get(id=request_id, employee__organization=membership.organization, status=ProfileChangeRequest.Status.PENDING)
+            if item.employee.user_id == request.user.id:
+                return JsonResponse({'detail': 'Employees cannot decide their own profile change requests.'}, status=403)
             payload = _json(request)
             decision = payload['decision']
             if decision not in ('approve', 'reject'):
