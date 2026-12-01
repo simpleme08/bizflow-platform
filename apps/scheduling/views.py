@@ -399,10 +399,16 @@ def cover_shift_api(request):
             requested_by=request.user,
         )
         cover.full_clean()
-        cover.save()
+        with transaction.atomic():
+            cover.save()
+            record_audit(
+                organization=membership.organization,
+                actor=request.user,
+                action='scheduling.cover_shift_requested',
+                entity=cover,
+            )
     except (KeyError, ValueError, Employee.DoesNotExist, ShiftTemplate.DoesNotExist, ValidationError) as exc:
         return JsonResponse({'detail': 'Invalid cover shift.', 'errors': getattr(exc, 'message_dict', str(exc))}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action='scheduling.cover_shift_requested', entity=cover)
     return JsonResponse({'id': str(cover.id), 'status': cover.status})
 
 
@@ -428,9 +434,15 @@ def cover_shift_decision(request, cover_shift_id):
             cover.approved_by = request.user if approved else None
             cover.approved_at = timezone.now() if approved else None
             cover.save(update_fields=('status', 'approved_by', 'approved_at', 'updated_at'))
+            record_audit(
+                organization=membership.organization,
+                actor=request.user,
+                action='scheduling.cover_shift_decision',
+                entity=cover,
+                details={'approved': approved, 'status': cover.status},
+            )
     except (json.JSONDecodeError, CoverShift.DoesNotExist):
         return JsonResponse({'detail': 'Cover shift not found or invalid JSON.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action='scheduling.cover_shift_decision', entity=cover, details={'approved': approved})
     return JsonResponse({'status': cover.status})
 
 
