@@ -184,6 +184,8 @@ def leave_decision(request, application_id):
         return JsonResponse({'detail': 'Leave approval permission is required.'}, status=403)
     try:
         application = LeaveApplication.objects.get(id=application_id, employee__organization=membership.organization)
+        if application.employee.user_id == request.user.id:
+            return JsonResponse({'detail': 'Employees cannot approve their own leave requests.'}, status=403)
         payload = json.loads(request.body)
         if payload.get('decision') == 'approve':
             if not _eligible(application.employee, application.start_date) or (application.employee.separation_date and application.end_date >= application.employee.separation_date):

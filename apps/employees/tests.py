@@ -14,6 +14,11 @@ class EmployeeDirectoryTests(TestCase):
         self.organization = Organization.objects.create(name='Acme', slug='acme')
         OrganizationMembership.objects.create(organization=self.organization, user=self.user, role='MANAGER')
         employee_user = User.objects.create_user(username='juan', password='password')
+        self.employee_membership = OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=employee_user,
+            role=OrganizationMembership.Role.EMPLOYEE,
+        )
         self.employee = Employee.objects.create(employee_number='EMP-1', user=employee_user, organization=self.organization, first_name='Juan', last_name='Cruz')
         shift = ShiftTemplate.objects.create(name='Day', start_time='08:00', end_time='17:00')
         EmployeeAssignment.objects.create(employee=self.employee, shift_template=shift, start_date='2026-01-01', is_primary=True)
@@ -45,6 +50,15 @@ class EmployeeDirectoryTests(TestCase):
         response = self.client.get(f'/api/employees/{self.employee.id}/')
         self.assertEqual(response.status_code, 200)
         self.assertIn('personal_email', response.json()['employee'])
+
+    def test_self_profile_requires_an_active_membership(self):
+        self.employee_membership.is_active = False
+        self.employee_membership.save(update_fields=('is_active', 'updated_at'))
+
+        self.client.login(username='juan', password='password')
+        response = self.client.get(f'/api/employees/{self.employee.id}/')
+
+        self.assertEqual(response.status_code, 403)
 
     def test_general_directory_viewer_cannot_see_sensitive_employee_documents_or_history(self):
         EmployeeDocument.objects.create(
