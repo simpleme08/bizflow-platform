@@ -13,9 +13,11 @@ class BankDisbursementTests(TestCase):
         User = get_user_model()
         self.User = User
         self.user = User.objects.create_user(username='payroll-test', password='safe-password')
+        self.owner = User.objects.create_user(username='payroll-owner', password='safe-password')
         self.employee_user = User.objects.create_user(username='employee-test', password='safe-password')
         self.org = Organization.objects.create(name='Disbursement Test Org')
         OrganizationMembership.objects.create(user=self.user, organization=self.org, role='ADMIN', is_active=True)
+        OrganizationMembership.objects.create(user=self.owner, organization=self.org, role='OWNER', is_active=True)
         OrganizationMembership.objects.create(user=self.employee_user, organization=self.org, role='EMPLOYEE', is_active=True)
         self.employee = Employee.objects.create(
             organization=self.org,
@@ -75,6 +77,31 @@ class BankDisbursementTests(TestCase):
         self.assertEqual(count, 1)
         self.assertEqual(total, Decimal('12500.00'))
         self.assertEqual(len(digest), 64)
+
+    def test_payroll_admin_cannot_export_bank_disbursement_file(self):
+        PayrollProfile.objects.create(
+            employee=self.employee,
+            bank_name='Test Bank',
+            bank_account_name='Ana Test',
+            bank_account_number='123456789',
+        )
+        self.client.login(username='payroll-test', password='safe-password')
+        response = self.client.post(f'/api/payroll/disbursement/{self.period.id}/')
+        self.assertEqual(response.status_code, 403)
+        self.assertIn('payment authority', response.json()['detail'].lower())
+
+    def test_payment_authority_can_export_bank_disbursement_file(self):
+        PayrollProfile.objects.create(
+            employee=self.employee,
+            bank_name='Test Bank',
+            bank_account_name='Ana Test',
+            bank_account_number='123456789',
+        )
+        self.client.login(username='payroll-owner', password='safe-password')
+        response = self.client.post(f'/api/payroll/disbursement/{self.period.id}/')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('123456789', response.content.decode('utf-8'))
+        self.assertEqual(len(response['X-Disbursement-SHA256']), 64)
 
     def test_unapproved_period_is_blocked(self):
         self.period.status = PayrollPeriod.Status.OPEN
