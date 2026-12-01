@@ -13,9 +13,11 @@ from .views import _membership
 def payroll_disbursement_export(request, period_id):
     if not request.user.is_authenticated:
         return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
-    membership = _membership(request, 'manage_payroll')
+    # Bank disbursement files contain employee bank account numbers and payout
+    # amounts. Treat export as a payment-authority operation, not payroll prep.
+    membership = _membership(request, 'pay_payroll')
     if membership is None:
-        return JsonResponse({'detail': 'Payroll management permission is required.'}, status=403)
+        return JsonResponse({'detail': 'Payroll payment authority is required.'}, status=403)
     try:
         period = PayrollPeriod.objects.get(id=period_id, organization=membership.organization)
         result = prepare_bank_disbursement(period, request.user)
