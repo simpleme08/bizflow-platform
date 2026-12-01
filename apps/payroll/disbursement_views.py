@@ -29,4 +29,7 @@ def payroll_disbursement_export(request, period_id):
     response = HttpResponse(result['content'], content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = f'attachment; filename="{result["filename"]}"'
     response['X-Disbursement-SHA256'] = result['sha256']
+    response['Cache-Control'] = 'private, no-store'
+    response['Pragma'] = 'no-cache'
+    response['X-Content-Type-Options'] = 'nosniff'
     return response
