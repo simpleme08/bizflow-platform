@@ -215,7 +215,7 @@ class ShiftSchedulingTests(TestCase):
                 self.assertEqual(response.status_code, 200, response.content)
                 self.assertEqual(
                     [row['id'] for row in response.json()['employees']],
-                    [str(self.employee.id)],
+                    [str(self.employee.id), str(self.manager_profile.id)],
                 )
 
     def test_employee_selection_does_not_reset_after_change(self):
@@ -407,6 +407,15 @@ class SchedulingDecisionHardeningTests(TestCase):
             organization=self.organization,
             role=OrganizationMembership.Role.MANAGER,
         )
+        self.manager_profile = Employee.objects.create(
+            employee_number='MGR-DECISION',
+            user=self.manager_user,
+            organization=self.organization,
+            first_name='Decision',
+            last_name='Manager',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
         self.client.login(username='decision-manager', password='TestPass123!')
         self.shift_day = ShiftTemplate.objects.create(
             organization=self.organization,
@@ -419,6 +428,7 @@ class SchedulingDecisionHardeningTests(TestCase):
             employee_number='EMP-DECISION',
             user=self.employee_user,
             organization=self.organization,
+            manager=self.manager_profile,
             first_name='Decision',
             last_name='Employee',
             is_active=True,
