@@ -4,7 +4,7 @@ from django.db.models import Count, Sum
 from django.db.models.functions import Coalesce
 from django.http import JsonResponse
 
-from apps.organization.models import OrganizationMembership
+from apps.organization.context import current_membership
 
 from .models import PayrollPeriod, PayrollRecord
 
@@ -19,7 +19,9 @@ def _money(value):
 def payroll_summary_api(request):
     if not request.user.is_authenticated:
         return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
-    membership = OrganizationMembership.objects.filter(user=request.user, is_active=True, organization__is_active=True).first()
+    # Respect the same explicitly selected tenant context as the other HR APIs.
+    # Never choose an arbitrary membership for users who belong to multiple orgs.
+    membership = current_membership(request)
     if membership is None or not membership.has_permission('view_payroll'):
         return JsonResponse({'detail': 'Payroll viewing permission is required.'}, status=403)
     periods = PayrollPeriod.objects.filter(organization=membership.organization)
