@@ -102,6 +102,8 @@ class BankDisbursementTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertIn('123456789', response.content.decode('utf-8'))
         self.assertEqual(len(response['X-Disbursement-SHA256']), 64)
+        self.assertEqual(response['Cache-Control'], 'private, no-store')
+        self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
 
     def test_unapproved_period_is_blocked(self):
         self.period.status = PayrollPeriod.Status.OPEN
