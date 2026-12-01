@@ -135,6 +135,34 @@ class PayrollAuthoritySeparationTests(TestCase):
         self.record.refresh_from_db()
         self.assertEqual(self.record.status, PayrollRecord.Status.DRAFT)
 
+    def test_approval_rolls_back_when_audit_write_fails(self):
+        self.client.login(username='approver', password='password')
+        with patch('apps.payroll.hardening_views.record_audit', side_effect=RuntimeError('audit unavailable')):
+            with self.assertRaisesMessage(RuntimeError, 'audit unavailable'):
+                self.client.post(f'/api/payroll/{self.record.id}/approve/')
+
+        self.record.refresh_from_db()
+        self.period.refresh_from_db()
+        self.assertEqual(self.record.status, PayrollRecord.Status.DRAFT)
+        self.assertEqual(self.period.status, PayrollPeriod.Status.CALCULATED)
+        self.assertIsNone(self.period.approved_by_id)
+
+    def test_payment_rolls_back_when_audit_write_fails(self):
+        self.client.login(username='approver', password='password')
+        self.assertEqual(self.client.post(f'/api/payroll/{self.record.id}/approve/').status_code, 200)
+        self.client.logout()
+        self.client.login(username='payer', password='password')
+
+        with patch('apps.payroll.hardening_views.record_audit', side_effect=RuntimeError('audit unavailable')):
+            with self.assertRaisesMessage(RuntimeError, 'audit unavailable'):
+                self.client.post(f'/api/payroll/{self.record.id}/pay/')
+
+        self.record.refresh_from_db()
+        self.period.refresh_from_db()
+        self.assertEqual(self.record.status, PayrollRecord.Status.APPROVED)
+        self.assertEqual(self.period.status, PayrollPeriod.Status.APPROVED)
+        self.assertIsNone(self.period.paid_by_id)
+
     def test_duplicate_payment_is_rejected_without_changing_paid_record(self):
         self.client.login(username='approver', password='password')
         self.assertEqual(self.client.post(f'/api/payroll/{self.record.id}/approve/').status_code, 200)
