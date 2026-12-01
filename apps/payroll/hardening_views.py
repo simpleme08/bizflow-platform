@@ -129,7 +129,13 @@ def approve_payroll(request, record_id):
             details={'period_id': str(period.id), 'period_approved': period.status == PayrollPeriod.Status.APPROVED},
         )
         if period.status == PayrollPeriod.Status.APPROVED:
-        queue_notification(organization=membership.organization, recipient=record.employee.user, event='payroll.released', subject='Payroll approved', body=f'Your payroll for {period.name} has been approved and is ready for payment.')
+            queue_notification(
+                organization=membership.organization,
+                recipient=record.employee.user,
+                event='payroll.released',
+                subject='Payroll approved',
+                body=f'Your payroll for {period.name} has been approved and is ready for payment.',
+            )
     return JsonResponse({'id': str(record.id), 'status': record.status, 'period_status': period.status, 'approved_by': request.user.get_username() if period.approved_by_id else None})
 
 
