@@ -240,10 +240,15 @@ def offboarding_status(request, record_id):
             }
             if target != item.status and target not in allowed_transitions[item.status]:
                 return JsonResponse({'detail': 'Invalid offboarding status transition.'}, status=409)
+
+            employee = Employee.objects.select_for_update().get(
+                id=item.employee_id, organization=membership.organization,
+            )
+            membership_revoked = False
             if target == OffboardingRecord.Status.COMPLETED:
                 missing_documents = [
                     document_type for document_type in (item.required_document_types or [])
-                    if not item.employee.documents.filter(document_type=document_type, status='ACTIVE').exists()
+                    if not employee.documents.filter(document_type=document_type, status='ACTIVE').exists()
                 ]
                 verified_clearances = set(
                     item.clearance_evidence.values_list('clearance_key', flat=True)
@@ -258,8 +263,33 @@ def offboarding_status(request, record_id):
                         'missing_document_types': missing_documents,
                         'missing_clearances': missing_clearances,
                     }, status=409)
-                if not item.employee.separation_date or item.employee.separation_date > item.last_working_day:
-                    return JsonResponse({'detail': 'Employee separation date must be set on or before the last working day.'}, status=409)
+                terminal_statuses = {
+                    Employee.Status.RESIGNED,
+                    Employee.Status.TERMINATED,
+                    Employee.Status.SEPARATED,
+                }
+                if employee.is_active or employee.status not in terminal_statuses:
+                    return JsonResponse({
+                        'detail': 'Complete the employee separation lifecycle before completing offboarding.',
+                    }, status=409)
+                if not employee.separation_date or employee.separation_date > item.last_working_day:
+                    return JsonResponse({
+                        'detail': 'Employee separation date must be set on or before the last working day.',
+                    }, status=409)
+
+                # Revoke only this employee's membership in this organization.
+                # Do not disable the global user account: it may be linked to other
+                # organization memberships or retained for lawful record access.
+                employee_membership = OrganizationMembership.objects.select_for_update().filter(
+                    organization=membership.organization,
+                    user_id=employee.user_id,
+                    is_active=True,
+                ).first()
+                if employee_membership is not None:
+                    employee_membership.is_active = False
+                    employee_membership.save(update_fields=('is_active', 'updated_at'))
+                    membership_revoked = True
+
             if target != item.status:
                 item.status = target
                 item.save(update_fields=('status', 'updated_at'))
@@ -268,10 +298,16 @@ def offboarding_status(request, record_id):
                     actor=request.user,
                     action='offboarding.status_changed',
                     entity=item,
-                    details={'status': target},
+                    details={
+                        'status': target,
+                        'employee_status': employee.status,
+                        'employee_membership_revoked': membership_revoked,
+                    },
                 )
         return JsonResponse({'id': str(item.id), 'status': item.status})
     except OffboardingRecord.DoesNotExist:
         return JsonResponse({'detail': 'Offboarding record not found.'}, status=404)
+    except Employee.DoesNotExist:
+        return JsonResponse({'detail': 'Employee record not found.'}, status=404)
     except json.JSONDecodeError:
         return JsonResponse({'detail': 'Invalid JSON.'}, status=400)

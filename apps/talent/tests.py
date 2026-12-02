@@ -1,5 +1,6 @@
 import json
 from datetime import date
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -118,7 +119,9 @@ class OffboardingClearanceWorkflowTests(TestCase):
         self.record.status = OffboardingRecord.Status.IN_PROGRESS
         self.record.save(update_fields=('status', 'updated_at'))
         self.employee.separation_date = self.record.last_working_day
-        self.employee.save(update_fields=('separation_date', 'updated_at'))
+        self.employee.status = Employee.Status.RESIGNED
+        self.employee.is_active = False
+        self.employee.save(update_fields=('separation_date', 'status', 'is_active', 'updated_at'))
         for key in ('IT', 'FINANCE'):
             response = self.client.post(
                 f'/api/offboarding/{self.record.id}/clearances/',
@@ -139,6 +142,76 @@ class OffboardingClearanceWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.record.refresh_from_db()
         self.assertEqual(self.record.status, OffboardingRecord.Status.COMPLETED)
+        employee_membership = OrganizationMembership.objects.get(
+            organization=self.org, user=self.employee_user,
+        )
+        self.assertFalse(employee_membership.is_active)
+
+    def test_completion_requires_terminal_inactive_employee_lifecycle(self):
+        self.record.status = OffboardingRecord.Status.IN_PROGRESS
+        self.record.required_clearances = []
+        self.record.save(update_fields=('status', 'required_clearances', 'updated_at'))
+        self.employee.separation_date = self.record.last_working_day
+        self.employee.save(update_fields=('separation_date', 'updated_at'))
+
+        response = self.client.patch(
+            f'/api/offboarding/{self.record.id}/status/',
+            data='{"status":"COMPLETED"}',
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('separation lifecycle', response.json()['detail'])
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, OffboardingRecord.Status.IN_PROGRESS)
+
+    def test_completion_revokes_only_membership_for_employee_organization(self):
+        other_org = Organization.objects.create(name='Other Membership Org', slug='other-membership-org')
+        other_membership = OrganizationMembership.objects.create(
+            organization=other_org, user=self.employee_user, role='EMPLOYEE',
+        )
+        self.record.status = OffboardingRecord.Status.IN_PROGRESS
+        self.record.required_clearances = []
+        self.record.save(update_fields=('status', 'required_clearances', 'updated_at'))
+        self.employee.separation_date = self.record.last_working_day
+        self.employee.status = Employee.Status.RESIGNED
+        self.employee.is_active = False
+        self.employee.save(update_fields=('separation_date', 'status', 'is_active', 'updated_at'))
+
+        response = self.client.patch(
+            f'/api/offboarding/{self.record.id}/status/',
+            data='{"status":"COMPLETED"}',
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(OrganizationMembership.objects.get(organization=self.org, user=self.employee_user).is_active)
+        other_membership.refresh_from_db()
+        self.assertTrue(other_membership.is_active)
+
+    def test_offboarding_completion_rolls_back_when_audit_write_fails(self):
+        self.record.status = OffboardingRecord.Status.IN_PROGRESS
+        self.record.required_clearances = []
+        self.record.save(update_fields=('status', 'required_clearances', 'updated_at'))
+        self.employee.separation_date = self.record.last_working_day
+        self.employee.status = Employee.Status.RESIGNED
+        self.employee.is_active = False
+        self.employee.save(update_fields=('separation_date', 'status', 'is_active', 'updated_at'))
+
+        with patch('apps.talent.views.record_audit', side_effect=RuntimeError('audit unavailable')):
+            with self.assertRaisesMessage(RuntimeError, 'audit unavailable'):
+                self.client.patch(
+                    f'/api/offboarding/{self.record.id}/status/',
+                    data='{"status":"COMPLETED"}',
+                    content_type='application/json',
+                )
+
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, OffboardingRecord.Status.IN_PROGRESS)
+        employee_membership = OrganizationMembership.objects.get(
+            organization=self.org, user=self.employee_user,
+        )
+        self.assertTrue(employee_membership.is_active)
 
     def test_unconfigured_clearance_evidence_is_rejected(self):
         response = self.client.post(

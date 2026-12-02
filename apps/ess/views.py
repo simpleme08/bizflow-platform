@@ -17,7 +17,7 @@ def _employee_for_request(request):
         employee = request.user.employee_profile
     except AttributeError:
         return membership, None
-    if employee.organization_id != membership.organization_id or not employee.organization.is_active:
+    if employee.organization_id != membership.organization_id or not employee.organization.is_active or not employee.is_active:
         return membership, None
     return membership, employee
 
