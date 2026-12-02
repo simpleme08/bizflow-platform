@@ -2,6 +2,7 @@ import hashlib
 import json
 from decimal import Decimal
 
+from django.conf import settings
 from django.db import transaction
 
 from apps.attendance.models import AttendanceException, AttendanceRecord
@@ -193,6 +194,11 @@ class PayrollConfidence:
         if check['confidence'] == 'BLOCKED':
             period.save(update_fields=('confidence_status', 'confidence_summary', 'updated_at'))
             raise ValueError('Payroll confidence preflight is BLOCKED: ' + '; '.join(check['errors']))
+        # The current calculator still contains statutory constants; a rule-set
+        # record is provenance, not proof that its JSON rules drive the calculation.
+        # Never calculate production payroll while preflight is REVIEW or BLOCKED.
+        if settings.ENVIRONMENT == 'production' and check['confidence'] != 'READY':
+            raise ValueError('Production payroll is blocked until the statutory rule engine and all preflight checks are verified as READY.')
         rule_set = cls.rule_set_for(period, organization)
         period.rule_set = rule_set
         processed = PayrollCalculator.process_period(period, organization)

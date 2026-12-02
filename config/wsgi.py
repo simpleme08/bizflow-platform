@@ -1,21 +1,33 @@
-"""
-WSGI config for config project.
-
-It exposes the WSGI callable as a module-level variable named ``application``.
-"""
-
+import logging
 import os
+from urllib.parse import urlparse
 
 from django.core.wsgi import get_wsgi_application
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "config.settings")
-
 application = get_wsgi_application()
 
-# Compatibility path for an existing Render service whose start command has not
-# yet been switched to the repository's current render.yaml. It is deliberately
-# opt-in and only runs when every required production credential is present.
-# Missing bootstrap credentials must never prevent the web process from starting.
+# One-time, explicitly enabled password repair for synthetic staging demo accounts.
+# The command independently enforces the exact staging host and fixed username allowlist.
+if os.environ.get("BIZFLOW_STAGING_DEMO_PASSWORD_RESET_ON_START", "false").lower() == "true":
+    staging_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
+    if (
+        os.environ.get("DJANGO_ENV", "").lower() == "production"
+        and staging_host == "bizflow-hris-staging.onrender.com"
+    ):
+        from django.core.management import call_command
+        try:
+            call_command("reset_staging_demo_passwords")
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "Staging demo password repair failed; web startup will continue."
+            )
+    else:
+        logging.getLogger(__name__).error(
+            "Staging demo password repair flag ignored outside the exact staging service."
+        )
+
+# Compatibility path for an existing Render service; only runs when explicitly enabled.
 if (
     os.environ.get("DJANGO_ENV", "development").lower() == "production"
     and os.environ.get("BIZFLOW_PROVISION_ON_WSGI", "false").lower() == "true"
@@ -32,6 +44,34 @@ if (
     )
     if all(os.environ.get(name, "").strip() for name in required):
         from django.core.management import call_command
-
         call_command("provision_production_accounts")
 
+# Explicitly opt-in, one-time staging-only demo account creation.
+if os.environ.get("BIZFLOW_STAGING_DEMO_PROVISION_ON_START", "false").lower() == "true":
+    staging_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
+    if (
+        os.environ.get("DJANGO_ENV", "").lower() == "production"
+        and staging_host == "bizflow-hris-staging.onrender.com"
+    ):
+        from django.core.management import call_command
+        try:
+            call_command("provision_staging_demo_accounts")
+        except Exception:
+            logging.getLogger(__name__).exception("Staging demo account provisioning failed; web startup will continue.")
+    else:
+        logging.getLogger(__name__).error("Staging demo provisioning flag ignored outside the exact staging service.")
+
+# Explicitly opt-in, one-time staging-only synthetic CEO demo data seeding.
+if os.environ.get("BIZFLOW_STAGING_DEMO_DATA_SEED_ON_START", "false").lower() == "true":
+    staging_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
+    if (
+        os.environ.get("DJANGO_ENV", "").lower() == "production"
+        and staging_host == "bizflow-hris-staging.onrender.com"
+    ):
+        from django.core.management import call_command
+        try:
+            call_command("seed_staging_ceo_demo_data")
+        except Exception:
+            logging.getLogger(__name__).exception("Staging CEO demo data seeding failed; web startup will continue.")
+    else:
+        logging.getLogger(__name__).error("Staging CEO demo data seeding flag ignored outside the exact staging service.")

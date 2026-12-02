@@ -1,10 +1,14 @@
 from django.test import TestCase, Client as TestClient
+from django.core.exceptions import ValidationError
+from django.utils import timezone
 from django.contrib.auth.models import User
-from datetime import date
+from datetime import date, timedelta
 
+from apps.core.models import AuditEvent
+from apps.attendance.models import AttendanceRecord
 from apps.organization.models import Organization, OrganizationMembership
 from apps.employees.models import Employee, EmployeeAssignment
-from apps.workforce.models import ShiftTemplate, Client, ClientSite, ScheduleRule
+from apps.workforce.models import ShiftTemplate, Client, ClientSite, ScheduleRule, CoverShift, ScheduleException
 
 
 class ShiftSchedulingTests(TestCase):
@@ -14,11 +18,20 @@ class ShiftSchedulingTests(TestCase):
         self.user = User.objects.create_user(username='manager', password='TestPass123!')
         self.membership = OrganizationMembership.objects.create(user=self.user, organization=self.organization, role=OrganizationMembership.Role.MANAGER)
         self.client.login(username='manager', password='TestPass123!')
+        self.manager_profile = Employee.objects.create(
+            employee_number='MGR-001',
+            user=self.user,
+            organization=self.organization,
+            first_name='Manager',
+            last_name='User',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
         self.shift_day = ShiftTemplate.objects.create(name='Day Shift', start_time='08:00', end_time='17:00')
         self.shift_night = ShiftTemplate.objects.create(name='Night Shift', start_time='22:00', end_time='07:00')
         self.client_obj = Client.objects.create(organization=self.organization, code='TEST', name='Test Client')
         self.site = ClientSite.objects.create(client=self.client_obj, name='Test Site')
-        self.employee = Employee.objects.create(employee_number='EMP-001', user=User.objects.create_user(username='emp1', password='EmpPass123!'), organization=self.organization, first_name='John', last_name='Doe', is_active=True, status=Employee.Status.REGULAR)
+        self.employee = Employee.objects.create(employee_number='EMP-001', user=User.objects.create_user(username='emp1', password='EmpPass123!'), organization=self.organization, manager=self.manager_profile, first_name='John', last_name='Doe', is_active=True, status=Employee.Status.REGULAR)
 
     def test_scheduling_page_requires_login(self):
         self.client.logout()
@@ -108,10 +121,52 @@ class ShiftSchedulingTests(TestCase):
         self.assertFalse(EmployeeAssignment.objects.filter(employee=self.employee).exists())
 
     def test_delete_assignment_removes_shift(self):
-        assignment = EmployeeAssignment.objects.create(employee=self.employee, shift_template=self.shift_day, client=self.client_obj, start_date=date(2026, 9, 1))
+        future_start_date = timezone.localdate() + timedelta(days=1)
+        assignment = EmployeeAssignment.objects.create(employee=self.employee, shift_template=self.shift_day, client=self.client_obj, start_date=future_start_date)
         response = self.client.delete('/api/scheduling/delete/', content_type='application/json', data={'assignment_id': str(assignment.id)})
         self.assertEqual(response.status_code, 200)
         self.assertFalse(EmployeeAssignment.objects.filter(id=assignment.id).exists())
+        self.assertTrue(AuditEvent.objects.filter(organization=self.organization, actor=self.user, action='scheduling.assignment_deleted', entity_id=str(assignment.id)).exists())
+
+    def test_past_assignment_cannot_be_deleted(self):
+        assignment = EmployeeAssignment.objects.create(
+            employee=self.employee,
+            shift_template=self.shift_day,
+            start_date=date(2026, 11, 29),
+        )
+        response = self.client.delete(
+            '/api/scheduling/delete/',
+            content_type='application/json',
+            data={'assignment_id': str(assignment.id)},
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(EmployeeAssignment.objects.filter(id=assignment.id).exists())
+        self.assertFalse(AuditEvent.objects.filter(action='scheduling.assignment_deleted', entity_id=str(assignment.id)).exists())
+
+    def test_assignment_with_attendance_history_cannot_be_deleted(self):
+        assignment = EmployeeAssignment.objects.create(
+            employee=self.employee,
+            shift_template=self.shift_day,
+            start_date=date(2026, 12, 1),
+        )
+        AttendanceRecord.objects.create(
+            employee=self.employee,
+            attendance_date=date(2026, 12, 2),
+            segment_number=1,
+            clock_in_mode=AttendanceRecord.ClockInMode.UNSCHEDULED,
+            time_in=None,
+            time_out=None,
+            status=AttendanceRecord.Status.PRESENT,
+        )
+        response = self.client.delete(
+            '/api/scheduling/delete/',
+            content_type='application/json',
+            data={'assignment_id': str(assignment.id)},
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertTrue(EmployeeAssignment.objects.filter(id=assignment.id).exists())
 
     def test_scheduling_mutations_require_csrf(self):
         csrf_client = TestClient(enforce_csrf_checks=True)
@@ -160,7 +215,7 @@ class ShiftSchedulingTests(TestCase):
                 self.assertEqual(response.status_code, 200, response.content)
                 self.assertEqual(
                     [row['id'] for row in response.json()['employees']],
-                    [str(self.employee.id)],
+                    [str(self.employee.id), str(self.manager_profile.id)],
                 )
 
     def test_employee_selection_does_not_reset_after_change(self):
@@ -341,3 +396,299 @@ class BulkShiftAssignmentImportTests(TestCase):
         })
         self.assertEqual(response.status_code, 403)
         self.assertFalse(EmployeeAssignment.objects.filter(employee=self.employee).exists())
+
+class SchedulingDecisionHardeningTests(TestCase):
+    def setUp(self):
+        self.client = TestClient()
+        self.organization = Organization.objects.create(slug='decision-org', name='Decision Organization')
+        self.manager_user = User.objects.create_user(username='decision-manager', password='TestPass123!')
+        self.membership = OrganizationMembership.objects.create(
+            user=self.manager_user,
+            organization=self.organization,
+            role=OrganizationMembership.Role.MANAGER,
+        )
+        self.manager_profile = Employee.objects.create(
+            employee_number='MGR-DECISION',
+            user=self.manager_user,
+            organization=self.organization,
+            first_name='Decision',
+            last_name='Manager',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
+        self.client.login(username='decision-manager', password='TestPass123!')
+        self.shift_day = ShiftTemplate.objects.create(
+            organization=self.organization,
+            name='Decision Day Shift',
+            start_time='08:00',
+            end_time='17:00',
+        )
+        self.employee_user = User.objects.create_user(username='decision-employee', password='EmpPass123!')
+        self.employee = Employee.objects.create(
+            employee_number='EMP-DECISION',
+            user=self.employee_user,
+            organization=self.organization,
+            manager=self.manager_profile,
+            first_name='Decision',
+            last_name='Employee',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
+
+    def test_schedule_exception_creation_rejects_string_rest_day(self):
+        response = self.client.post(
+            '/api/scheduling/exceptions/',
+            data={
+                'employee_id': str(self.employee.id),
+                'work_date': '2026-11-28',
+                'shift_id': str(self.shift_day.id),
+                'is_rest_day': 'false',
+                'reason': 'Strict boolean test',
+            },
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(ScheduleException.objects.filter(employee=self.employee, work_date=date(2026, 11, 28)).exists())
+
+    def test_schedule_exception_decision_rejects_string_boolean(self):
+        exception = ScheduleException.objects.create(
+            employee=self.employee,
+            work_date=date(2026, 11, 24),
+            shift_template=self.shift_day,
+            reason='Test exception',
+        )
+        response = self.client.post(
+            f'/api/scheduling/exceptions/{exception.id}/decision/',
+            data={'approved': 'false'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        exception.refresh_from_db()
+        self.assertFalse(exception.approved)
+
+    def test_schedule_exception_can_be_decided_only_once(self):
+        exception = ScheduleException.objects.create(
+            employee=self.employee,
+            work_date=date(2026, 11, 26),
+            shift_template=self.shift_day,
+            reason='One-time decision test',
+        )
+
+        approved = self.client.post(
+            f'/api/scheduling/exceptions/{exception.id}/decision/',
+            data={'approved': True, 'decision_note': 'Approved by manager'},
+            content_type='application/json',
+        )
+        self.assertEqual(approved.status_code, 200)
+        self.assertEqual(approved.json()['status'], ScheduleException.Status.APPROVED)
+
+        exception.refresh_from_db()
+        self.assertEqual(exception.status, ScheduleException.Status.APPROVED)
+        self.assertTrue(exception.approved)
+        self.assertEqual(exception.decided_by, self.manager_user)
+        self.assertIsNotNone(exception.decided_at)
+        self.assertEqual(exception.decision_note, 'Approved by manager')
+
+        repeated = self.client.post(
+            f'/api/scheduling/exceptions/{exception.id}/decision/',
+            data={'approved': False},
+            content_type='application/json',
+        )
+        self.assertEqual(repeated.status_code, 409)
+        exception.refresh_from_db()
+        self.assertEqual(exception.status, ScheduleException.Status.APPROVED)
+        self.assertTrue(exception.approved)
+
+    def test_rejected_schedule_exception_has_terminal_rejected_state(self):
+        exception = ScheduleException.objects.create(
+            employee=self.employee,
+            work_date=date(2026, 11, 27),
+            shift_template=self.shift_day,
+            reason='Rejected decision test',
+        )
+        response = self.client.post(
+            f'/api/scheduling/exceptions/{exception.id}/decision/',
+            data={'approved': False, 'decision_note': 'Insufficient coverage'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['status'], ScheduleException.Status.REJECTED)
+        exception.refresh_from_db()
+        self.assertEqual(exception.status, ScheduleException.Status.REJECTED)
+        self.assertFalse(exception.approved)
+        self.assertEqual(exception.decided_by, self.manager_user)
+        self.assertIsNotNone(exception.decided_at)
+        self.assertEqual(exception.decision_note, 'Insufficient coverage')
+
+    def test_decided_schedule_exception_is_immutable_at_model_level(self):
+        exception = ScheduleException.objects.create(
+            employee=self.employee,
+            work_date=date(2026, 11, 28),
+            shift_template=self.shift_day,
+            reason='Immutable decision test',
+            status=ScheduleException.Status.REJECTED,
+            decided_by=self.manager_user,
+            decided_at=timezone.now(),
+            decision_note='Rejected once',
+        )
+
+        exception.status = ScheduleException.Status.APPROVED
+        exception.approved = True
+        with self.assertRaises(ValidationError):
+            exception.save()
+
+        exception.refresh_from_db()
+        self.assertEqual(exception.status, ScheduleException.Status.REJECTED)
+        self.assertFalse(exception.approved)
+        self.assertEqual(exception.decision_note, 'Rejected once')
+
+        exception.reason = 'Edited after rejection'
+        with self.assertRaises(ValidationError):
+            exception.save()
+
+    def test_cover_shift_decision_rejects_string_boolean(self):
+        cover = CoverShift.objects.create(
+            employee=self.employee,
+            work_date=date(2026, 11, 25),
+            shift_template=self.shift_day,
+            requested_by=self.employee_user,
+            reason='Test cover shift',
+        )
+        response = self.client.post(
+            f'/api/scheduling/cover-shifts/{cover.id}/decision/',
+            data={'approved': 'false'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        cover.refresh_from_db()
+        self.assertEqual(cover.status, CoverShift.Status.PENDING)
+
+    def test_cover_shift_cannot_be_decided_twice(self):
+        cover = CoverShift.objects.create(
+            employee=self.employee,
+            work_date=date(2026, 11, 26),
+            shift_template=self.shift_day,
+            requested_by=self.employee_user,
+            reason='Test cover shift',
+        )
+        first = self.client.post(
+            f'/api/scheduling/cover-shifts/{cover.id}/decision/',
+            data={'approved': True},
+            content_type='application/json',
+        )
+        second = self.client.post(
+            f'/api/scheduling/cover-shifts/{cover.id}/decision/',
+            data={'approved': False},
+            content_type='application/json',
+        )
+
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 409)
+        cover.refresh_from_db()
+        self.assertEqual(cover.status, CoverShift.Status.APPROVED)
+
+    def test_sme_can_access_and_use_shift_scheduling_without_attendance_edit_permission(self):
+        self.membership.role = OrganizationMembership.Role.SME
+        self.membership.save(update_fields=('role', 'updated_at'))
+
+        self.assertTrue(self.membership.has_permission('manage_scheduling'))
+        self.assertFalse(self.membership.has_permission('manage_attendance'))
+        self.assertEqual(self.client.get('/scheduling/').status_code, 200)
+        self.assertEqual(self.client.get('/api/scheduling/shifts/').status_code, 200)
+
+        response = self.client.post(
+            '/api/scheduling/assign/',
+            data={
+                'employee_id': str(self.employee.id),
+                'shift_id': str(self.shift_day.id),
+                'start_date': '2026-11-27',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(EmployeeAssignment.objects.filter(employee=self.employee, shift_template=self.shift_day).exists())
+
+    def test_manager_scheduling_is_limited_to_direct_reports(self):
+        coworker = Employee.objects.create(
+            employee_number='EMP-OUTSIDE-TEAM',
+            user=User.objects.create_user(username='coworker', password='EmpPass123!'),
+            organization=self.organization,
+            first_name='Casey',
+            last_name='Coworker',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
+
+        listed = self.client.get('/api/scheduling/employees/')
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual([row['id'] for row in listed.json()['employees']], [str(self.employee.id)])
+
+        assign = self.client.post(
+            '/api/scheduling/assign/',
+            content_type='application/json',
+            data={'employee_id': str(coworker.id), 'shift_id': str(self.shift_day.id), 'start_date': '2026-12-15'},
+        )
+        self.assertEqual(assign.status_code, 400)
+        self.assertFalse(EmployeeAssignment.objects.filter(employee=coworker).exists())
+
+        schedule = self.client.get(
+            '/api/scheduling/employee-schedule/',
+            {'employee_id': str(coworker.id), 'start_date': '2026-12-01', 'end_date': '2026-12-31'},
+        )
+        self.assertEqual(schedule.status_code, 400)
+
+        calendar = self.client.get(
+            '/api/scheduling/calendar/',
+            {'employee_id': str(coworker.id), 'start_date': '2026-12-01', 'end_date': '2026-12-31'},
+        )
+        self.assertEqual(calendar.status_code, 400)
+
+        assignment = EmployeeAssignment.objects.create(
+            employee=coworker,
+            shift_template=self.shift_day,
+            start_date=date(2026, 12, 15),
+        )
+        deleted = self.client.delete(
+            '/api/scheduling/delete/',
+            content_type='application/json',
+            data={'assignment_id': str(assignment.id)},
+        )
+        self.assertEqual(deleted.status_code, 404)
+        self.assertTrue(EmployeeAssignment.objects.filter(pk=assignment.pk).exists())
+
+    def test_manager_cannot_create_schedule_rules_exceptions_or_cover_for_non_report(self):
+        coworker = Employee.objects.create(
+            employee_number='EMP-OUTSIDE-TEAM-2',
+            user=User.objects.create_user(username='coworker2', password='EmpPass123!'),
+            organization=self.organization,
+            first_name='Taylor',
+            last_name='Coworker',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
+        payloads = (
+            ('/api/scheduling/rules/', {
+                'employee_id': str(coworker.id),
+                'shift_id': str(self.shift_day.id),
+                'effective_from': '2026-12-01',
+            }),
+            ('/api/scheduling/exceptions/', {
+                'employee_id': str(coworker.id),
+                'work_date': '2026-12-10',
+                'is_rest_day': True,
+            }),
+            ('/api/scheduling/cover-shifts/', {
+                'employee_id': str(coworker.id),
+                'shift_id': str(self.shift_day.id),
+                'work_date': '2026-12-10',
+            }),
+        )
+        for path, payload in payloads:
+            with self.subTest(path=path):
+                response = self.client.post(path, data=payload, content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+

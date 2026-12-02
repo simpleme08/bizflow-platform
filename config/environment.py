@@ -1,0 +1,20 @@
+"""Environment-specific secure defaults for BizFlow deployments."""
+
+SECURE_ENVIRONMENTS = frozenset({"staging", "production"})
+
+
+def security_defaults(environment):
+    """Return safe transport, cookie, HSTS, and DEBUG defaults per environment."""
+    environment = (environment or "development").strip().lower()
+    hosted = environment in SECURE_ENVIRONMENTS
+    production = environment == "production"
+    return {
+        "debug_default": environment == "development",
+        "ssl_redirect": hosted,
+        "hsts_seconds": 31536000 if production else (300 if environment == "staging" else 0),
+        "hsts_include_subdomains": production,
+        "hsts_preload": production,
+        "proxy_ssl_header": ("HTTP_X_FORWARDED_PROTO", "https") if hosted else None,
+        "session_cookie_secure": hosted,
+        "csrf_cookie_secure": hosted,
+    }

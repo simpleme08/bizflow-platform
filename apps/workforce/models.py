@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
 
@@ -92,11 +93,22 @@ class ScheduleRule(BaseModel):
 
 
 class ScheduleException(BaseModel):
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Pending'
+        APPROVED = 'APPROVED', 'Approved'
+        REJECTED = 'REJECTED', 'Rejected'
+        CANCELLED = 'CANCELLED', 'Cancelled'
+
     employee = models.ForeignKey('employees.Employee', on_delete=models.PROTECT, related_name='schedule_exceptions')
     work_date = models.DateField()
     shift_template = models.ForeignKey(ShiftTemplate, on_delete=models.PROTECT, null=True, blank=True, related_name='schedule_exceptions')
     is_rest_day = models.BooleanField(default=False)
     reason = models.CharField(max_length=255)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    decision_note = models.CharField(max_length=255, blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, null=True, blank=True, related_name='decided_schedule_exceptions')
+    # Kept synchronized for compatibility with existing readers during migration.
     approved = models.BooleanField(default=False)
     approved_by = models.ForeignKey('auth.User', on_delete=models.PROTECT, null=True, blank=True, related_name='approved_schedule_exceptions')
 
@@ -104,6 +116,26 @@ class ScheduleException(BaseModel):
         constraints = [
             models.UniqueConstraint(fields=('employee', 'work_date'), name='unique_schedule_exception_employee_date'),
         ]
+        indexes = [
+            models.Index(fields=('employee', 'work_date', 'status'), name='schedule_exc_emp_dt_status'),
+        ]
+
+    def save(self, *args, **kwargs):
+        if self.status == self.Status.PENDING and self.approved:
+            self.status = self.Status.APPROVED
+        if self.pk:
+            previous = type(self).objects.filter(pk=self.pk).first()
+            if previous and previous.status != self.Status.PENDING:
+                changed_fields = [
+                    field.attname
+                    for field in self._meta.concrete_fields
+                    if field.name != 'updated_at'
+                    and getattr(self, field.attname) != getattr(previous, field.attname)
+                ]
+                if changed_fields:
+                    raise ValidationError('A decided schedule exception is immutable; create a new request to change the schedule.')
+        self.approved = self.status == self.Status.APPROVED
+        return super().save(*args, **kwargs)
 
     def clean(self):
         super().clean()

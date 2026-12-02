@@ -67,8 +67,8 @@ def employee_profile_api(request, employee_id):
     is_self = employee.user_id == request.user.id
     membership = _membership_for(request)
     if is_self:
-        if not employee.organization.is_active:
-            return JsonResponse({'detail': 'Employee organization is inactive.'}, status=403)
+        if not employee.organization.is_active or not employee.is_active:
+            return JsonResponse({'detail': 'Employee organization or employment access is inactive.'}, status=403)
     else:
         if membership is None or membership.organization_id != employee.organization_id:
             return JsonResponse({'detail': 'Employee not found.'}, status=404)
