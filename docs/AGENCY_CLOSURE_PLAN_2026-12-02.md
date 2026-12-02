@@ -17,11 +17,12 @@ The following reviewed pull requests were merged into the staging audit branch o
 CI evidence:
 - Run `46779823425` passed on the integrated hardening branch after #56, #59 and #60: Django system checks, migration drift and full automated tests.
 - Run `46779997131` passed on PR #61: Django system checks, migration drift and full automated tests.
-- The merge commit for #61 has no file differences from the tested PR #61 head; the tested source tree is therefore the current staging audit branch tree.
+- The merge commit for #61 has no file differences from the tested PR #61 head; the tested source tree is therefore the current staging audit branch code tree.
+- The branch received documentation-only commits after the successful code-tree CI. The latest audit branch head is `96a8788ed2356c7728694820f684fe3116c994e8`; the only file changed since the deployed commit is this closure-plan document.
 - Earlier independent PR runs remain recorded in GitHub for #42, #56, #57, #58, #59 and #60.
 
 Current PR state:
-- PR #42 remains open and draft, targeting `release/production-hardening`. It has **not** been merged. Its head is `8a5079ac5047470ac5ace40ebc49f5fb7e7cb705`.
+- PR #42 remains open and draft, targeting `release/production-hardening`. It has **not** been merged. Its latest head is `96a8788ed2356c7728694820f684fe3116c994e8`.
 - PR #43 was closed as superseded by the refreshed and tested PR #61.
 - PRs #57 and #58 remain open/draft on a separate `codex/**` branch chain. They target `main` / each other and are 211 commits behind the current staging audit branch. They were not retargeted or merged because doing so would require a separate conflict-aware port and security review. Their potentially unique tenant, employee self-service and approval changes remain to be reconciled against current code.
 
@@ -35,6 +36,7 @@ Current PR state:
 - Linked branch: `audit/leave-authorization-hardening-2026-11-24`.
 - Auto-deploy: OFF. Deployment was manually triggered after CI passed.
 - Latest deployment: `dep-dc7mgjc0916s73euth5g`, status **LIVE**, commit `e5aae609354fb5040421930534692bc761631f94`.
+- The only difference between the deployed commit and the current branch head is this documentation file; application code is unchanged.
 - Build succeeded; `manage.py check --deploy` reported two warnings: `security.W005` (HSTS include-subdomains disabled) and `security.W021` (HSTS preload disabled). Do not enable these blindly; confirm all relevant subdomains are HTTPS-only and review preload implications first.
 - Migration command reported `No migrations to apply.`
 - Static collection reported 2,181 files copied and 2,085 post-processed.
