@@ -18,11 +18,11 @@ CI evidence:
 - Run `46779823425` passed on the integrated hardening branch after #56, #59 and #60: Django system checks, migration drift and full automated tests.
 - Run `46779997131` passed on PR #61: Django system checks, migration drift and full automated tests.
 - The merge commit for #61 has no file differences from the tested PR #61 head; the tested source tree is therefore the current staging audit branch code tree.
-- The branch received documentation-only commits after the successful code-tree CI. The latest audit branch head is `96a8788ed2356c7728694820f684fe3116c994e8`; the only file changed since the deployed commit is this closure-plan document.
+- The branch received documentation-only commits after the successful code-tree CI. Its latest head is a documentation-only descendant of the deployed commit; the only file changed since deployment is this closure-plan document.
 - Earlier independent PR runs remain recorded in GitHub for #42, #56, #57, #58, #59 and #60.
 
 Current PR state:
-- PR #42 remains open and draft, targeting `release/production-hardening`. It has **not** been merged. Its latest head is `96a8788ed2356c7728694820f684fe3116c994e8`.
+- PR #42 remains open and draft, targeting `release/production-hardening`. It has **not** been merged. Its head has advanced only through documentation updates since the code tested and deployed.
 - PR #43 was closed as superseded by the refreshed and tested PR #61.
 - PRs #57 and #58 remain open/draft on a separate `codex/**` branch chain. They target `main` / each other and are 211 commits behind the current staging audit branch. They were not retargeted or merged because doing so would require a separate conflict-aware port and security review. Their potentially unique tenant, employee self-service and approval changes remain to be reconciled against current code.
 
