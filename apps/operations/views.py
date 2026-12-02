@@ -180,21 +180,36 @@ def approval_decision(request, approval_id):
     if error:
         return error
     try:
-        approval = ApprovalRequest.objects.get(id=approval_id, organization=membership.organization, status=ApprovalRequest.Status.PENDING)
-        if approval.approver_id and approval.approver_id != request.user.id:
-            return JsonResponse({'detail': 'This approval is assigned to another approver.'}, status=403)
         payload = _json(request)
+        if not isinstance(payload, dict):
+            raise ValueError
         decision = payload['decision']
         if decision not in ('approve', 'reject'):
             raise ValueError
-        approval.status = ApprovalRequest.Status.APPROVED if decision == 'approve' else ApprovalRequest.Status.REJECTED
-        approval.approver = request.user
-        approval.decision_note = str(payload.get('note', '')).strip()
-        approval.decided_at = timezone.now()
-        approval.save()
+        with transaction.atomic():
+            approval = ApprovalRequest.objects.select_for_update().get(
+                id=approval_id,
+                organization=membership.organization,
+                status=ApprovalRequest.Status.PENDING,
+            )
+            if approval.requester_id == request.user.id:
+                return JsonResponse({'detail': 'You cannot approve or reject your own request.'}, status=403)
+            if approval.approver_id and approval.approver_id != request.user.id:
+                return JsonResponse({'detail': 'This approval is assigned to another approver.'}, status=403)
+            approval.status = ApprovalRequest.Status.APPROVED if decision == 'approve' else ApprovalRequest.Status.REJECTED
+            approval.approver = request.user
+            approval.decision_note = str(payload.get('note', '')).strip()[:2000]
+            approval.decided_at = timezone.now()
+            approval.save(update_fields=('status', 'approver', 'decision_note', 'decided_at', 'updated_at'))
+            record_audit(
+                organization=membership.organization,
+                actor=request.user,
+                action=f'approval.{decision}d',
+                entity=approval,
+                details={'status': approval.status},
+            )
     except (ApprovalRequest.DoesNotExist, KeyError, ValueError, json.JSONDecodeError):
         return JsonResponse({'detail': 'A valid pending approval and decision are required.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action=f'approval.{decision}d', entity=approval)
     return JsonResponse({'id': str(approval.id), 'status': approval.status})
 
 

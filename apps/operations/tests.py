@@ -245,3 +245,58 @@ class TimesheetApprovalScopeTests(TestCase):
         entry = self.make_entry(self.manager)
         response = self.decide('scope-manager', entry)
         self.assertEqual(response.status_code, 403)
+
+class ApprovalDecisionSafetyTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.organization = Organization.objects.create(name='Approval Safety', slug='approval-safety')
+        self.requester = User.objects.create_user(username='approval-requester', password='password')
+        self.approver = User.objects.create_user(username='approval-approver', password='password')
+        self.other_approver = User.objects.create_user(username='approval-other', password='password')
+        for user in (self.requester, self.approver, self.other_approver):
+            OrganizationMembership.objects.create(organization=self.organization, user=user, role='HR')
+
+    def make_approval(self, requester=None, approver=None):
+        return ApprovalRequest.objects.create(
+            organization=self.organization,
+            requester=requester or self.requester,
+            approver=approver or self.approver,
+            category='Compensation',
+            title='Compensation review',
+        )
+
+    def decide(self, user, approval, decision='approve'):
+        self.client.force_login(user)
+        return self.client.post(
+            f'/api/operations/approvals/{approval.id}/decision/',
+            data={'decision': decision, 'note': 'Reviewed'},
+            content_type='application/json',
+        )
+
+    def test_only_assigned_approver_can_decide(self):
+        approval = self.make_approval()
+        response = self.decide(self.other_approver, approval)
+        self.assertEqual(response.status_code, 403)
+        approval.refresh_from_db()
+        self.assertEqual(approval.status, ApprovalRequest.Status.PENDING)
+        self.assertIsNone(approval.decided_at)
+
+    def test_requester_cannot_approve_own_request_even_if_assigned(self):
+        approval = self.make_approval(requester=self.requester, approver=self.requester)
+        response = self.decide(self.requester, approval)
+        self.assertEqual(response.status_code, 403)
+        approval.refresh_from_db()
+        self.assertEqual(approval.status, ApprovalRequest.Status.PENDING)
+        self.assertIsNone(approval.decided_at)
+
+    def test_assigned_approver_can_decide_once_and_repeat_is_rejected(self):
+        approval = self.make_approval()
+        first = self.decide(self.approver, approval)
+        second = self.decide(self.approver, approval, decision='reject')
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(second.status_code, 400)
+        approval.refresh_from_db()
+        self.assertEqual(approval.status, ApprovalRequest.Status.APPROVED)
+        self.assertEqual(approval.approver, self.approver)
+        self.assertIsNotNone(approval.decided_at)
+

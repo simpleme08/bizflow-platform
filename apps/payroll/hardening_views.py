@@ -65,7 +65,17 @@ def process_payroll(request):
             processed = PayrollConfidence.process_period(period, membership.organization, actor=request.user)
         except ValueError as exc:
             return JsonResponse({'detail': str(exc)}, status=409)
-    record_audit(organization=membership.organization, actor=request.user, action='payroll.processed', entity=period, details={'processed': processed, 'confidence': period.confidence_status, 'rule_set': period.rule_set.version if period.rule_set else None})
+        record_audit(
+            organization=membership.organization,
+            actor=request.user,
+            action='payroll.processed',
+            entity=period,
+            details={
+                'processed': processed,
+                'confidence': period.confidence_status,
+                'rule_set': period.rule_set.version if period.rule_set else None,
+            },
+        )
     return JsonResponse({'period': period.name, 'processed': processed, 'status': period.status, 'confidence': period.confidence_status})
 
 
@@ -111,9 +121,21 @@ def approve_payroll(request, record_id):
             period.status = PayrollPeriod.Status.APPROVED
             period.confidence_summary = {**(period.confidence_summary or {}), 'reconciliation': {**reconciliation, 'totals': reconciliation_totals}}
             period.save(update_fields=('approved_by', 'status', 'confidence_summary', 'updated_at'))
-    record_audit(organization=membership.organization, actor=request.user, action='payroll.approved', entity=record, details={'period_id': str(period.id), 'period_approved': period.status == PayrollPeriod.Status.APPROVED})
-    if period.status == PayrollPeriod.Status.APPROVED:
-        queue_notification(organization=membership.organization, recipient=record.employee.user, event='payroll.released', subject='Payroll approved', body=f'Your payroll for {period.name} has been approved and is ready for payment.')
+        record_audit(
+            organization=membership.organization,
+            actor=request.user,
+            action='payroll.approved',
+            entity=record,
+            details={'period_id': str(period.id), 'period_approved': period.status == PayrollPeriod.Status.APPROVED},
+        )
+        if period.status == PayrollPeriod.Status.APPROVED:
+            queue_notification(
+                organization=membership.organization,
+                recipient=record.employee.user,
+                event='payroll.released',
+                subject='Payroll approved',
+                body=f'Your payroll for {period.name} has been approved and is ready for payment.',
+            )
     return JsonResponse({'id': str(record.id), 'status': record.status, 'period_status': period.status, 'approved_by': request.user.get_username() if period.approved_by_id else None})
 
 
@@ -142,6 +164,18 @@ def mark_payroll_paid(request, record_id):
             period.status = PayrollPeriod.Status.PAID
             period.paid_by = request.user
             period.save(update_fields=('status', 'paid_by', 'updated_at'))
-    record_audit(organization=membership.organization, actor=request.user, action='payroll.paid', entity=record, details={'period_id': str(period.id), 'paid_by': request.user.get_username()})
-    queue_notification(organization=membership.organization, recipient=record.employee.user, event='payroll.paid', subject='Payroll paid', body=f'Your payroll for {period.name} has been marked paid. Net pay: {record.net_pay}.')
+        record_audit(
+            organization=membership.organization,
+            actor=request.user,
+            action='payroll.paid',
+            entity=record,
+            details={'period_id': str(period.id), 'paid_by': request.user.get_username()},
+        )
+        queue_notification(
+            organization=membership.organization,
+            recipient=record.employee.user,
+            event='payroll.paid',
+            subject='Payroll paid',
+            body=f'Your payroll for {period.name} has been marked paid. Net pay: {record.net_pay}.',
+        )
     return JsonResponse({'id': str(record.id), 'status': record.status, 'period_status': period.status, 'paid_by': request.user.get_username() if period.paid_by_id else None})

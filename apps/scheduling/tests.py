@@ -18,11 +18,20 @@ class ShiftSchedulingTests(TestCase):
         self.user = User.objects.create_user(username='manager', password='TestPass123!')
         self.membership = OrganizationMembership.objects.create(user=self.user, organization=self.organization, role=OrganizationMembership.Role.MANAGER)
         self.client.login(username='manager', password='TestPass123!')
+        self.manager_profile = Employee.objects.create(
+            employee_number='MGR-001',
+            user=self.user,
+            organization=self.organization,
+            first_name='Manager',
+            last_name='User',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
         self.shift_day = ShiftTemplate.objects.create(name='Day Shift', start_time='08:00', end_time='17:00')
         self.shift_night = ShiftTemplate.objects.create(name='Night Shift', start_time='22:00', end_time='07:00')
         self.client_obj = Client.objects.create(organization=self.organization, code='TEST', name='Test Client')
         self.site = ClientSite.objects.create(client=self.client_obj, name='Test Site')
-        self.employee = Employee.objects.create(employee_number='EMP-001', user=User.objects.create_user(username='emp1', password='EmpPass123!'), organization=self.organization, first_name='John', last_name='Doe', is_active=True, status=Employee.Status.REGULAR)
+        self.employee = Employee.objects.create(employee_number='EMP-001', user=User.objects.create_user(username='emp1', password='EmpPass123!'), organization=self.organization, manager=self.manager_profile, first_name='John', last_name='Doe', is_active=True, status=Employee.Status.REGULAR)
 
     def test_scheduling_page_requires_login(self):
         self.client.logout()
@@ -206,7 +215,7 @@ class ShiftSchedulingTests(TestCase):
                 self.assertEqual(response.status_code, 200, response.content)
                 self.assertEqual(
                     [row['id'] for row in response.json()['employees']],
-                    [str(self.employee.id)],
+                    [str(self.employee.id), str(self.manager_profile.id)],
                 )
 
     def test_employee_selection_does_not_reset_after_change(self):
@@ -398,6 +407,15 @@ class SchedulingDecisionHardeningTests(TestCase):
             organization=self.organization,
             role=OrganizationMembership.Role.MANAGER,
         )
+        self.manager_profile = Employee.objects.create(
+            employee_number='MGR-DECISION',
+            user=self.manager_user,
+            organization=self.organization,
+            first_name='Decision',
+            last_name='Manager',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
         self.client.login(username='decision-manager', password='TestPass123!')
         self.shift_day = ShiftTemplate.objects.create(
             organization=self.organization,
@@ -410,6 +428,7 @@ class SchedulingDecisionHardeningTests(TestCase):
             employee_number='EMP-DECISION',
             user=self.employee_user,
             organization=self.organization,
+            manager=self.manager_profile,
             first_name='Decision',
             last_name='Employee',
             is_active=True,
@@ -592,3 +611,84 @@ class SchedulingDecisionHardeningTests(TestCase):
         )
         self.assertEqual(response.status_code, 200)
         self.assertTrue(EmployeeAssignment.objects.filter(employee=self.employee, shift_template=self.shift_day).exists())
+
+    def test_manager_scheduling_is_limited_to_direct_reports(self):
+        coworker = Employee.objects.create(
+            employee_number='EMP-OUTSIDE-TEAM',
+            user=User.objects.create_user(username='coworker', password='EmpPass123!'),
+            organization=self.organization,
+            first_name='Casey',
+            last_name='Coworker',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
+
+        listed = self.client.get('/api/scheduling/employees/')
+        self.assertEqual(listed.status_code, 200)
+        self.assertEqual([row['id'] for row in listed.json()['employees']], [str(self.employee.id)])
+
+        assign = self.client.post(
+            '/api/scheduling/assign/',
+            content_type='application/json',
+            data={'employee_id': str(coworker.id), 'shift_id': str(self.shift_day.id), 'start_date': '2026-12-15'},
+        )
+        self.assertEqual(assign.status_code, 400)
+        self.assertFalse(EmployeeAssignment.objects.filter(employee=coworker).exists())
+
+        schedule = self.client.get(
+            '/api/scheduling/employee-schedule/',
+            {'employee_id': str(coworker.id), 'start_date': '2026-12-01', 'end_date': '2026-12-31'},
+        )
+        self.assertEqual(schedule.status_code, 400)
+
+        calendar = self.client.get(
+            '/api/scheduling/calendar/',
+            {'employee_id': str(coworker.id), 'start_date': '2026-12-01', 'end_date': '2026-12-31'},
+        )
+        self.assertEqual(calendar.status_code, 400)
+
+        assignment = EmployeeAssignment.objects.create(
+            employee=coworker,
+            shift_template=self.shift_day,
+            start_date=date(2026, 12, 15),
+        )
+        deleted = self.client.delete(
+            '/api/scheduling/delete/',
+            content_type='application/json',
+            data={'assignment_id': str(assignment.id)},
+        )
+        self.assertEqual(deleted.status_code, 404)
+        self.assertTrue(EmployeeAssignment.objects.filter(pk=assignment.pk).exists())
+
+    def test_manager_cannot_create_schedule_rules_exceptions_or_cover_for_non_report(self):
+        coworker = Employee.objects.create(
+            employee_number='EMP-OUTSIDE-TEAM-2',
+            user=User.objects.create_user(username='coworker2', password='EmpPass123!'),
+            organization=self.organization,
+            first_name='Taylor',
+            last_name='Coworker',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
+        payloads = (
+            ('/api/scheduling/rules/', {
+                'employee_id': str(coworker.id),
+                'shift_id': str(self.shift_day.id),
+                'effective_from': '2026-12-01',
+            }),
+            ('/api/scheduling/exceptions/', {
+                'employee_id': str(coworker.id),
+                'work_date': '2026-12-10',
+                'is_rest_day': True,
+            }),
+            ('/api/scheduling/cover-shifts/', {
+                'employee_id': str(coworker.id),
+                'shift_id': str(self.shift_day.id),
+                'work_date': '2026-12-10',
+            }),
+        )
+        for path, payload in payloads:
+            with self.subTest(path=path):
+                response = self.client.post(path, data=payload, content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+

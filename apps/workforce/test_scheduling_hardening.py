@@ -15,12 +15,22 @@ class WorkforceSchedulingHardeningTests(TestCase):
         self.org = Organization.objects.create(slug='sched-hardening', name='Scheduling Hardening')
         self.manager = User.objects.create_user(username='sched-manager', password='TestPass123!')
         OrganizationMembership.objects.create(user=self.manager, organization=self.org, role=OrganizationMembership.Role.MANAGER)
+        self.manager_profile = Employee.objects.create(
+            employee_number='SCH-MGR-001',
+            user=self.manager,
+            organization=self.org,
+            first_name='Scheduling',
+            last_name='Manager',
+            status=Employee.Status.REGULAR,
+            is_active=True,
+        )
         self.client = Client()
         self.client.login(username='sched-manager', password='TestPass123!')
         self.employee = Employee.objects.create(
             employee_number='SCH-001',
             user=User.objects.create_user(username='sched-employee', password='TestPass123!'),
             organization=self.org,
+            manager=self.manager_profile,
             first_name='Schedule',
             last_name='Employee',
             status=Employee.Status.REGULAR,
@@ -49,9 +59,9 @@ class WorkforceSchedulingHardeningTests(TestCase):
         cover = CoverShift.objects.get(id=response.json()['id'])
         self.assertEqual(resolve_schedule(self.employee, date(2026, 9, 21))['shift'], self.day)
         self.assertEqual(self.client.post(f'/api/scheduling/cover-shifts/{cover.id}/decision/', content_type='application/json', data={'approved': True}).status_code, 409)
-        approver = User.objects.create_user(username='second-manager', password='TestPass123!')
-        OrganizationMembership.objects.create(user=approver, organization=self.org, role=OrganizationMembership.Role.MANAGER)
-        self.client.login(username='second-manager', password='TestPass123!')
+        approver = User.objects.create_user(username='second-approver', password='TestPass123!')
+        OrganizationMembership.objects.create(user=approver, organization=self.org, role=OrganizationMembership.Role.HR)
+        self.client.login(username='second-approver', password='TestPass123!')
         response = self.client.post(f'/api/scheduling/cover-shifts/{cover.id}/decision/', content_type='application/json', data={'approved': True})
         self.assertEqual(response.status_code, 200)
         resolved = resolve_schedule(self.employee, date(2026, 9, 21))
