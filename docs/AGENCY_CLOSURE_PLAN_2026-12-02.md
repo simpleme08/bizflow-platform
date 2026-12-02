@@ -25,7 +25,7 @@ Current PR state:
 - PR #43 was closed as superseded by the refreshed and tested PR #61.
 - PRs #57 and #58 remain open/draft on a separate `codex/**` branch chain. They target `main` / each other and are 211 commits behind the current staging audit branch. They were not retargeted or merged because doing so would require a separate conflict-aware port and security review. Their potentially unique tenant, employee self-service and approval changes remain to be reconciled against current code.
 
-## Render staging runtime
+## Render staging deployment — current
 
 - Service: `bizflow-hris-staging`
 - URL: https://bizflow-hris-staging.onrender.com
@@ -33,11 +33,15 @@ Current PR state:
 - Workspace: `tea-dak9srlg1s2s73bibr3g`
 - Plan: Free; region: Singapore.
 - Linked branch: `audit/leave-authorization-hardening-2026-11-24`.
-- Auto-deploy: OFF. No automatic deploy was triggered by the GitHub merges.
-- Latest listed live deployment at last inspection: `dep-dc6onc95efls73acmk2g`, commit `15883f6ba26ef36c27ae79f9690e39cfb9f12b85`.
-- The current staging audit branch is ahead of that live commit. The new merged code is **not yet deployed**.
-- The diff from the currently live commit to the integrated hardening branch contained no migration-file changes.
-- Render logs in the inspected 2026-12-01 21:00Z–2026-12-02 00:00Z window showed repeated `/ready/` HTTP 200 responses and no error-level or HTTP 5xx entries. This is a limited historical observation, not full browser acceptance.
+- Auto-deploy: OFF. Deployment was manually triggered after CI passed.
+- Latest deployment: `dep-dc7mgjc0916s73euth5g`, status **LIVE**, commit `e5aae609354fb5040421930534692bc761631f94`.
+- Build succeeded; `manage.py check --deploy` reported two warnings: `security.W005` (HSTS include-subdomains disabled) and `security.W021` (HSTS preload disabled). Do not enable these blindly; confirm all relevant subdomains are HTTPS-only and review preload implications first.
+- Migration command reported `No migrations to apply.`
+- Static collection reported 2,181 files copied and 2,085 post-processed.
+- Gunicorn started and listened on `0.0.0.0:10000`.
+- Render health endpoint `/ready/` returned HTTP 200; homepage GET returned HTTP 200.
+- No error-level or HTTP 5xx logs were observed in the immediate post-deploy verification window.
+- Public web retrieval from this verification session could not fetch the staging URL. Browser-level acceptance is still outstanding.
 
 ## Storage probe scope
 
@@ -46,19 +50,18 @@ The read-only command `python manage.py check_private_storage`:
 - Calls `HeadBucket` and generates a short-lived presigned URL for a deliberately nonexistent object key.
 - Does not read, upload, change, delete, print, or request an object URL.
 - Does **not** prove anonymous/public access is denied, validate signed URL expiry against the provider, or replace end-to-end employee-document authorization testing.
+- The command and unit tests are merged and CI-green. The command has not been executed against staging because the current Render Free service has no shell access.
 
 ## CEO-demo acceptance still required
 
-1. Deploy the exact current audit-branch commit to staging and verify the deploy reaches `live`.
-2. Confirm the deployed commit SHA and inspect build/start logs for migrations, static files and runtime errors.
-3. Run the storage probe in staging without printing secrets; separately test anonymous denial, signed URL expiry and authorized employee-document access using a non-sensitive test object.
-4. Browser-test HR, SME, manager, CEO and employee access using demo accounts.
-5. Verify login, role navigation and server-side denial of restricted actions.
-6. Test time-clock camera permission, clock-in/out, duplicate clicks, slow network, failed uploads and no-refresh UI state.
-7. Complete one representative lifecycle scenario from onboarding through attendance, leave, payroll review and offboarding.
-8. Verify demo employee counts, payroll period states, pending leave and other seeded scenarios without destructive reseeding.
-9. Review responsive layouts, validation, empty, error, loading and success states.
-10. Record redacted evidence and actual outcomes. A readiness endpoint alone is not acceptance.
+1. Browser-test the deployed site using demo accounts for HR, SME, manager, CEO and employee.
+2. Verify login, role navigation and server-side denial of restricted actions.
+3. Test time-clock camera permission, clock-in/out, duplicate clicks, slow network, failed uploads and no-refresh UI state.
+4. Separately test storage anonymous denial, signed URL expiry and authorized employee-document access using a non-sensitive test object. The connectivity probe alone is not enough.
+5. Complete one representative lifecycle scenario from onboarding through attendance, leave, payroll review and offboarding.
+6. Verify demo employee counts, payroll period states, pending leave and other seeded scenarios without destructive reseeding.
+7. Review responsive layouts, validation, empty, error, loading and success states.
+8. Record redacted evidence and actual outcomes. A readiness endpoint alone is not acceptance.
 
 ## Production blockers — do not waive
 
@@ -91,4 +94,4 @@ The read-only command `python manage.py check_private_storage`:
 
 ## Current recommendation
 
-**The consolidated staging audit branch is CI-green, but staging is still running the older commit and CEO demo acceptance is not complete.** Next safe step is a manual deploy of the exact integrated branch commit to staging, followed by browser UAT and storage privacy verification. Production is not ready and remains locked.
+**The consolidated hardening branch is CI-green and the new version is live in staging. The service is healthy at the Render readiness endpoint, but CEO demo acceptance is not complete until browser UAT and storage privacy checks are performed.** Production is not ready and remains locked.
