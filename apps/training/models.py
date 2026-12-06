@@ -29,6 +29,17 @@ class TrainingCourse(BaseModel):
             models.CheckConstraint(condition=Q(duration_minutes__gt=0), name='training_course_duration_positive'),
         ]
 
+    def clean(self):
+        super().clean()
+        if self.instructor_id:
+            from apps.organization.models import OrganizationMembership
+            if not OrganizationMembership.objects.filter(organization_id=self.organization_id, user_id=self.instructor_id, is_active=True).exists():
+                raise ValidationError({'instructor': 'The instructor must have active membership in this organization.'})
+        if self.created_by_id:
+            from apps.organization.models import OrganizationMembership
+            if not OrganizationMembership.objects.filter(organization_id=self.organization_id, user_id=self.created_by_id, is_active=True).exists():
+                raise ValidationError({'created_by': 'The creator must have active membership in this organization.'})
+
     def __str__(self):
         return self.title
 
