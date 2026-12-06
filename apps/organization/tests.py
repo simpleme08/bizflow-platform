@@ -1,7 +1,9 @@
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError
 from django.db import transaction
-from django.test import TestCase
+from django.test import RequestFactory, TestCase
+
+from .context import ACTIVE_ORGANIZATION_SESSION_KEY, current_membership
 
 from .models import Department, Organization, OrganizationMembership, Position
 
@@ -114,3 +116,25 @@ class OrganizationMembershipTests(TestCase):
 		self.assertEqual(response.json()['role'], 'TEAM_LEADER')
 		self.assertFalse(response.json()['is_maintenance_user'])
 		self.assertIn('manage_attendance', response.json()['permissions'])
+
+	def test_current_membership_fails_closed_for_malformed_header(self):
+		OrganizationMembership.objects.create(
+			organization=self.organization,
+			user=self.user,
+			role=OrganizationMembership.Role.OWNER,
+		)
+		request = RequestFactory().get('/', HTTP_X_ORGANIZATION_ID='not-a-uuid')
+		request.user = self.user
+		request.session = {}
+		self.assertIsNone(current_membership(request))
+
+	def test_current_membership_fails_closed_for_malformed_session_selector(self):
+		OrganizationMembership.objects.create(
+			organization=self.organization,
+			user=self.user,
+			role=OrganizationMembership.Role.OWNER,
+		)
+		request = RequestFactory().get('/')
+		request.user = self.user
+		request.session = {ACTIVE_ORGANIZATION_SESSION_KEY: 'not-a-uuid'}
+		self.assertIsNone(current_membership(request))
