@@ -29,6 +29,17 @@ def _login_throttle_key(request, username):
     return f'bizflow:login-failures:{_client_ip(request)}:{normalized}'
 
 
+def _increment_login_failures(throttle_key):
+    # add() creates the counter once; incr() is atomic in the shared cache.
+    cache.add(throttle_key, 0, timeout=LOGIN_FAILURE_WINDOW)
+    try:
+        return cache.incr(throttle_key)
+    except ValueError:
+        # The key may expire between add() and incr(); recreate the fixed window.
+        cache.set(throttle_key, 1, timeout=LOGIN_FAILURE_WINDOW)
+        return 1
+
+
 def _safe_next(request):
     next_url = request.GET.get('next') or request.POST.get('next') or request.session.get('post_login_next')
     if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
@@ -91,8 +102,7 @@ def login_page(request):
             return redirect_for_user(request)
 
         try:
-            failures = cache.get(throttle_key, 0) + 1
-            cache.set(throttle_key, failures, LOGIN_FAILURE_WINDOW)
+            _increment_login_failures(throttle_key)
         except Exception:
             logger.exception('Login throttling cache unavailable while recording failed sign-in')
             if settings.ENVIRONMENT == 'production':
