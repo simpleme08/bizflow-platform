@@ -114,12 +114,12 @@ class ApprovalSeparationTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(ApprovalRequest.objects.filter(title='Salary change').exists())
 
-	@patch('apps.operations.views.record_audit', side_effect=RuntimeError('audit unavailable'))
-	def test_operations_creation_rolls_back_when_audit_write_fails(self, mocked_audit):
-		with self.assertRaises(RuntimeError):
-			self.client.post(
-				'/api/operations/',
-				data='{"kind":"announcement","title":"Policy update","message":"Read the policy"}',
-				content_type='application/json',
-			)
-		self.assertFalse(Announcement.objects.filter(title='Policy update').exists())
+    @patch('apps.operations.views.record_audit', side_effect=RuntimeError('audit unavailable'))
+    def test_operations_creation_rolls_back_when_audit_write_fails(self, mocked_audit):
+        with self.assertRaises(RuntimeError):
+            self.client.post(
+                '/api/operations/',
+                data='{"kind":"announcement","title":"Policy update","message":"Read the policy"}',
+                content_type='application/json',
+            )
+        self.assertFalse(Announcement.objects.filter(title='Policy update').exists())
