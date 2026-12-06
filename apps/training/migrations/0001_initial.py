@@ -1,3 +1,4 @@
+import uuid
 import django.db.models.deletion
 from django.conf import settings
 from django.db import migrations, models
@@ -14,7 +15,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='TrainingCourse',
             fields=[
-                ('id', models.UUIDField(primary_key=True, serialize=False, editable=False)),
+                ('id', models.UUIDField(primary_key=True, serialize=False, editable=False, default=uuid.uuid4)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
                 ('title', models.CharField(max_length=180)),
