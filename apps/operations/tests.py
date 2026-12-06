@@ -2,12 +2,13 @@ from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from unittest.mock import patch
 
 from apps.employees.models import Employee
 from apps.talent.models import OffboardingRecord
 from apps.organization.models import Organization, OrganizationMembership
 
-from .models import ApprovalRequest, CompensationChange, DocumentAcknowledgement, EmployeeDocument, OffboardingTask, Project, TimesheetEntry
+from .models import Announcement, ApprovalRequest, CompensationChange, DocumentAcknowledgement, EmployeeDocument, OffboardingTask, Project, TimesheetEntry
 
 
 class PrivatePolicyDocumentTests(TestCase):
@@ -300,3 +301,44 @@ class ApprovalDecisionSafetyTests(TestCase):
         self.assertEqual(approval.approver, self.approver)
         self.assertIsNotNone(approval.decided_at)
 
+
+class MainlineApprovalAuditRegressionTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username='mainline-ops-owner', password='password')
+        self.organization = Organization.objects.create(name='Mainline Operations', slug='mainline-operations')
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.user,
+            role=OrganizationMembership.Role.OWNER,
+        )
+        self.client.force_login(self.user)
+
+    def test_employee_without_management_permission_cannot_be_assigned_as_approver(self):
+        employee_approver = get_user_model().objects.create_user(username='ordinary-employee-approver', password='password')
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=employee_approver,
+            role=OrganizationMembership.Role.EMPLOYEE,
+        )
+        response = self.client.post(
+            '/api/operations/',
+            data={
+                'kind': 'approval',
+                'approver_id': str(employee_approver.id),
+                'category': 'COMPENSATION',
+                'title': 'Salary change',
+            },
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(ApprovalRequest.objects.filter(title='Salary change').exists())
+
+    @patch('apps.operations.views.record_audit', side_effect=RuntimeError('audit unavailable'))
+    def test_operations_creation_rolls_back_when_audit_write_fails(self, mocked_audit):
+        with self.assertRaises(RuntimeError):
+            self.client.post(
+                '/api/operations/',
+                data='{"kind":"announcement","title":"Policy update","message":"Read the policy"}',
+                content_type='application/json',
+            )
+        self.assertFalse(Announcement.objects.filter(title='Policy update').exists())
