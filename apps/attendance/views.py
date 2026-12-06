@@ -212,6 +212,7 @@ def _log_clock_performance(action, started_at, photo_size, timings):
         json.dumps(timings, sort_keys=True),
     )
 
+@require_http_methods(['GET', 'POST'])
 def clock_action(request):
     if not request.user.is_authenticated: return JsonResponse({'detail':'Sign in before using the time clock.'},status=401)
     try: employee=request.user.employee_profile
