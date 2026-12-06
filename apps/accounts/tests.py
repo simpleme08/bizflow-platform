@@ -39,7 +39,7 @@ class EmployeeLoginTests(TestCase):
 
     def test_login_survives_throttling_cache_failure(self):
         with patch('apps.accounts.views.cache.get', side_effect=RuntimeError('redis unavailable')), \
-             patch('apps.accounts.views.cache.incr', side_effect=RuntimeError('redis unavailable')):
+             patch('apps.accounts.views.cache.set', side_effect=RuntimeError('redis unavailable')):
             response = self.client.post('/login/', {'username': 'employee', 'password': 'password'})
 
         self.assertRedirects(response, '/ess/')
@@ -91,7 +91,7 @@ class EmployeeLoginTests(TestCase):
     @override_settings(ENVIRONMENT='production')
     def test_failed_login_returns_service_unavailable_if_throttle_write_fails(self):
         with patch('apps.accounts.views.cache.get', return_value=0), \
-             patch('apps.accounts.views.cache.set', side_effect=RuntimeError('redis unavailable')):
+             patch('apps.accounts.views.cache.incr', side_effect=RuntimeError('redis unavailable')):
             response = self.client.post('/login/', {'username': 'employee', 'password': 'incorrect-password'})
 
         self.assertEqual(response.status_code, 503)
