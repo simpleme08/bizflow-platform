@@ -64,16 +64,17 @@ def employee_profile_api(request, employee_id):
     if employee is None:
         return JsonResponse({'detail': 'Employee not found.'}, status=404)
 
-    is_self = employee.user_id == request.user.id
     membership = _membership_for(request)
-    if is_self:
-        if not employee.organization.is_active or not employee.is_active:
-            return JsonResponse({'detail': 'Employee organization or employment access is inactive.'}, status=403)
-    else:
-        if membership is None or membership.organization_id != employee.organization_id:
-            return JsonResponse({'detail': 'Employee not found.'}, status=404)
-        if not (membership.has_permission('view_employees') or membership.has_permission('manage_employees')):
-            return JsonResponse({'detail': 'Permission denied.'}, status=403)
+    if membership is None:
+        return JsonResponse({'detail': 'No active organization membership found.'}, status=403)
+    if membership.organization_id != employee.organization_id:
+        return JsonResponse({'detail': 'Employee not found.'}, status=404)
+
+    is_self = employee.user_id == request.user.id
+    if is_self and (not employee.is_active or not employee.organization.is_active):
+        return JsonResponse({'detail': 'Employee organization or employment access is inactive.'}, status=403)
+    if not is_self and not (membership.has_permission('view_employees') or membership.has_permission('manage_employees')):
+        return JsonResponse({'detail': 'Permission denied.'}, status=403)
 
     private = is_self or (membership is not None and membership.organization_id == employee.organization_id and membership.has_permission('manage_employees'))
     # Employee documents and detailed employment history contain sensitive HR data.
