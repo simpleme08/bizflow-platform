@@ -248,9 +248,9 @@ def profile_request_decision(request, request_id):
                 item.employee.save()
                 item.employee.user.save()
             item.save()
-            except (ProfileChangeRequest.DoesNotExist, KeyError, ValueError, json.JSONDecodeError):
+            record_audit(organization=membership.organization, actor=request.user, action=f'profile_change.{decision}d', entity=item)
+    except (ProfileChangeRequest.DoesNotExist, KeyError, ValueError, json.JSONDecodeError):
         return JsonResponse({'detail': 'A valid pending profile request and decision are required.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action=f'profile_change.{decision}d', entity=item)
     return JsonResponse({'id': str(item.id), 'status': item.status})
 
 
