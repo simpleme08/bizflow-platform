@@ -3,13 +3,16 @@ name: Django CI
 on:
   push:
     branches:
+      - main
       - "audit/**"
       - "release/**"
+      - "codex/**"
   pull_request:
     branches:
       - main
       - "audit/**"
       - "release/**"
+      - "codex/**"
 
 permissions:
   contents: read
