@@ -4,7 +4,6 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Count
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -49,6 +48,8 @@ def training_api(request):
 
     if request.method == 'GET':
         can_manage = membership.has_permission('manage_training')
+        if not (can_manage or membership.has_permission('view_self_training') or membership.has_permission('nominate_training')):
+            return JsonResponse({'detail': 'You do not have access to training records.'}, status=403)
         courses = TrainingCourse.objects.filter(organization=org)
         if not can_manage:
             courses = courses.filter(status=TrainingCourse.Status.PUBLISHED)
@@ -93,6 +94,10 @@ def training_api(request):
                 location=payload.get('location', ''), delivery_mode=payload.get('delivery_mode', 'IN_PERSON'),
                 meeting_url=payload.get('meeting_url', ''), status=payload.get('status', TrainingSession.Status.SCHEDULED),
             )
+            if timezone.is_naive(item.starts_at):
+                item.starts_at = timezone.make_aware(item.starts_at)
+            if timezone.is_naive(item.ends_at):
+                item.ends_at = timezone.make_aware(item.ends_at)
             item.full_clean()
             with transaction.atomic():
                 item.save()
@@ -113,6 +118,8 @@ def training_api(request):
                     if manager_profile is None or employee.manager_id != manager_profile.id:
                         return JsonResponse({'detail': 'You may nominate only your direct reports.'}, status=403)
             else:
+                if not membership.has_permission('view_self_training'):
+                    return JsonResponse({'detail': 'Employee training access is not available.'}, status=403)
                 employee = _employee_for_user(request.user, org)
                 if employee is None:
                     return JsonResponse({'detail': 'An active employee profile is required to self-enroll.'}, status=403)
