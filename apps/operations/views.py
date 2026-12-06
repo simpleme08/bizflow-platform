@@ -229,7 +229,7 @@ def profile_request_decision(request, request_id):
         return error
     try:
         with transaction.atomic():
-            item = ProfileChangeRequest.objects.select_for_update().select_related('employee__user').get(id=request_id, employee__organization=membership.organization, status=ProfileChangeRequest.Status.PENDING)
+            item = ProfileChangeRequest.objects.select_for_update().select_related('employee').get(id=request_id, employee__organization=membership.organization, status=ProfileChangeRequest.Status.PENDING)
             payload = _json(request)
             decision = payload['decision']
             if decision not in ('approve', 'reject'):
