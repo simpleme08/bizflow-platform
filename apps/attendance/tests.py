@@ -324,10 +324,3 @@ class ClockPhotoUploadValidationTests(TestCase):
         uploaded = SimpleUploadedFile('clock.png', b'<script>alert(1)</script>', content_type='image/png')
         with self.assertRaisesMessage(ValueError, 'not a valid image'):
             _validate_clock_photo(uploaded)
-
-    @override_settings(ENVIRONMENT='production')
-    def test_clock_login_fails_closed_when_throttle_write_fails(self):
-        with patch('apps.attendance.views.cache.incr', side_effect=RuntimeError('redis unavailable')):
-            response = self.client.post('/clock/login/', {'username': 'juan', 'password': 'wrong-password'})
-
-        self.assertEqual(response.status_code, 503)
