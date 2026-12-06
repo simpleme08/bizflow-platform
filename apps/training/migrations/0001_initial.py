@@ -35,7 +35,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='TrainingSession',
             fields=[
-                ('id', models.UUIDField(primary_key=True, serialize=False, editable=False)),
+                ('id', models.UUIDField(primary_key=True, serialize=False, editable=False, default=uuid.uuid4)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
                 ('starts_at', models.DateTimeField()),
@@ -54,7 +54,7 @@ class Migration(migrations.Migration):
         migrations.CreateModel(
             name='TrainingEnrollment',
             fields=[
-                ('id', models.UUIDField(primary_key=True, serialize=False, editable=False)),
+                ('id', models.UUIDField(primary_key=True, serialize=False, editable=False, default=uuid.uuid4)),
                 ('created_at', models.DateTimeField(auto_now_add=True)),
                 ('updated_at', models.DateTimeField(auto_now=True)),
                 ('status', models.CharField(choices=[('NOMINATED', 'Nominated'), ('ENROLLED', 'Enrolled'), ('WAITLISTED', 'Waitlisted'), ('COMPLETED', 'Completed'), ('CANCELLED', 'Cancelled')], default='ENROLLED', max_length=12)),
