@@ -62,7 +62,7 @@ class TrainingWorkflowTests(TestCase):
         self.assertTrue(TrainingCourse.objects.filter(organization=self.org, title='First Aid').exists())
 
     def test_manager_cannot_nominate_another_managers_employee(self):
-        manager = get_user_model().objects.create_user(username='manager')
+        manager = get_user_model().objects.create_user(username='manager', password='password')
         OrganizationMembership.objects.create(organization=self.org, user=manager, role='MANAGER')
         manager_profile = Employee.objects.create(organization=self.org, user=manager, employee_number='TR-M', first_name='Team', last_name='Lead')
         other_employee = Employee.objects.create(organization=self.org, user=get_user_model().objects.create_user(username='other-employee'), employee_number='TR-002', first_name='Other', last_name='Employee')
