@@ -14,6 +14,7 @@ class EmployeeDirectoryTests(TestCase):
         self.organization = Organization.objects.create(name='Acme', slug='acme')
         OrganizationMembership.objects.create(organization=self.organization, user=self.user, role='MANAGER')
         employee_user = User.objects.create_user(username='juan', password='password')
+        OrganizationMembership.objects.create(organization=self.organization, user=employee_user, role='EMPLOYEE')
         self.employee = Employee.objects.create(employee_number='EMP-1', user=employee_user, organization=self.organization, first_name='Juan', last_name='Cruz')
         shift = ShiftTemplate.objects.create(name='Day', start_time='08:00', end_time='17:00')
         EmployeeAssignment.objects.create(employee=self.employee, shift_template=shift, start_date='2026-01-01', is_primary=True)
