@@ -15,7 +15,7 @@
       <a href="/leave/" data-permission="submit_leave,approve_leave" {% if active_page == "leave" %}aria-current="page" class="active"{% endif %}>Leave</a>
       <a href="/payroll/" data-permission="view_payroll" {% if active_page == "payroll" %}aria-current="page" class="active"{% endif %}>Payroll</a>
       <a href="/onboarding/" data-permission="manage_employees" {% if active_page == "onboarding" %}aria-current="page" class="active"{% endif %}>Onboarding</a>
-      <a href="/training/" data-permission="manage_training" {% if active_page == "training" %}aria-current="page" class="active"{% endif %}>Learning</a>
+      <a href="/training/" data-permission="manage_training,view_self_training,nominate_training" {% if active_page == "training" %}aria-current="page" class="active"{% endif %}>Learning</a>
       <a href="/training/" data-permission="manage_training">Learning</a>
     <a href="/talent/" data-permission="manage_employees" {% if active_page == "talent" %}aria-current="page" class="active"{% endif %}>Talent</a>
       <a href="/operations/" data-permission="manage_employees" {% if active_page == "operations" %}aria-current="page" class="active"{% endif %}>HR Ops</a>
