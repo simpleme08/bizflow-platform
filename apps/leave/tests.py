@@ -95,9 +95,9 @@ class LeaveLifecycleIntegrationTests(TestCase):
             total_days=3,
             reason='Overlapping request',
         )
-        first.approve(self.user)
+        first.approve(self.approver)
         with self.assertRaisesMessage(ValidationError, 'overlaps an already approved'):
-            second.approve(self.user)
+            second.approve(self.approver)
         second.refresh_from_db()
         self.assertEqual(second.status, LeaveApplication.Status.PENDING)
         balance = EmployeeLeaveBalance.objects.get(employee=self.employee, leave_type=self.leave_type, year=2026)
@@ -112,9 +112,9 @@ class LeaveLifecycleIntegrationTests(TestCase):
             total_days=2,
             reason='Rest',
         )
-        application.approve(self.user)
+        application.approve(self.approver)
         with self.assertRaises(ValidationError):
-            application.approve(self.user)
+            application.approve(self.approver)
         balance = EmployeeLeaveBalance.objects.get(employee=self.employee, leave_type=self.leave_type, year=2026)
         self.assertEqual(balance.used, 2)
 
