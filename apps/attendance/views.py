@@ -173,9 +173,6 @@ def clock_login(request):
     return JsonResponse(_clock_state(employee))
 
 
-@require_http_methods(['GET','POST'])
-
-
 def _clock_controls_valid(request, organization):
     device_id = request.POST.get('device_id', '').strip()
     allowed_devices = organization.clock_device_ids or []
