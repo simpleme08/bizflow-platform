@@ -178,7 +178,7 @@ class AttendanceCalculatorTests(TestCase):
     @override_settings(ENVIRONMENT='production')
     def test_clock_login_fails_closed_if_failed_attempt_cannot_be_recorded(self):
         with patch('apps.attendance.views.cache.get', return_value=0), \
-             patch('apps.attendance.views.cache.set', side_effect=RuntimeError('redis unavailable')):
+             patch('apps.attendance.views.cache.incr', side_effect=RuntimeError('redis unavailable')):
             response = self.client.post('/clock/login/', {'username': 'juan', 'password': 'wrong-password'})
 
         self.assertEqual(response.status_code, 503)
