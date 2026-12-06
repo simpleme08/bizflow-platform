@@ -127,7 +127,12 @@ def operations_api(request):
             item = ExternalConnector.objects.create(organization=org, name=str(payload['name']).strip(), kind=connector_kind, endpoint=str(payload.get('endpoint', '')).strip(), configuration=payload.get('configuration', {}), is_enabled=False)
         elif kind == 'approval':
             approver_id = payload.get('approver_id')
-            if approver_id and not OrganizationMembership.objects.filter(organization=org, user_id=approver_id, is_active=True).exists():
+            approver_membership = (
+                OrganizationMembership.objects.filter(
+                    organization=org, user_id=approver_id, is_active=True, user__is_active=True
+                ).first() if approver_id else None
+            )
+            if approver_id and (approver_membership is None or not approver_membership.has_permission('manage_employees')):
                 raise ValueError
             item = ApprovalRequest.objects.create(organization=org, requester=request.user, approver_id=approver_id, category=str(payload['category']).strip(), title=str(payload['title']).strip(), payload=payload.get('payload', {}))
         else:
@@ -146,21 +151,26 @@ def approval_decision(request, approval_id):
     if error:
         return error
     try:
-        approval = ApprovalRequest.objects.get(id=approval_id, organization=membership.organization, status=ApprovalRequest.Status.PENDING)
-        if approval.approver_id and approval.approver_id != request.user.id:
-            return JsonResponse({'detail': 'This approval is assigned to another approver.'}, status=403)
         payload = _json(request)
         decision = payload['decision']
         if decision not in ('approve', 'reject'):
             raise ValueError
-        approval.status = ApprovalRequest.Status.APPROVED if decision == 'approve' else ApprovalRequest.Status.REJECTED
-        approval.approver = request.user
-        approval.decision_note = str(payload.get('note', '')).strip()
-        approval.decided_at = timezone.now()
-        approval.save()
+        with transaction.atomic():
+            approval = ApprovalRequest.objects.select_for_update().get(
+                id=approval_id, organization=membership.organization, status=ApprovalRequest.Status.PENDING,
+            )
+            if approval.requester_id == request.user.id:
+                return JsonResponse({'detail': 'Requesters cannot decide their own approvals.'}, status=403)
+            if approval.approver_id and approval.approver_id != request.user.id:
+                return JsonResponse({'detail': 'This approval is assigned to another approver.'}, status=403)
+            approval.status = ApprovalRequest.Status.APPROVED if decision == 'approve' else ApprovalRequest.Status.REJECTED
+            approval.approver = request.user
+            approval.decision_note = str(payload.get('note', '')).strip()[:2000]
+            approval.decided_at = timezone.now()
+            approval.save(update_fields=('status', 'approver', 'decision_note', 'decided_at', 'updated_at'))
+            record_audit(organization=membership.organization, actor=request.user, action=f'approval.{decision}d', entity=approval)
     except (ApprovalRequest.DoesNotExist, KeyError, ValueError, json.JSONDecodeError):
         return JsonResponse({'detail': 'A valid pending approval and decision are required.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action=f'approval.{decision}d', entity=approval)
     return JsonResponse({'id': str(approval.id), 'status': approval.status})
 
 
@@ -172,6 +182,8 @@ def profile_request_decision(request, request_id):
     try:
         with transaction.atomic():
             item = ProfileChangeRequest.objects.select_for_update().select_related('employee__user').get(id=request_id, employee__organization=membership.organization, status=ProfileChangeRequest.Status.PENDING)
+            if item.employee.user_id == request.user.id:
+                return JsonResponse({'detail': 'Employees cannot decide their own profile change requests.'}, status=403)
             payload = _json(request)
             decision = payload['decision']
             if decision not in ('approve', 'reject'):
@@ -190,9 +202,9 @@ def profile_request_decision(request, request_id):
                 item.employee.save()
                 item.employee.user.save()
             item.save()
+            record_audit(organization=membership.organization, actor=request.user, action=f'profile_change.{decision}d', entity=item)
     except (ProfileChangeRequest.DoesNotExist, KeyError, ValueError, json.JSONDecodeError):
         return JsonResponse({'detail': 'A valid pending profile request and decision are required.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action=f'profile_change.{decision}d', entity=item)
     return JsonResponse({'id': str(item.id), 'status': item.status})
 
 
@@ -204,17 +216,20 @@ def timesheet_decision(request, entry_id):
     if not _can_approve_timesheets(membership):
         return JsonResponse({'detail': 'You do not have permission to approve timesheets.'}, status=403)
     try:
-        item = TimesheetEntry.objects.get(id=entry_id, employee__organization=membership.organization, status=TimesheetEntry.Status.SUBMITTED)
-        if item.employee_id == getattr(getattr(request.user, 'employee_profile', None), 'id', None):
-            return JsonResponse({'detail': 'Employees cannot approve their own timesheets.'}, status=403)
         payload = _json(request)
         decision = payload['decision']
         if decision not in ('approve', 'reject'):
             raise ValueError
-        item.status = TimesheetEntry.Status.APPROVED if decision == 'approve' else TimesheetEntry.Status.REJECTED
-        item.approver = request.user
-        item.save()
+        with transaction.atomic():
+            item = TimesheetEntry.objects.select_for_update().get(
+                id=entry_id, employee__organization=membership.organization, status=TimesheetEntry.Status.SUBMITTED,
+            )
+            if item.employee_id == getattr(getattr(request.user, 'employee_profile', None), 'id', None):
+                return JsonResponse({'detail': 'Employees cannot approve their own timesheets.'}, status=403)
+            item.status = TimesheetEntry.Status.APPROVED if decision == 'approve' else TimesheetEntry.Status.REJECTED
+            item.approver = request.user
+            item.save(update_fields=('status', 'approver', 'updated_at'))
+            record_audit(organization=membership.organization, actor=request.user, action=f'timesheet.{decision}d', entity=item)
     except (TimesheetEntry.DoesNotExist, KeyError, ValueError, json.JSONDecodeError):
         return JsonResponse({'detail': 'A valid submitted timesheet and decision are required.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action=f'timesheet.{decision}d', entity=item)
     return JsonResponse({'id': str(item.id), 'status': item.status})

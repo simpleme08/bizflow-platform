@@ -23,6 +23,7 @@
     <a href="/ess/" data-permission="view_self" {% if active_page == "ess" %}aria-current="page" class="active"{% endif %}>My ESS</a>
     </nav>
     <div class="biz-nav-spacer"></div>
+    <div class="biz-nav-tenant"><span id="activeOrganization">Organization</span><a href="/select-organization/">Switch</a></div>
     <div class="biz-nav-user"><span class="biz-nav-avatar" id="avatar" aria-hidden="true">B</span><span id="user">BizFlow</span></div>
     <form class="biz-nav-signout" action="/logout/" method="post">{% csrf_token %}<button type="submit">Sign out</button></form>
   </div>
@@ -58,6 +59,8 @@
       });
       userLabel.textContent = name;
       if (avatar) avatar.textContent = name.trim().charAt(0).toUpperCase() || 'B';
+      const organizationLabel = document.getElementById('activeOrganization');
+      if (organizationLabel) organizationLabel.textContent = data.organization?.name || 'Organization';
       const role = document.getElementById('userRole');
       if (role && (data.role_label || data.role || data.membership_role)) role.textContent = data.role_label || data.role || data.membership_role;
     })

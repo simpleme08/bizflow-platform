@@ -183,20 +183,28 @@ def leave_decision(request, application_id):
     if membership is None or not membership.has_permission('approve_leave'):
         return JsonResponse({'detail': 'Leave approval permission is required.'}, status=403)
     try:
-        application = LeaveApplication.objects.get(id=application_id, employee__organization=membership.organization)
         payload = json.loads(request.body)
-        if payload.get('decision') == 'approve':
-            if not _eligible(application.employee, application.start_date) or (application.employee.separation_date and application.end_date >= application.employee.separation_date):
-                return JsonResponse({'detail': 'Leave cannot be approved outside the employee active employment period.'}, status=409)
-            application.approve(request.user)
-            record_audit(organization=membership.organization, actor=request.user, action='leave.approved', entity=application)
-            queue_notification(organization=membership.organization, recipient=application.employee.user, event='leave.approved', subject='Leave request approved', body=f'Your {application.leave_type.name} leave from {application.start_date} to {application.end_date} was approved.')
-        elif payload.get('decision') == 'reject':
-            application.reject(request.user, payload.get('remarks', ''))
-            record_audit(organization=membership.organization, actor=request.user, action='leave.rejected', entity=application)
-            queue_notification(organization=membership.organization, recipient=application.employee.user, event='leave.rejected', subject='Leave request update', body=f'Your {application.leave_type.name} leave request was rejected. {application.remarks}')
-        else:
+        decision = payload.get('decision')
+        if decision not in ('approve', 'reject'):
             return JsonResponse({'detail': 'Decision must be approve or reject.'}, status=400)
+        with transaction.atomic():
+            application = LeaveApplication.objects.select_for_update().select_related(
+                'employee__user', 'leave_type',
+            ).get(id=application_id, employee__organization=membership.organization)
+            if application.employee.user_id == request.user.id:
+                return JsonResponse({'detail': 'Employees cannot approve their own leave requests.'}, status=403)
+            if application.status != LeaveApplication.Status.PENDING:
+                return JsonResponse({'detail': 'Only pending leave requests can be decided.'}, status=409)
+            if decision == 'approve':
+                if not _eligible(application.employee, application.start_date) or (application.employee.separation_date and application.end_date >= application.employee.separation_date):
+                    return JsonResponse({'detail': 'Leave cannot be approved outside the employee active employment period.'}, status=409)
+                application.approve(request.user)
+                record_audit(organization=membership.organization, actor=request.user, action='leave.approved', entity=application)
+                queue_notification(organization=membership.organization, recipient=application.employee.user, event='leave.approved', subject='Leave request approved', body=f'Your {application.leave_type.name} leave from {application.start_date} to {application.end_date} was approved.')
+            else:
+                application.reject(request.user, payload.get('remarks', ''))
+                record_audit(organization=membership.organization, actor=request.user, action='leave.rejected', entity=application)
+                queue_notification(organization=membership.organization, recipient=application.employee.user, event='leave.rejected', subject='Leave request update', body=f'Your {application.leave_type.name} leave request was rejected. {application.remarks}')
     except (LeaveApplication.DoesNotExist, json.JSONDecodeError):
         return JsonResponse({'detail': 'Leave application was not found.'}, status=404)
     except ValidationError as error:
