@@ -1,0 +1,78 @@
+import json
+from datetime import timedelta
+from unittest.mock import patch
+
+from django.contrib.auth import get_user_model
+from django.test import TestCase
+from django.utils import timezone
+
+from apps.employees.models import Employee
+from apps.organization.models import Organization, OrganizationMembership
+from .models import TrainingCourse, TrainingEnrollment, TrainingSession
+
+
+class TrainingWorkflowTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.org = Organization.objects.create(name='Training Org', slug='training-org')
+        self.hr = User.objects.create_user(username='training-hr', password='password')
+        self.employee_user = User.objects.create_user(username='training-employee', password='password')
+        OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
+        OrganizationMembership.objects.create(organization=self.org, user=self.employee_user, role='EMPLOYEE')
+        self.employee = Employee.objects.create(organization=self.org, user=self.employee_user, employee_number='TR-001', first_name='Training', last_name='Employee')
+        self.course = TrainingCourse.objects.create(organization=self.org, title='Safety', status='PUBLISHED', created_by=self.hr)
+        now = timezone.now()
+        self.session = TrainingSession.objects.create(course=self.course, starts_at=now + timedelta(days=1), ends_at=now + timedelta(days=1, hours=2), capacity=1)
+
+    def test_employee_can_view_published_course_and_self_enroll(self):
+        self.client.login(username='training-employee', password='password')
+        response = self.client.get('/api/training/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()['courses']), 1)
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'enroll', 'session_id': str(self.session.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['status'], 'ENROLLED')
+
+    def test_employee_cannot_create_course_or_view_draft(self):
+        draft = TrainingCourse.objects.create(organization=self.org, title='Draft', created_by=self.hr)
+        self.client.login(username='training-employee', password='password')
+        self.assertEqual(len(self.client.get('/api/training/').json()['courses']), 1)
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'course', 'title': 'Unauthorized'}), content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+
+    def test_duplicate_enrollment_is_rejected(self):
+        TrainingEnrollment.objects.create(session=self.session, employee=self.employee, status='ENROLLED')
+        self.client.login(username='training-employee', password='password')
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'enroll', 'session_id': str(self.session.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 409)
+
+    def test_cross_tenant_session_is_not_visible_or_enrollable(self):
+        other = Organization.objects.create(name='Other Training', slug='other-training')
+        other_hr = get_user_model().objects.create_user(username='other-hr')
+        other_course = TrainingCourse.objects.create(organization=other, title='Other', status='PUBLISHED', created_by=other_hr)
+        other_session = TrainingSession.objects.create(course=other_course, starts_at=timezone.now() + timedelta(days=2), ends_at=timezone.now() + timedelta(days=2, hours=1))
+        self.client.login(username='training-employee', password='password')
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'enroll', 'session_id': str(other_session.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 404)
+
+    def test_hr_can_create_course_with_audit(self):
+        self.client.login(username='training-hr', password='password')
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'course', 'title': 'First Aid', 'status': 'PUBLISHED'}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        self.assertTrue(TrainingCourse.objects.filter(organization=self.org, title='First Aid').exists())
+
+    def test_manager_cannot_nominate_another_managers_employee(self):
+        manager = get_user_model().objects.create_user(username='manager')
+        OrganizationMembership.objects.create(organization=self.org, user=manager, role='MANAGER')
+        manager_profile = Employee.objects.create(organization=self.org, user=manager, employee_number='TR-M', first_name='Team', last_name='Lead')
+        other_employee = Employee.objects.create(organization=self.org, user=get_user_model().objects.create_user(username='other-employee'), employee_number='TR-002', first_name='Other', last_name='Employee')
+        self.client.login(username='manager', password='password')
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'nominate', 'session_id': str(self.session.id), 'employee_id': str(other_employee.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+
+    def test_audit_failure_rolls_back_course_creation(self):
+        self.client.login(username='training-hr', password='password')
+        with patch('apps.training.views.record_audit', side_effect=RuntimeError('audit unavailable')):
+            with self.assertRaises(RuntimeError):
+                self.client.post('/api/training/', data=json.dumps({'kind': 'course', 'title': 'Rollback'}), content_type='application/json')
+        self.assertFalse(TrainingCourse.objects.filter(organization=self.org, title='Rollback').exists())

@@ -1,0 +1,166 @@
+import json
+from datetime import datetime
+from decimal import Decimal, InvalidOperation
+
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.db.models import Count
+from django.http import JsonResponse
+from django.shortcuts import redirect, render
+from django.utils import timezone
+from django.views.decorators.http import require_http_methods
+
+from apps.core.services import record_audit
+from apps.employees.models import Employee
+from apps.organization.context import current_membership
+from apps.organization.models import OrganizationMembership
+
+from .models import TrainingCourse, TrainingEnrollment, TrainingSession
+
+
+def _access(request, permission=None):
+    if not request.user.is_authenticated:
+        return None, JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
+    membership = current_membership(request)
+    if membership is None:
+        return None, JsonResponse({'detail': 'Select an active organization to continue.'}, status=403)
+    if permission and not membership.has_permission(permission):
+        return None, JsonResponse({'detail': 'You do not have access to this training action.'}, status=403)
+    return membership, None
+
+
+def _employee_for_user(user, organization):
+    return Employee.objects.filter(user=user, organization=organization, is_active=True).first()
+
+
+def training_page(request):
+    membership, error = _access(request, 'manage_training')
+    if error:
+        return redirect('login') if not request.user.is_authenticated else error
+    return render(request, 'training/training.html')
+
+
+@require_http_methods(['GET', 'POST'])
+def training_api(request):
+    membership, error = _access(request)
+    if error:
+        return error
+    org = membership.organization
+
+    if request.method == 'GET':
+        can_manage = membership.has_permission('manage_training')
+        courses = TrainingCourse.objects.filter(organization=org)
+        if not can_manage:
+            courses = courses.filter(status=TrainingCourse.Status.PUBLISHED)
+        sessions = TrainingSession.objects.filter(course__organization=org).select_related('course')
+        if not can_manage:
+            sessions = sessions.filter(course__status=TrainingCourse.Status.PUBLISHED, status=TrainingSession.Status.SCHEDULED)
+        employee = _employee_for_user(request.user, org)
+        enrollments = TrainingEnrollment.objects.none()
+        if employee:
+            enrollments = TrainingEnrollment.objects.filter(employee=employee).select_related('session', 'session__course')
+        return JsonResponse({
+            'courses': [{'id': str(c.id), 'title': c.title, 'category': c.category, 'description': c.description, 'duration_minutes': c.duration_minutes, 'mandatory': c.mandatory, 'status': c.status} for c in courses],
+            'sessions': [{'id': str(s.id), 'course_id': str(s.course_id), 'course': s.course.title, 'starts_at': s.starts_at.isoformat(), 'ends_at': s.ends_at.isoformat(), 'capacity': s.capacity, 'enrolled': s.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count(), 'location': s.location, 'delivery_mode': s.delivery_mode, 'status': s.status} for s in sessions],
+            'my_enrollments': [{'id': str(e.id), 'session_id': str(e.session_id), 'course': e.session.course.title, 'status': e.status, 'completed_at': e.completed_at.isoformat() if e.completed_at else None, 'assessment_score': str(e.assessment_score) if e.assessment_score is not None else None} for e in enrollments],
+        })
+
+    try:
+        payload = json.loads(request.body or '{}')
+        kind = payload.get('kind')
+        if kind == 'course':
+            if not membership.has_permission('manage_training'):
+                return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
+            item = TrainingCourse(
+                organization=org, title=payload['title'].strip(), category=payload.get('category', '').strip(),
+                description=payload.get('description', ''), learning_objectives=payload.get('learning_objectives', ''),
+                duration_minutes=int(payload.get('duration_minutes', 60)), mandatory=bool(payload.get('mandatory', False)),
+                status=payload.get('status', TrainingCourse.Status.DRAFT), created_by=request.user,
+            )
+            item.full_clean()
+            with transaction.atomic():
+                item.save()
+                record_audit(organization=org, actor=request.user, action='training.course.created', entity=item)
+            return JsonResponse({'id': str(item.id)}, status=201)
+
+        if kind == 'session':
+            if not membership.has_permission('manage_training'):
+                return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
+            course = TrainingCourse.objects.get(id=payload['course_id'], organization=org)
+            item = TrainingSession(
+                course=course, starts_at=datetime.fromisoformat(payload['starts_at']),
+                ends_at=datetime.fromisoformat(payload['ends_at']), capacity=payload.get('capacity') or None,
+                location=payload.get('location', ''), delivery_mode=payload.get('delivery_mode', 'IN_PERSON'),
+                meeting_url=payload.get('meeting_url', ''), status=payload.get('status', TrainingSession.Status.SCHEDULED),
+            )
+            item.full_clean()
+            with transaction.atomic():
+                item.save()
+                record_audit(organization=org, actor=request.user, action='training.session.created', entity=item)
+            return JsonResponse({'id': str(item.id)}, status=201)
+
+        if kind in ('enroll', 'nominate'):
+            session_id = payload['session_id']
+            if kind == 'nominate':
+                if not membership.has_permission('nominate_training'):
+                    return JsonResponse({'detail': 'Manager nomination access required.'}, status=403)
+                employee = Employee.objects.get(id=payload['employee_id'], organization=org, is_active=True)
+                try:
+                    manager_profile = request.user.employee_profile
+                except Employee.DoesNotExist:
+                    manager_profile = None
+                if membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEADER):
+                    if manager_profile is None or employee.manager_id != manager_profile.id:
+                        return JsonResponse({'detail': 'You may nominate only your direct reports.'}, status=403)
+            else:
+                employee = _employee_for_user(request.user, org)
+                if employee is None:
+                    return JsonResponse({'detail': 'An active employee profile is required to self-enroll.'}, status=403)
+
+            with transaction.atomic():
+                session = TrainingSession.objects.select_for_update().select_related('course').get(
+                    id=session_id, course__organization=org, status=TrainingSession.Status.SCHEDULED,
+                    course__status=TrainingCourse.Status.PUBLISHED,
+                )
+                if TrainingEnrollment.objects.filter(session=session, employee=employee).exists():
+                    return JsonResponse({'detail': 'This employee already has an enrollment for the session.'}, status=409)
+                occupied = session.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count()
+                status = TrainingEnrollment.Status.NOMINATED if kind == 'nominate' else (
+                    TrainingEnrollment.Status.WAITLISTED if session.capacity and occupied >= session.capacity else TrainingEnrollment.Status.ENROLLED
+                )
+                item = TrainingEnrollment(
+                    session=session, employee=employee, nominated_by=request.user if kind == 'nominate' else None,
+                    status=status, enrolled_at=timezone.now() if status == TrainingEnrollment.Status.ENROLLED else None,
+                )
+                item.full_clean()
+                item.save()
+                record_audit(organization=org, actor=request.user, action=f'training.{kind}d', entity=item)
+            return JsonResponse({'id': str(item.id), 'status': item.status}, status=201)
+
+        if kind == 'complete':
+            if not membership.has_permission('manage_training'):
+                return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
+            with transaction.atomic():
+                item = TrainingEnrollment.objects.select_for_update().select_related('session__course', 'employee').get(
+                    id=payload['enrollment_id'], session__course__organization=org,
+                )
+                if item.status not in (TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.NOMINATED):
+                    return JsonResponse({'detail': 'Only active enrollments can be completed.'}, status=409)
+                item.status = TrainingEnrollment.Status.COMPLETED
+                item.completed_at = timezone.now()
+                item.attendance_minutes = int(payload.get('attendance_minutes', item.session.course.duration_minutes))
+                if payload.get('assessment_score') not in (None, ''):
+                    item.assessment_score = Decimal(str(payload['assessment_score']))
+                item.feedback = payload.get('feedback', '')
+                item.full_clean()
+                item.save()
+                record_audit(organization=org, actor=request.user, action='training.enrollment.completed', entity=item)
+            return JsonResponse({'id': str(item.id), 'status': item.status})
+
+        return JsonResponse({'detail': 'Unsupported training action.'}, status=400)
+    except (KeyError, ValueError, TypeError, InvalidOperation, ValidationError, json.JSONDecodeError):
+        return JsonResponse({'detail': 'Provide valid training data.'}, status=400)
+    except (TrainingCourse.DoesNotExist, TrainingSession.DoesNotExist, Employee.DoesNotExist, TrainingEnrollment.DoesNotExist):
+        return JsonResponse({'detail': 'The requested training record was not found.'}, status=404)
+    except IntegrityError:
+        return JsonResponse({'detail': 'A conflicting training record already exists.'}, status=409)

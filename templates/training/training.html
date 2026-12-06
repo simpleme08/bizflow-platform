@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-shell">
+  <div class="page-heading">
+    <div><p class="eyebrow">PEOPLE DEVELOPMENT</p><h1>Learning &amp; Development</h1><p>Manage courses, sessions, nominations and completion records.</p></div>
+  </div>
+  <div class="panel">
+    <div class="panel-heading"><h2>Training courses</h2></div>
+    <div id="trainingCourses" class="table-responsive"><p>Loading training courses…</p></div>
+  </div>
+  <div class="panel">
+    <div class="panel-heading"><h2>Upcoming sessions</h2></div>
+    <div id="trainingSessions" class="table-responsive"><p>Loading sessions…</p></div>
+  </div>
+</section>
+<script>
+(function () {
+  const courses = document.getElementById('trainingCourses');
+  const sessions = document.getElementById('trainingSessions');
+  function cell(value) { const td = document.createElement('td'); td.textContent = value == null ? '—' : String(value); return td; }
+  function table(rows, headers) {
+    const table = document.createElement('table'); table.className = 'data-table';
+    const head = document.createElement('tr'); headers.forEach(function (h) { const th = document.createElement('th'); th.textContent = h; head.appendChild(th); });
+    const thead = document.createElement('thead'); thead.appendChild(head); table.appendChild(thead);
+    const tbody = document.createElement('tbody'); rows.forEach(function (values) { const tr = document.createElement('tr'); values.forEach(function (v) { tr.appendChild(cell(v)); }); tbody.appendChild(tr); });
+    table.appendChild(tbody); return table;
+  }
+  fetch('/api/training/', {credentials: 'same-origin', headers: {Accept: 'application/json'}})
+    .then(function (r) { if (!r.ok) throw new Error('Unable to load training data'); return r.json(); })
+    .then(function (data) {
+      courses.replaceChildren(table(data.courses.map(function (c) { return [c.title, c.category, c.duration_minutes + ' min', c.mandatory ? 'Mandatory' : 'Optional', c.status]; }), ['Course', 'Category', 'Duration', 'Requirement', 'Status']));
+      sessions.replaceChildren(table(data.sessions.map(function (s) { return [s.course, new Date(s.starts_at).toLocaleString(), s.enrolled + (s.capacity ? ' / ' + s.capacity : ''), s.delivery_mode, s.location, s.status]; }), ['Course', 'Starts', 'Enrolled', 'Mode', 'Location', 'Status']));
+    })
+    .catch(function (error) { courses.textContent = error.message; sessions.textContent = error.message; });
+})();
+</script>
+{% endblock %}
