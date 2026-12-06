@@ -211,6 +211,9 @@ def leave_decision(request, application_id):
                 .get(id=application_id, employee__organization=membership.organization)
             )
 
+            if application.status != LeaveApplication.Status.PENDING:
+                return JsonResponse({'detail': 'Only pending leave requests can be decided.'}, status=409)
+
             if application.employee.user_id == request.user.id:
                 return JsonResponse({'detail': 'You cannot approve or reject your own leave request.'}, status=403)
 
