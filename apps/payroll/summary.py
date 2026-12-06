@@ -19,8 +19,9 @@ def _money(value):
 def payroll_summary_api(request):
     if not request.user.is_authenticated:
         return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
-    # Respect the same explicitly selected tenant context as the other HR APIs.
-    # Never choose an arbitrary membership for users who belong to multiple orgs.
+    # Reports must use the explicitly selected tenant. Choosing the first
+    # membership here can disclose another organization's payroll summary to
+    # a multi-organization user.
     membership = current_membership(request)
     if membership is None or not membership.has_permission('view_payroll'):
         return JsonResponse({'detail': 'Payroll viewing permission is required.'}, status=403)
