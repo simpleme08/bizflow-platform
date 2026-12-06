@@ -46,3 +46,32 @@ class PayrollSummaryApiTests(TestCase):
     def test_summary_requires_authentication(self):
         response = self.client.get('/api/payroll/summary/')
         self.assertEqual(response.status_code, 401)
+
+    def test_summary_respects_the_selected_organization_for_multi_org_users(self):
+        other_organization = Organization.objects.create(name='Other Summary Co', slug='other-summary-co')
+        OrganizationMembership.objects.create(
+            organization=other_organization,
+            user=self.user,
+            role=OrganizationMembership.Role.HR,
+        )
+        other_employee_user = get_user_model().objects.create_user(username='other-summary-employee', password='password')
+        other_employee = Employee.objects.create(
+            employee_number='SUM-002', user=other_employee_user, organization=other_organization,
+            first_name='Other', last_name='Employee',
+        )
+        other_period = PayrollPeriod.objects.create(
+            organization=other_organization, name='Other September 2026',
+            start_date='2026-09-01', end_date='2026-09-15',
+        )
+        PayrollRecord.objects.create(
+            employee=other_employee, payroll_period=other_period,
+            basic_pay=Decimal('20000.00'), gross_pay=Decimal('20000.00'), net_pay=Decimal('18000.00'),
+        )
+        self.client.force_login(self.user)
+        session = self.client.session
+        session['active_organization_id'] = str(self.organization.id)
+        session.save()
+
+        response = self.client.get('/api/payroll/summary/', {'period_id': str(other_period.id)})
+
+        self.assertEqual(response.status_code, 404)

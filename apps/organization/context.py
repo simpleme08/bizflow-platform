@@ -1,3 +1,5 @@
+from uuid import UUID
+
 from .models import OrganizationMembership
 
 
@@ -24,6 +26,10 @@ def current_membership(request):
     if not selected_id:
         selected_id = request.META.get(ACTIVE_ORGANIZATION_HEADER)
     if selected_id:
+        try:
+            selected_id = str(UUID(str(selected_id)))
+        except (TypeError, ValueError, AttributeError):
+            return None
         return memberships.filter(organization_id=selected_id).first()
 
     if memberships.count() == 1:

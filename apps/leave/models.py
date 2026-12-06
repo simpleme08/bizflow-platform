@@ -72,6 +72,8 @@ class LeaveApplication(BaseModel):
 			).get(pk=self.pk)
 			if application.status != self.Status.PENDING:
 				raise ValidationError('Only pending leave applications can be approved.')
+			if application.employee.user_id == approver.id:
+				raise ValidationError('Employees cannot approve their own leave requests.')
 			conflicting_approved = LeaveApplication.objects.filter(
 				employee=application.employee,
 				status=self.Status.APPROVED,

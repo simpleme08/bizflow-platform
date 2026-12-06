@@ -71,3 +71,14 @@ class ClockFlowTests(TestCase):
         record.refresh_from_db()
         self.assertTrue(record.clock_out_photo.name)
         self.assertIsNotNone(record.time_out)
+
+    def test_clock_action_rejects_unsupported_methods_without_writing_attendance(self):
+        self.assertEqual(
+            self.client.post('/clock/login/', {'username': 'clock.user', 'password': 'ClockTest123!'}).status_code,
+            200,
+        )
+
+        response = self.client.put('/clock/action/')
+
+        self.assertEqual(response.status_code, 405)
+        self.assertFalse(self.employee.attendance_records.exists())
