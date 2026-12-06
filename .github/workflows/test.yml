@@ -79,7 +79,7 @@ jobs:
       - name: Run production deployment checks
         env:
           DJANGO_ENV: production
-          DJANGO_SECRET_KEY: ci-production-check-secret
+          DJANGO_SECRET_KEY: ci-production-check-secret-for-github-actions-only-2026-12-06
           DJANGO_DEBUG: '0'
           DJANGO_ALLOWED_HOSTS: app.example.com
           DJANGO_CSRF_TRUSTED_ORIGINS: https://app.example.com
@@ -108,7 +108,7 @@ jobs:
       - name: Verify production cache connectivity
         env:
           DJANGO_ENV: production
-          DJANGO_SECRET_KEY: ci-production-check-secret
+          DJANGO_SECRET_KEY: ci-production-check-secret-for-github-actions-only-2026-12-06
           DJANGO_DEBUG: '0'
           DJANGO_ALLOWED_HOSTS: app.example.com
           DJANGO_CSRF_TRUSTED_ORIGINS: https://app.example.com

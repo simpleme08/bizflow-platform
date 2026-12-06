@@ -6,19 +6,26 @@ from pathlib import Path
 import os
 from urllib.parse import unquote, urlparse
 
+from config.environment import SECURE_ENVIRONMENTS, security_defaults
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-ENVIRONMENT = os.getenv('DJANGO_ENV', 'development').lower()
-DEBUG = os.getenv('DJANGO_DEBUG', 'True' if ENVIRONMENT != 'production' else 'False').lower() in ('1', 'true', 'yes')
+DJANGO_ENVIRONMENT = os.getenv('DJANGO_ENV', '').strip()
+if os.getenv('RENDER_EXTERNAL_URL') and not DJANGO_ENVIRONMENT:
+    raise RuntimeError('DJANGO_ENV must be explicitly set to staging or production on Render-hosted services')
+ENVIRONMENT = (DJANGO_ENVIRONMENT or 'development').lower()
+IS_SECURE_ENVIRONMENT = ENVIRONMENT in SECURE_ENVIRONMENTS
+ENV_SECURITY = security_defaults(ENVIRONMENT)
+DEBUG = os.getenv('DJANGO_DEBUG', 'True' if ENV_SECURITY['debug_default'] else 'False').lower() in ('1', 'true', 'yes')
 SECRET_KEY = os.getenv('DJANGO_SECRET_KEY', '')
 if not SECRET_KEY:
-    if ENVIRONMENT == 'production':
-        raise RuntimeError('DJANGO_SECRET_KEY must be set in production')
+    if IS_SECURE_ENVIRONMENT:
+        raise RuntimeError('DJANGO_SECRET_KEY must be set in staging and production')
     SECRET_KEY = 'dev-only-key-change-this-before-production'
 
 ALLOWED_HOSTS = [host.strip() for host in os.getenv('DJANGO_ALLOWED_HOSTS', '').split(',') if host.strip()]
 if not ALLOWED_HOSTS:
-    ALLOWED_HOSTS = ['127.0.0.1', 'localhost'] if ENVIRONMENT != 'production' else []
+    ALLOWED_HOSTS = ['127.0.0.1', 'localhost'] if not IS_SECURE_ENVIRONMENT else []
 
 # Render exposes the service's canonical public URL. Add only that exact
 # hostname when configured; never use a broad wildcard/suffix for production.
@@ -28,11 +35,11 @@ if render_external_url:
     if render_host and render_host not in ALLOWED_HOSTS:
         ALLOWED_HOSTS.append(render_host)
 
-if ENVIRONMENT == 'production':
+if IS_SECURE_ENVIRONMENT:
     if DEBUG:
-        raise RuntimeError('DJANGO_DEBUG must be False in production')
+        raise RuntimeError('DJANGO_DEBUG must be False in staging and production')
     if not ALLOWED_HOSTS or '*' in ALLOWED_HOSTS or any(host in {'localhost', '127.0.0.1'} for host in ALLOWED_HOSTS):
-        raise RuntimeError('DJANGO_ALLOWED_HOSTS must contain real production hostnames')
+        raise RuntimeError('DJANGO_ALLOWED_HOSTS must contain real hosted environment hostnames')
 
 INSTALLED_APPS = [
     'django.contrib.admin', 'django.contrib.auth', 'django.contrib.contenttypes', 'django.contrib.sessions',
@@ -79,13 +86,13 @@ if DATABASE_URL:
 elif DB_ENGINE == 'postgresql':
     DATABASES = {'default': {'ENGINE': 'django.db.backends.postgresql', 'NAME': os.getenv('POSTGRES_DB', 'bizflow'), 'USER': os.getenv('POSTGRES_USER', 'postgres'), 'PASSWORD': os.getenv('POSTGRES_PASSWORD', ''), 'HOST': os.getenv('POSTGRES_HOST', 'localhost'), 'PORT': os.getenv('POSTGRES_PORT', '5432'), 'CONN_MAX_AGE': int(os.getenv('POSTGRES_CONN_MAX_AGE', '60')), 'OPTIONS': {'sslmode': os.getenv('POSTGRES_SSLMODE', 'require')}}}
 else:
-    if ENVIRONMENT == 'production':
-        raise RuntimeError('PostgreSQL is required in production; set DATABASE_URL or DB_ENGINE=postgresql')
+    if IS_SECURE_ENVIRONMENT:
+        raise RuntimeError('PostgreSQL is required in staging and production; set DATABASE_URL or DB_ENGINE=postgresql')
     DATABASES = {'default': {'ENGINE': 'django.db.backends.sqlite3', 'NAME': BASE_DIR / 'db.sqlite3'}}
 
 REDIS_URL = os.getenv('REDIS_URL', '').strip()
-if ENVIRONMENT == 'production' and not REDIS_URL:
-    raise RuntimeError('REDIS_URL must be set in production for shared cache and login throttling')
+if IS_SECURE_ENVIRONMENT and not REDIS_URL:
+    raise RuntimeError('REDIS_URL must be set in staging and production for shared cache and login throttling')
 if REDIS_URL:
     CACHES = {'default': {'BACKEND': 'django.core.cache.backends.redis.RedisCache', 'LOCATION': REDIS_URL}}
 else:
@@ -110,8 +117,8 @@ MEDIA_URL = '/media/'
 MEDIA_ROOT = BASE_DIR / 'media'
 
 STORAGE_BACKEND = os.getenv('DJANGO_STORAGE', 'filesystem').strip().lower()
-if ENVIRONMENT == 'production' and STORAGE_BACKEND != 's3':
-    raise RuntimeError('DJANGO_STORAGE=s3 is required in production so private HR files are not stored on ephemeral local disk')
+if IS_SECURE_ENVIRONMENT and STORAGE_BACKEND != 's3':
+    raise RuntimeError('DJANGO_STORAGE=s3 is required in staging and production so private HR files are not stored on ephemeral local disk')
 if STORAGE_BACKEND == 's3':
     AWS_ACCESS_KEY_ID = os.getenv('BIZFLOW_STORAGE_KEY', '').strip()
     AWS_SECRET_ACCESS_KEY = os.getenv('BIZFLOW_STORAGE_SECRET', '').strip()
@@ -124,8 +131,8 @@ if STORAGE_BACKEND == 's3':
     AWS_QUERYSTRING_EXPIRE = int(os.getenv('BIZFLOW_STORAGE_URL_TTL', '300'))
     AWS_DEFAULT_ACL = None
     AWS_S3_FILE_OVERWRITE = False
-    if ENVIRONMENT == 'production' and not all((AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_STORAGE_BUCKET_NAME, AWS_S3_ENDPOINT_URL)):
-        raise RuntimeError('Private storage credentials, bucket, and endpoint must be configured in production')
+    if IS_SECURE_ENVIRONMENT and not all((AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_STORAGE_BUCKET_NAME, AWS_S3_ENDPOINT_URL)):
+        raise RuntimeError('Private storage credentials, bucket, and endpoint must be configured in staging and production')
     STORAGES = {
         'default': {'BACKEND': 'storages.backends.s3.S3Storage'},
         'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
@@ -136,15 +143,15 @@ else:
         'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedStaticFilesStorage'},
     }
 
-SECURE_SSL_REDIRECT = ENVIRONMENT == 'production'
-SECURE_HSTS_SECONDS = 31536000 if ENVIRONMENT == 'production' else 0
-SECURE_HSTS_INCLUDE_SUBDOMAINS = ENVIRONMENT == 'production'
-SECURE_HSTS_PRELOAD = ENVIRONMENT == 'production'
-SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https') if ENVIRONMENT == 'production' else None
-SESSION_COOKIE_SECURE = ENVIRONMENT == 'production'
+SECURE_SSL_REDIRECT = ENV_SECURITY['ssl_redirect']
+SECURE_HSTS_SECONDS = ENV_SECURITY['hsts_seconds']
+SECURE_HSTS_INCLUDE_SUBDOMAINS = ENV_SECURITY['hsts_include_subdomains']
+SECURE_HSTS_PRELOAD = ENV_SECURITY['hsts_preload']
+SECURE_PROXY_SSL_HEADER = ENV_SECURITY['proxy_ssl_header']
+SESSION_COOKIE_SECURE = ENV_SECURITY['session_cookie_secure']
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'
-CSRF_COOKIE_SECURE = ENVIRONMENT == 'production'
+CSRF_COOKIE_SECURE = ENV_SECURITY['csrf_cookie_secure']
 CSRF_COOKIE_HTTPONLY = False
 CSRF_COOKIE_SAMESITE = 'Lax'
 SECURE_CONTENT_TYPE_NOSNIFF = True
@@ -155,8 +162,8 @@ if render_external_url:
     render_origin = render_external_url.rstrip('/')
     if render_origin.startswith('https://') and render_origin not in CSRF_TRUSTED_ORIGINS:
         CSRF_TRUSTED_ORIGINS.append(render_origin)
-if ENVIRONMENT == 'production' and not CSRF_TRUSTED_ORIGINS:
-    raise RuntimeError('DJANGO_CSRF_TRUSTED_ORIGINS must be configured in production or supplied by Render external URL')
+if IS_SECURE_ENVIRONMENT and not CSRF_TRUSTED_ORIGINS:
+    raise RuntimeError('DJANGO_CSRF_TRUSTED_ORIGINS must be configured in staging and production or supplied by Render external URL')
 
 LOGIN_URL = '/login/'
 LOGIN_REDIRECT_URL = '/'
@@ -176,7 +183,7 @@ SMTP_CONFIGURED = all((EMAIL_HOST, EMAIL_HOST_USER, EMAIL_HOST_PASSWORD, DEFAULT
 # explicitly selected, fail fast rather than silently pretending to send mail.
 DEFAULT_EMAIL_BACKEND = (
     'django.core.mail.backends.smtp.EmailBackend'
-    if ENVIRONMENT == 'production' and SMTP_CONFIGURED
+    if IS_SECURE_ENVIRONMENT and SMTP_CONFIGURED
     else 'django.core.mail.backends.console.EmailBackend'
 )
 REQUESTED_EMAIL_BACKEND = os.getenv('EMAIL_BACKEND', '').strip()
@@ -195,7 +202,7 @@ LOGGING = {
     'disable_existing_loggers': False,
     'formatters': {'default': {'format': '{levelname} {asctime} {name} {message}', 'style': '{'}},
     'handlers': {'console': {'class': 'logging.StreamHandler', 'formatter': 'default'}},
-    'root': {'handlers': ['console'], 'level': 'INFO' if ENVIRONMENT == 'production' else 'WARNING'},
+    'root': {'handlers': ['console'], 'level': 'INFO' if IS_SECURE_ENVIRONMENT else 'WARNING'},
 }
 
 PAYMONGO_SECRET_KEY = os.getenv('PAYMONGO_SECRET_KEY', '')

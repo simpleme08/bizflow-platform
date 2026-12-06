@@ -50,7 +50,7 @@ def payslip(request, record_id):
         return JsonResponse({'detail': 'No active organization membership found.'}, status=403)
     try:
         employee = request.user.employee_profile
-        if employee.organization_id != membership.organization_id or not employee.organization.is_active:
+        if employee.organization_id != membership.organization_id or not employee.organization.is_active or not employee.is_active:
             return JsonResponse({'detail': 'Employee organization access is not available.'}, status=403)
         record = PayrollRecord.objects.select_related(
             'employee', 'employee__position', 'employee__employment_type', 'employee__department',
@@ -58,6 +58,7 @@ def payslip(request, record_id):
         ).get(
             id=record_id,
             employee=employee,
+            employee__organization=membership.organization,
             payroll_period__organization=membership.organization,
             status__in=(PayrollRecord.Status.APPROVED, PayrollRecord.Status.PAID),
         )

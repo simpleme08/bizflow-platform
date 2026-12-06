@@ -1,6 +1,6 @@
 from datetime import date
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from apps.organization.models import Organization
 
@@ -66,6 +66,23 @@ class PayrollConfidenceGateTests(TestCase):
         )
         status, _, _ = PayrollConfidenceGate.evaluate(self.organization, self.period)
         self.assertEqual(status, "BLOCKED")
+
+    @override_settings(ENVIRONMENT="production")
+    def test_calculated_period_persists_rule_set_uuid_as_json_string(self):
+        rule_set = PayrollRuleSet.objects.create(
+            organization=self.organization,
+            version="production-safe-uuid",
+            effective_from=date(2026, 1, 1),
+            source_name="Official rules",
+            source_url="https://example.com/rules",
+        )
+        self.period.status = PayrollPeriod.Status.CALCULATED
+
+        self.period.save()
+        self.period.refresh_from_db()
+
+        self.assertEqual(self.period.rule_set_id, rule_set.id)
+        self.assertEqual(self.period.confidence_summary["rule_set_id"], str(rule_set.id))
 
     def test_wage_table_is_ready_when_configured(self):
         PayrollRuleSet.objects.create(

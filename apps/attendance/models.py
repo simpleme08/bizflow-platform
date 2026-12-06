@@ -6,6 +6,7 @@ from django.db import models
 from django.utils import timezone
 
 from apps.core.models import BaseModel
+from apps.attendance.storage import AttendanceProofStorage
 from apps.employees.models import Employee, EmployeeAssignment
 from apps.workforce.models import CoverShift, ShiftTemplate
 
@@ -31,8 +32,8 @@ class AttendanceRecord(BaseModel):
     attendance_date = models.DateField()
     time_in = models.DateTimeField(null=True, blank=True)
     time_out = models.DateTimeField(null=True, blank=True)
-    clock_in_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', null=True, blank=True)
-    clock_out_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', null=True, blank=True)
+    clock_in_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', storage=AttendanceProofStorage(), null=True, blank=True)
+    clock_out_photo = models.ImageField(upload_to='attendance/proofs/%Y/%m/%d/', storage=AttendanceProofStorage(), null=True, blank=True)
     late_minutes = models.PositiveIntegerField(default=0)
     undertime_minutes = models.PositiveIntegerField(default=0)
     overtime_minutes = models.PositiveIntegerField(default=0)

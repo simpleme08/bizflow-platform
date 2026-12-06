@@ -71,6 +71,8 @@ def employee_profile_api(request, employee_id):
         return JsonResponse({'detail': 'Employee not found.'}, status=404)
 
     is_self = employee.user_id == request.user.id
+    if is_self and (not employee.is_active or not employee.organization.is_active):
+        return JsonResponse({'detail': 'Employee organization or employment access is inactive.'}, status=403)
     if not is_self and not (membership.has_permission('view_employees') or membership.has_permission('manage_employees')):
         return JsonResponse({'detail': 'Permission denied.'}, status=403)
 

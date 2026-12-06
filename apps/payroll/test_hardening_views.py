@@ -2,11 +2,13 @@ from datetime import date
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
-from django.test import TestCase
+from django.test import TestCase, override_settings
+from unittest.mock import patch
 
 from apps.employees.models import Employee
 from apps.organization.models import Organization, OrganizationMembership
 
+from .hardening import PayrollConfidence
 from .models import PayrollPeriod, PayrollRecord
 
 
@@ -103,6 +105,63 @@ class PayrollAuthoritySeparationTests(TestCase):
         self.assertEqual(response.status_code, 404)
         foreign_record.refresh_from_db()
         self.assertEqual(foreign_record.status, PayrollRecord.Status.APPROVED)
+
+    @override_settings(ENVIRONMENT='production')
+    def test_production_approval_is_blocked_when_confidence_is_not_ready(self):
+        PayrollPeriod.objects.filter(pk=self.period.pk).update(confidence_status='REVIEW')
+        self.client.login(username='approver', password='password')
+
+        response = self.client.post(f'/api/payroll/{self.record.id}/approve/')
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('confidence status', response.json()['detail'].lower())
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, PayrollRecord.Status.DRAFT)
+
+    @override_settings(ENVIRONMENT='production')
+    @patch('apps.payroll.hardening.PayrollCalculator.process_period')
+    @patch('apps.payroll.hardening.PayrollConfidence.preflight')
+    def test_production_processing_is_blocked_when_confidence_is_review(self, preflight, process_period):
+        preflight.return_value = {
+            'confidence': 'REVIEW',
+            'errors': [],
+            'warnings': ['Statutory rules require review.'],
+        }
+
+        with self.assertRaisesMessage(ValueError, 'blocked until the statutory rule engine'):
+            PayrollConfidence.process_period(self.period, self.organization, actor=self.processor)
+
+        process_period.assert_not_called()
+        self.record.refresh_from_db()
+        self.assertEqual(self.record.status, PayrollRecord.Status.DRAFT)
+
+    def test_approval_rolls_back_when_audit_write_fails(self):
+        self.client.login(username='approver', password='password')
+        with patch('apps.payroll.hardening_views.record_audit', side_effect=RuntimeError('audit unavailable')):
+            with self.assertRaisesMessage(RuntimeError, 'audit unavailable'):
+                self.client.post(f'/api/payroll/{self.record.id}/approve/')
+
+        self.record.refresh_from_db()
+        self.period.refresh_from_db()
+        self.assertEqual(self.record.status, PayrollRecord.Status.DRAFT)
+        self.assertEqual(self.period.status, PayrollPeriod.Status.CALCULATED)
+        self.assertIsNone(self.period.approved_by_id)
+
+    def test_payment_rolls_back_when_audit_write_fails(self):
+        self.client.login(username='approver', password='password')
+        self.assertEqual(self.client.post(f'/api/payroll/{self.record.id}/approve/').status_code, 200)
+        self.client.logout()
+        self.client.login(username='payer', password='password')
+
+        with patch('apps.payroll.hardening_views.record_audit', side_effect=RuntimeError('audit unavailable')):
+            with self.assertRaisesMessage(RuntimeError, 'audit unavailable'):
+                self.client.post(f'/api/payroll/{self.record.id}/pay/')
+
+        self.record.refresh_from_db()
+        self.period.refresh_from_db()
+        self.assertEqual(self.record.status, PayrollRecord.Status.APPROVED)
+        self.assertEqual(self.period.status, PayrollPeriod.Status.APPROVED)
+        self.assertIsNone(self.period.paid_by_id)
 
     def test_duplicate_payment_is_rejected_without_changing_paid_record(self):
         self.client.login(username='approver', password='password')

@@ -1,10 +1,17 @@
 import json
 import math
+import logging
+import uuid
 from datetime import date, datetime, time
 from io import BytesIO
+from pathlib import Path
+from time import perf_counter
+from zipfile import BadZipFile, ZipFile
 
 from django.contrib.auth import authenticate, login
-from django.db import transaction
+from django.conf import settings
+from django.core.cache import cache
+from django.db import connection, transaction
 from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
@@ -23,6 +30,23 @@ from .services import AttendanceCalculator
 
 TIMEKEEPING_HEADERS = ('Employee Number', 'Attendance Date', 'Time In', 'Time Out', 'Status', 'Remarks')
 MAX_CLOCK_PHOTO_BYTES = 5 * 1024 * 1024
+CLOCK_LOGIN_FAILURE_LIMIT = 5
+CLOCK_LOGIN_FAILURE_WINDOW = 15 * 60
+logger = logging.getLogger(__name__)
+
+
+def _clock_login_throttle_key(request, username):
+    normalized = (username or '').strip().lower()[:150]
+    return f'bizflow:login-failures:{request.META.get("REMOTE_ADDR", "unknown")}:{normalized}'
+
+
+def _increment_clock_login_failures(throttle_key):
+    cache.add(throttle_key, 0, timeout=CLOCK_LOGIN_FAILURE_WINDOW)
+    try:
+        return cache.incr(throttle_key)
+    except ValueError:
+        cache.set(throttle_key, 1, timeout=CLOCK_LOGIN_FAILURE_WINDOW)
+        return 1
 
 
 def _can_import_timekeeping(request, membership):
@@ -31,10 +55,27 @@ def _can_import_timekeeping(request, membership):
 
 def _validate_clock_photo(uploaded):
     if uploaded is None: raise ValueError('A camera photo is required before clocking.')
-    if uploaded.size > MAX_CLOCK_PHOTO_BYTES: raise ValueError('The clock photo must be 5 MB or smaller.')
+    if uploaded.size <= 0 or uploaded.size > MAX_CLOCK_PHOTO_BYTES: raise ValueError('The clock photo must be non-empty and 5 MB or smaller.')
     if not getattr(uploaded, 'content_type', '').startswith('image/'): raise ValueError('The clock photo must be an image.')
-    try: uploaded.seek(0); image = Image.open(uploaded); image.verify(); uploaded.seek(0)
-    except (UnidentifiedImageError, OSError, ValueError): raise ValueError('The clock photo is not a valid image.')
+    allowed_extensions = {'JPEG': {'.jpg', '.jpeg'}, 'PNG': {'.png'}, 'WEBP': {'.webp'}}
+    try:
+        uploaded.seek(0)
+        image = Image.open(uploaded)
+        image_format = image.format
+        width, height = image.size
+        if image_format not in allowed_extensions or Path(uploaded.name).suffix.lower() not in allowed_extensions[image_format]:
+            raise ValueError('Upload a JPEG, PNG, or WebP image with a matching file extension.')
+        if width <= 0 or height <= 0 or width > 8000 or height > 8000 or width * height > 40000000:
+            raise ValueError('The clock photo dimensions are too large.')
+        image.verify()
+        uploaded.seek(0)
+    except (UnidentifiedImageError, OSError, ValueError) as error:
+        if isinstance(error, ValueError) and str(error): raise
+        raise ValueError('The clock photo is not a valid image.')
+    # Use an unpredictable unique object key so S3 storage does not need a
+    # HeadObject availability check to avoid filename collisions.
+    suffix = Path(uploaded.name).suffix.lower()
+    uploaded.name = f'{uuid.uuid4().hex}{suffix}'
     return uploaded
 
 
@@ -50,7 +91,7 @@ def _cell_datetime(attendance_date, value):
 
 
 def _dashboard_sections(membership):
-    sections = [('employee_directory','Employee Directory','View people, assignments, and organization structure.','view_employees'),('attendance','Attendance','Review and manage daily attendance records.','view_attendance'),('scheduling','Shift Scheduling','Create and assign shift schedules to employees.','manage_attendance'),('leave','Leave Approvals','Review and approve employee leave requests.','approve_leave'),('payroll','Payroll','Review payroll data and compensation operations.','view_payroll'),('reports','Reports','Open workforce and operational reports.','view_reports'),('onboarding','Onboarding','Track new-hire onboarding steps and completion status.','manage_employees'),('talent','Talent Lifecycle','Manage recruiting, performance, benefits, and offboarding.','manage_employees'),('operations','HR Operations','Manage documents, announcements, workflows, projects, and external connectors.','manage_employees'),('ess','Employee Self-Service','View your own profile, attendance, leave, and approved payroll.','view_self')]
+    sections = [('employee_directory','Employee Directory','View people, assignments, and organization structure.','view_employees'),('attendance','Attendance','Review and manage daily attendance records.','view_attendance'),('scheduling','Shift Scheduling','Create and assign shift schedules to employees.','manage_scheduling'),('leave','Leave Approvals','Review and approve employee leave requests.','approve_leave'),('payroll','Payroll','Review payroll data and compensation operations.','view_payroll'),('reports','Reports','Open workforce and operational reports.','view_reports'),('onboarding','Onboarding','Track new-hire onboarding steps and completion status.','manage_employees'),('talent','Talent Lifecycle','Manage recruiting, performance, benefits, and offboarding.','manage_employees'),('operations','HR Operations','Manage documents, announcements, workflows, projects, and external connectors.','manage_employees'),('ess','Employee Self-Service','View your own profile, attendance, leave, and approved payroll.','view_self')]
     return [{'key': k, 'name': n, 'description': d} for k,n,d,p in sections if membership.has_permission(p) or (p == 'view_employees' and membership.has_permission('manage_employees')) or (p == 'view_attendance' and membership.has_permission('manage_attendance'))]
 
 
@@ -87,13 +128,44 @@ def _clock_state(employee):
 
 @require_http_methods(['POST'])
 def clock_login(request):
-    user = authenticate(request, username=request.POST.get('username','').strip(), password=request.POST.get('password',''))
-    if user is None or not user.is_active: return JsonResponse({'detail':'Invalid username or password.'},status=401)
-    try: employee=user.employee_profile
-    except Employee.DoesNotExist: return JsonResponse({'detail':'This account is not linked to an employee profile.'},status=403)
-    if not employee.is_active: return JsonResponse({'detail':'This employee profile is inactive.'},status=403)
-    membership=employee.organization.organization_memberships.filter(user=user,is_active=True).first()
-    if membership is None or not employee.organization.is_active: return JsonResponse({'detail':'This employee does not have active organization access.'},status=403)
+    username = request.POST.get('username', '').strip()
+    throttle_key = _clock_login_throttle_key(request, username)
+    try:
+        failures = cache.get(throttle_key, 0)
+    except Exception:
+        logger.exception('Time-clock login throttling cache unavailable')
+        if settings.ENVIRONMENT == 'production':
+            return JsonResponse({'detail': 'Sign-in is temporarily unavailable. Please try again shortly.'}, status=503)
+        failures = 0
+
+    if failures >= CLOCK_LOGIN_FAILURE_LIMIT:
+        return JsonResponse({'detail': 'Too many failed login attempts. Try again later.'}, status=429)
+
+    user = authenticate(request, username=username, password=request.POST.get('password', ''))
+    if user is None or not user.is_active:
+        try:
+            _increment_clock_login_failures(throttle_key)
+        except Exception:
+            logger.exception('Unable to record time-clock login failure')
+            if settings.ENVIRONMENT == 'production':
+                return JsonResponse({'detail': 'Sign-in is temporarily unavailable. Please try again shortly.'}, status=503)
+        return JsonResponse({'detail': 'Invalid username or password.'}, status=401)
+
+    try:
+        employee = user.employee_profile
+    except Employee.DoesNotExist:
+        return JsonResponse({'detail': 'This account is not linked to an employee profile.'}, status=403)
+    if not employee.is_active:
+        return JsonResponse({'detail': 'This employee profile is inactive.'}, status=403)
+    membership = employee.organization.organization_memberships.filter(user=user, is_active=True).first()
+    if membership is None or not employee.organization.is_active:
+        return JsonResponse({'detail': 'This employee does not have active organization access.'}, status=403)
+
+    try:
+        cache.delete(throttle_key)
+    except Exception:
+        logger.exception('Unable to clear time-clock login failures after successful authentication')
+
     login(request, user)
     # The time clock has no organization picker: the employee profile is the
     # authoritative organization boundary for clocking attendance.
@@ -126,6 +198,26 @@ def _clock_controls_valid(request, organization):
     return True, ''
 
 
+def _clock_database_timer(metrics):
+    def execute_with_timing(execute, sql, params, many, context):
+        started = perf_counter()
+        try:
+            return execute(sql, params, many, context)
+        finally:
+            metrics['database_sql_ms'] = metrics.get('database_sql_ms', 0.0) + (perf_counter() - started) * 1000
+            metrics['database_sql_queries'] = metrics.get('database_sql_queries', 0) + 1
+    return execute_with_timing
+
+
+def _log_clock_performance(action, started_at, photo_size, timings):
+    timings['total_ms']=round((perf_counter()-started_at)*1000,1)
+    logger.info(
+        'clock_action_performance action=%s photo_bytes=%s timings=%s',
+        action,
+        photo_size,
+        json.dumps(timings, sort_keys=True),
+    )
+
 @require_http_methods(['GET', 'POST'])
 def clock_action(request):
     if not request.user.is_authenticated: return JsonResponse({'detail':'Sign in before using the time clock.'},status=401)
@@ -144,6 +236,9 @@ def clock_action(request):
     if not controls_ok: return JsonResponse({'detail': controls_error}, status=403)
     try: photo=_validate_clock_photo(request.FILES.get('photo'))
     except ValueError as error: return JsonResponse({'detail':str(error)},status=400)
+    action_started=perf_counter()
+    timings={}
+    photo_size=getattr(photo, 'size', 0)
     now=timezone.now(); attendance_date=timezone.localdate()
     if action=='CLOCK_IN':
         if employee.attendance_records.filter(attendance_date=attendance_date,time_in__isnull=False,time_out__isnull=True).exists(): return JsonResponse({'detail':'You are already clocked in.'},status=409)
@@ -153,15 +248,45 @@ def clock_action(request):
             if requested_mode not in (AttendanceRecord.ClockInMode.COVER, AttendanceRecord.ClockInMode.UNSCHEDULED): return JsonResponse({'detail':'No scheduled shift is assigned. Confirm this is a cover or unscheduled work shift and try again.'},status=400)
             mode=requested_mode
         else: mode=AttendanceRecord.ClockInMode.SCHEDULED
-        record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,defaults={'assignment':assignment,'clock_shift':assignment.shift_template if assignment else None,'clock_in_mode':mode,'time_in':now,'time_out':None,'clock_in_photo':photo,'clock_out_photo':None,'status':AttendanceRecord.Status.PRESENT,'remarks':'' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.'})
+        stage_started=perf_counter()
+        database_metrics={}
+        with connection.execute_wrapper(_clock_database_timer(database_metrics)):
+            record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,defaults={'assignment':assignment,'clock_shift':assignment.shift_template if assignment else None,'clock_in_mode':mode,'time_in':now,'time_out':None,'clock_in_photo':photo,'clock_out_photo':None,'status':AttendanceRecord.Status.PRESENT,'remarks':'' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.'})
+        timings['record_write_ms']=round((perf_counter()-stage_started)*1000,1)
+        timings['database_sql_ms']=round(database_metrics.get('database_sql_ms',0.0),1)
+        timings['database_sql_queries']=database_metrics.get('database_sql_queries',0)
+        stage_started=perf_counter()
         record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_in',entity=record,details={'photo_required':True,'clock_in_mode':mode})
-        return JsonResponse(_clock_state(employee))
+        timings['audit_ms']=round((perf_counter()-stage_started)*1000,1)
+        stage_started=perf_counter()
+        response_state=_clock_state(employee)
+        timings['response_state_ms']=round((perf_counter()-stage_started)*1000,1)
+        _log_clock_performance(action, action_started, photo_size, timings)
+        return JsonResponse(response_state)
     if action=='CLOCK_OUT':
         record=employee.attendance_records.filter(time_in__isnull=False,time_out__isnull=True).order_by('-attendance_date','-time_in').first()
         if record is None: return JsonResponse({'detail':'You are not currently clocked in.'},status=409)
-        record.time_out=now; record.clock_out_photo=photo; record.full_clean(); record.save(update_fields=('time_out','clock_out_photo','updated_at')); AttendanceCalculator.update_record(record)
+        stage_started=perf_counter()
+        record.time_out=now; record.clock_out_photo=photo; record.full_clean()
+        timings['validation_ms']=round((perf_counter()-stage_started)*1000,1)
+        stage_started=perf_counter()
+        database_metrics={}
+        with connection.execute_wrapper(_clock_database_timer(database_metrics)):
+            record.save(update_fields=('time_out','clock_out_photo','updated_at'))
+        timings['record_write_ms']=round((perf_counter()-stage_started)*1000,1)
+        timings['database_sql_ms']=round(database_metrics.get('database_sql_ms',0.0),1)
+        timings['database_sql_queries']=database_metrics.get('database_sql_queries',0)
+        stage_started=perf_counter()
+        AttendanceCalculator.update_record(record)
+        timings['calculation_ms']=round((perf_counter()-stage_started)*1000,1)
+        stage_started=perf_counter()
         record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_out',entity=record,details={'photo_required':True})
-        return JsonResponse(_clock_state(employee))
+        timings['audit_ms']=round((perf_counter()-stage_started)*1000,1)
+        stage_started=perf_counter()
+        response_state=_clock_state(employee)
+        timings['response_state_ms']=round((perf_counter()-stage_started)*1000,1)
+        _log_clock_performance(action, action_started, photo_size, timings)
+        return JsonResponse(response_state)
     return JsonResponse({'detail':'Action must be CLOCK_IN or CLOCK_OUT.'},status=400)
 
 
@@ -224,10 +349,20 @@ def import_timekeeping(request):
     if uploaded is None or not uploaded.name.lower().endswith('.xlsx'): return JsonResponse({'detail':'Upload a .xlsx timekeeping file.'},status=400)
     if uploaded.size>5*1024*1024: return JsonResponse({'detail':'The workbook must be 5 MB or smaller.'},status=400)
     try:
+        uploaded.seek(0)
+        with ZipFile(uploaded) as archive:
+            entries = archive.infolist()
+            if len(entries) > 200 or sum(entry.file_size for entry in entries) > 30 * 1024 * 1024:
+                return JsonResponse({'detail':'The workbook contains too much uncompressed data.'},status=400)
+            if any(entry.file_size > 10 * 1024 * 1024 for entry in entries):
+                return JsonResponse({'detail':'The workbook contains an oversized component.'},status=400)
+        uploaded.seek(0)
         from openpyxl import load_workbook
         workbook=load_workbook(uploaded,read_only=True,data_only=True); sheet=workbook.active; headers=tuple(cell.value.strip() if isinstance(cell.value,str) else cell.value for cell in next(sheet.iter_rows(min_row=1,max_row=1)))
-        if headers!=TIMEKEEPING_HEADERS: return JsonResponse({'detail':f'Headers must be exactly: {", ".join(TIMEKEEPING_HEADERS)}.'},status=400)
-    except Exception: return JsonResponse({'detail':'The workbook could not be read. Use the supplied template.'},status=400)
+        if headers!=TIMEKEEPING_HEADERS:
+            workbook.close()
+            return JsonResponse({'detail':f'Headers must be exactly: {", ".join(TIMEKEEPING_HEADERS)}.'},status=400)
+    except (BadZipFile, OSError, ValueError, StopIteration): return JsonResponse({'detail':'The workbook could not be read. Use the supplied template.'},status=400)
     errors,prepared=[],[]; status_values={choice.value for choice in AttendanceRecord.Status}
     for row_number,row in enumerate(sheet.iter_rows(min_row=2,values_only=True),start=2):
         if not any(value not in (None,'') for value in row): continue

@@ -74,7 +74,7 @@ class PayrollConfidenceGate:
         summary = {
             "status": status,
             "as_of": period.end_date.isoformat(),
-            "rule_set_id": selected.id if selected else None,
+            "rule_set_id": str(selected.id) if selected else None,
             "rule_set_version": selected.version if selected else None,
             "source_name": selected.source_name if selected else None,
             "source_url": selected.source_url if selected else None,

@@ -1,4 +1,5 @@
 from django.contrib.auth import authenticate, login, get_user_model
+from django.conf import settings
 import logging
 
 from django.core.cache import cache
@@ -28,6 +29,17 @@ def _login_throttle_key(request, username):
     return f'bizflow:login-failures:{_client_ip(request)}:{normalized}'
 
 
+def _increment_login_failures(throttle_key):
+    # add() creates the counter once; incr() is atomic in the shared cache.
+    cache.add(throttle_key, 0, timeout=LOGIN_FAILURE_WINDOW)
+    try:
+        return cache.incr(throttle_key)
+    except ValueError:
+        # The key may expire between add() and incr(); recreate the fixed window.
+        cache.set(throttle_key, 1, timeout=LOGIN_FAILURE_WINDOW)
+        return 1
+
+
 def _safe_next(request):
     next_url = request.GET.get('next') or request.POST.get('next') or request.session.get('post_login_next')
     if next_url and url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()):
@@ -48,11 +60,17 @@ def login_page(request):
         try:
             failure_count = cache.get(throttle_key, 0)
         except Exception:
-            # Authentication must not become a 500 just because the shared
-            # throttling cache is temporarily unavailable. Readiness still
-            # reports cache health so the infrastructure can replace/recover
-            # an unhealthy instance.
             logger.exception('Login throttling cache unavailable during sign-in')
+            # In production, never bypass the brute-force control when the
+            # shared cache is unavailable. Development may continue using its
+            # local fallback cache so local work is not blocked.
+            if settings.ENVIRONMENT == 'production':
+                return render(
+                    request,
+                    'registration/login.html',
+                    {'error': 'Sign-in is temporarily unavailable. Please try again shortly.', 'next': next_url},
+                    status=503,
+                )
             failure_count = 0
         if failure_count >= LOGIN_FAILURE_LIMIT:
             return render(
@@ -84,10 +102,16 @@ def login_page(request):
             return redirect_for_user(request)
 
         try:
-            failures = cache.get(throttle_key, 0) + 1
-            cache.set(throttle_key, failures, LOGIN_FAILURE_WINDOW)
+            _increment_login_failures(throttle_key)
         except Exception:
             logger.exception('Login throttling cache unavailable while recording failed sign-in')
+            if settings.ENVIRONMENT == 'production':
+                return render(
+                    request,
+                    'registration/login.html',
+                    {'error': 'Sign-in is temporarily unavailable. Please try again shortly.', 'next': next_url},
+                    status=503,
+                )
         return render(request, 'registration/login.html', {'error': 'Invalid username or password.', 'next': next_url}, status=401)
     return render(request, 'registration/login.html', {'next': next_url})
 
