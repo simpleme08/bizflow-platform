@@ -33,9 +33,11 @@ def _employee_for_user(user, organization):
 
 
 def training_page(request):
-    membership, error = _access(request, 'manage_training')
+    membership, error = _access(request)
     if error:
         return redirect('login') if not request.user.is_authenticated else error
+    if not (membership.has_permission('manage_training') or membership.has_permission('view_self_training') or membership.has_permission('nominate_training')):
+        return JsonResponse({'detail': 'Training access required.'}, status=403)
     return render(request, 'training/training.html')
 
 
@@ -90,7 +92,7 @@ def training_api(request):
             course = TrainingCourse.objects.get(id=payload['course_id'], organization=org)
             item = TrainingSession(
                 course=course, starts_at=datetime.fromisoformat(payload['starts_at']),
-                ends_at=datetime.fromisoformat(payload['ends_at']), capacity=payload.get('capacity') or None,
+                ends_at=datetime.fromisoformat(payload['ends_at']), capacity=int(payload['capacity']) if payload.get('capacity') not in (None, '') else None,
                 location=payload.get('location', ''), delivery_mode=payload.get('delivery_mode', 'IN_PERSON'),
                 meeting_url=payload.get('meeting_url', ''), status=payload.get('status', TrainingSession.Status.SCHEDULED),
             )
