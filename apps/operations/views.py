@@ -88,34 +88,36 @@ def employee_hub_api(request):
         announcements = Announcement.objects.filter(organization=membership.organization, is_published=True).filter(Q(expires_on__isnull=True) | Q(expires_on__gte=today)).order_by('-published_at')
         return JsonResponse({'documents': [{'id': str(d.id), 'title': d.title, 'category': d.category, 'body': d.body, 'requires_acknowledgement': d.requires_acknowledgement, 'acknowledged': d.id in acknowledged, 'has_file': bool(d.file), 'download_url': reverse('employee-document-file', kwargs={'document_id': d.id}) if d.file else None, 'legacy_attachment_needs_reupload': bool(d.file_url and not d.file)} for d in docs], 'announcements': [{'id': str(a.id), 'title': a.title, 'message': a.message, 'published_at': a.published_at.isoformat() if a.published_at else None} for a in announcements], 'profile': {'first_name': employee.first_name, 'last_name': employee.last_name, 'email': request.user.email}, 'profile_requests': [{'id': str(r.id), 'changes': r.requested_changes, 'status': r.status, 'remarks': r.remarks, 'created_at': r.created_at.isoformat()} for r in employee.profile_change_requests.order_by('-created_at')[:20]], 'projects': [{'id': str(p.id), 'code': str(p.code), 'name': p.name} for p in Project.objects.filter(organization=membership.organization, is_active=True).order_by('code')], 'timesheets': [{'id': str(t.id), 'project': t.project.name, 'date': t.work_date.isoformat(), 'hours': str(t.hours), 'notes': t.notes, 'status': t.status} for t in employee.timesheet_entries.select_related('project').order_by('-work_date')[:30]]})
     try:
-        payload = _json(request)
-        kind = payload['kind']
-        if kind == 'profile_change':
-            changes = payload['changes']
-            allowed = {'first_name', 'last_name', 'email'}
-            if not isinstance(changes, dict) or not changes or set(changes) - allowed:
+        with transaction.atomic():
+            payload = _json(request)
+            kind = payload['kind']
+            if kind == 'profile_change':
+                changes = payload['changes']
+                allowed = {'first_name', 'last_name', 'email'}
+                if not isinstance(changes, dict) or not changes or set(changes) - allowed:
+                    raise ValueError
+                changes = {key: str(value).strip() for key, value in changes.items() if str(value).strip()}
+                if not changes:
+                    raise ValueError
+                item = ProfileChangeRequest.objects.create(employee=employee, requested_changes=changes)
+            elif kind == 'acknowledge_document':
+                document = EmployeeDocument.objects.get(id=payload['document_id'], organization=membership.organization, status=EmployeeDocument.Status.PUBLISHED)
+                item, _ = DocumentAcknowledgement.objects.get_or_create(document=document, employee=employee)
+            elif kind == 'timesheet':
+                project = Project.objects.get(id=payload['project_id'], organization=membership.organization, is_active=True)
+                hours = Decimal(str(payload['hours']))
+                work_date = date.fromisoformat(payload['work_date'])
+                if hours <= 0 or hours > 24 or work_date > timezone.localdate():
+                    raise ValueError
+                item = TimesheetEntry(employee=employee, project=project, work_date=work_date, hours=hours, notes=str(payload.get('notes', '')).strip(), status=TimesheetEntry.Status.SUBMITTED)
+                item.full_clean()
+                item.save()
+            else:
                 raise ValueError
-            changes = {key: str(value).strip() for key, value in changes.items() if str(value).strip()}
-            if not changes:
-                raise ValueError
-            item = ProfileChangeRequest.objects.create(employee=employee, requested_changes=changes)
-        elif kind == 'acknowledge_document':
-            document = EmployeeDocument.objects.get(id=payload['document_id'], organization=membership.organization, status=EmployeeDocument.Status.PUBLISHED)
-            item, _ = DocumentAcknowledgement.objects.get_or_create(document=document, employee=employee)
-        elif kind == 'timesheet':
-            project = Project.objects.get(id=payload['project_id'], organization=membership.organization, is_active=True)
-            hours = Decimal(str(payload['hours']))
-            work_date = date.fromisoformat(payload['work_date'])
-            if hours <= 0 or hours > 24 or work_date > timezone.localdate():
-                raise ValueError
-            item = TimesheetEntry(employee=employee, project=project, work_date=work_date, hours=hours, notes=str(payload.get('notes', '')).strip(), status=TimesheetEntry.Status.SUBMITTED)
-            item.full_clean()
-            item.save()
-        else:
-            raise ValueError
-    except (KeyError, ValueError, TypeError, InvalidOperation, json.JSONDecodeError, EmployeeDocument.DoesNotExist, Project.DoesNotExist):
+
+            record_audit(organization=membership.organization, actor=request.user, action='employee_hub.submitted', entity=item)
+    except (KeyError, ValueError, TypeError, InvalidOperation, json.JSONDecodeError, EmployeeDocument.DoesNotExist, Project.DoesNotExist, ValidationError):
         return JsonResponse({'detail': 'Provide valid employee-service data.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action='employee_hub.submitted', entity=item)
     return JsonResponse({'id': str(item.id)}, status=201)
 
 
@@ -129,48 +131,55 @@ def operations_api(request):
         approvers = OrganizationMembership.objects.filter(organization=org, is_active=True).select_related('user')
         return JsonResponse({'approvals': [{'id': str(a.id), 'title': a.title, 'category': a.category, 'status': a.status, 'requester': a.requester.get_username(), 'approver': a.approver.get_username() if a.approver else '', 'decision_note': a.decision_note} for a in ApprovalRequest.objects.filter(organization=org).select_related('requester', 'approver').order_by('-created_at')[:50]], 'documents': [{'id': str(d.id), 'title': d.title, 'category': d.category, 'status': d.status, 'required': d.requires_acknowledgement, 'has_file': bool(d.file), 'legacy_attachment_needs_reupload': bool(d.file_url and not d.file)} for d in EmployeeDocument.objects.filter(organization=org).order_by('-created_at')], 'announcements': [{'id': str(a.id), 'title': a.title, 'is_published': a.is_published} for a in Announcement.objects.filter(organization=org).order_by('-created_at')], 'projects': [{'id': str(p.id), 'code': p.code, 'name': p.name, 'billable': p.is_billable} for p in Project.objects.filter(organization=org).order_by('code')], 'connectors': [{'id': str(c.id), 'name': c.name, 'kind': c.kind, 'enabled': c.is_enabled} for c in ExternalConnector.objects.filter(organization=org).order_by('name')], 'profile_requests': [{'id': str(r.id), 'employee': str(r.employee), 'changes': r.requested_changes, 'status': r.status, 'remarks': r.remarks} for r in ProfileChangeRequest.objects.filter(employee__organization=org).select_related('employee').order_by('-created_at')[:50]], 'timesheets': [{'id': str(t.id), 'employee': str(t.employee), 'project': t.project.name, 'date': t.work_date.isoformat(), 'hours': str(t.hours), 'status': t.status} for t in TimesheetEntry.objects.filter(employee__organization=org).select_related('employee', 'project').order_by('-work_date')[:50]], 'approvers': [{'id': str(m.user_id), 'name': m.user.get_username(), 'role': m.role} for m in approvers if m.has_permission('manage_employees')]})
     try:
-        payload = request.POST if request.content_type and request.content_type.startswith('multipart/form-data') else _json(request)
-        kind = payload['kind']
-        if kind == 'document':
-            status = payload.get('status', EmployeeDocument.Status.DRAFT)
-            if status not in EmployeeDocument.Status.values:
+        with transaction.atomic():
+            payload = request.POST if request.content_type and request.content_type.startswith('multipart/form-data') else _json(request)
+            kind = payload['kind']
+            if kind == 'document':
+                status = payload.get('status', EmployeeDocument.Status.DRAFT)
+                if status not in EmployeeDocument.Status.values:
+                    raise ValueError
+                acknowledgement = str(payload.get('requires_acknowledgement', '')).lower() in ('1', 'true', 'on', 'yes')
+                item = EmployeeDocument(
+                    organization=org,
+                    title=str(payload['title']).strip(),
+                    category=str(payload.get('category', 'Policy')).strip() or 'Policy',
+                    body=str(payload.get('body', '')).strip(),
+                    requires_acknowledgement=acknowledgement,
+                    status=status,
+                )
+                uploaded_file = request.FILES.get('file')
+                if uploaded_file:
+                    item.file = uploaded_file
+                item.full_clean()
+                item.save()
+            elif kind == 'announcement':
+                published = bool(payload.get('is_published', True))
+                item = Announcement.objects.create(organization=org, title=str(payload['title']).strip(), message=str(payload['message']).strip(), is_published=published, published_at=timezone.now() if published else None)
+            elif kind == 'project':
+                item = Project.objects.create(organization=org, code=str(payload['code']).strip().upper(), name=str(payload['name']).strip(), is_billable=bool(payload.get('is_billable', False)))
+            elif kind == 'connector':
+                connector_kind = payload['connector_kind']
+                if connector_kind not in ExternalConnector.Kind.values:
+                    raise ValueError
+                item = ExternalConnector.objects.create(organization=org, name=str(payload['name']).strip(), kind=connector_kind, endpoint=str(payload.get('endpoint', '')).strip(), configuration=payload.get('configuration', {}), is_enabled=False)
+            elif kind == 'approval':
+                approver_id = payload.get('approver_id')
+                approver_membership = (
+                    OrganizationMembership.objects.filter(
+                        organization=org, user_id=approver_id, is_active=True, user__is_active=True
+                    ).first() if approver_id else None
+                )
+                if approver_id and (approver_membership is None or not approver_membership.has_permission('manage_employees')):
+                    raise ValueError
+                item = ApprovalRequest.objects.create(organization=org, requester=request.user, approver_id=approver_id, category=str(payload['category']).strip(), title=str(payload['title']).strip(), payload=payload.get('payload', {}))
+            else:
                 raise ValueError
-            acknowledgement = str(payload.get('requires_acknowledgement', '')).lower() in ('1', 'true', 'on', 'yes')
-            item = EmployeeDocument(
-                organization=org,
-                title=str(payload['title']).strip(),
-                category=str(payload.get('category', 'Policy')).strip() or 'Policy',
-                body=str(payload.get('body', '')).strip(),
-                requires_acknowledgement=acknowledgement,
-                status=status,
-            )
-            uploaded_file = request.FILES.get('file')
-            if uploaded_file:
-                item.file = uploaded_file
-            item.full_clean()
-            item.save()
-        elif kind == 'announcement':
-            published = bool(payload.get('is_published', True))
-            item = Announcement.objects.create(organization=org, title=str(payload['title']).strip(), message=str(payload['message']).strip(), is_published=published, published_at=timezone.now() if published else None)
-        elif kind == 'project':
-            item = Project.objects.create(organization=org, code=str(payload['code']).strip().upper(), name=str(payload['name']).strip(), is_billable=bool(payload.get('is_billable', False)))
-        elif kind == 'connector':
-            connector_kind = payload['connector_kind']
-            if connector_kind not in ExternalConnector.Kind.values:
+            if not getattr(item, 'title', getattr(item, 'name', '')).strip():
                 raise ValueError
-            item = ExternalConnector.objects.create(organization=org, name=str(payload['name']).strip(), kind=connector_kind, endpoint=str(payload.get('endpoint', '')).strip(), configuration=payload.get('configuration', {}), is_enabled=False)
-        elif kind == 'approval':
-            approver_id = payload.get('approver_id')
-            if approver_id and not OrganizationMembership.objects.filter(organization=org, user_id=approver_id, is_active=True).exists():
-                raise ValueError
-            item = ApprovalRequest.objects.create(organization=org, requester=request.user, approver_id=approver_id, category=str(payload['category']).strip(), title=str(payload['title']).strip(), payload=payload.get('payload', {}))
-        else:
-            raise ValueError
-        if not getattr(item, 'title', getattr(item, 'name', '')).strip():
-            raise ValueError
+
+            record_audit(organization=org, actor=request.user, action=f'operations.{kind}.created', entity=item)
     except (KeyError, ValueError, TypeError, IntegrityError, ValidationError, json.JSONDecodeError):
         return JsonResponse({'detail': 'Provide valid operations data. Project codes must be unique.'}, status=400)
-    record_audit(organization=org, actor=request.user, action=f'operations.{kind}.created', entity=item)
     return JsonResponse({'id': str(item.id)}, status=201)
 
 
@@ -239,7 +248,7 @@ def profile_request_decision(request, request_id):
                 item.employee.save()
                 item.employee.user.save()
             item.save()
-    except (ProfileChangeRequest.DoesNotExist, KeyError, ValueError, json.JSONDecodeError):
+            except (ProfileChangeRequest.DoesNotExist, KeyError, ValueError, json.JSONDecodeError):
         return JsonResponse({'detail': 'A valid pending profile request and decision are required.'}, status=400)
     record_audit(organization=membership.organization, actor=request.user, action=f'profile_change.{decision}d', entity=item)
     return JsonResponse({'id': str(item.id), 'status': item.status})
