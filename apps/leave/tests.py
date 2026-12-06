@@ -13,6 +13,8 @@ class LeaveLifecycleIntegrationTests(TestCase):
         self.organization = Organization.objects.create(slug='leave-org', name='Leave Org')
         self.user = User.objects.create_user(username='employee', password='Pass12345!')
         OrganizationMembership.objects.create(user=self.user, organization=self.organization, role=OrganizationMembership.Role.EMPLOYEE)
+        self.approver = User.objects.create_user(username='hr-approver', password='Pass12345!')
+        OrganizationMembership.objects.create(user=self.approver, organization=self.organization, role=OrganizationMembership.Role.HR)
         self.employee = Employee.objects.create(employee_number='EMP-LEAVE', user=self.user, organization=self.organization, first_name='Leave', last_name='Employee', status=Employee.Status.REGULAR, is_active=True)
         self.leave_type = LeaveType.objects.create(code='VL', name='Vacation Leave', annual_credits=10)
         EmployeeLeaveBalance.objects.create(employee=self.employee, leave_type=self.leave_type, year=2026, credits=10)
