@@ -45,16 +45,12 @@ def _amount_column(pdf, x, y, width, title, rows):
 def payslip(request, record_id):
     if not request.user.is_authenticated:
         return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
-
-    # A linked employee profile alone is not sufficient authorization. Require an
-    # active membership in the employee's active organization on every payslip read.
     membership = current_membership(request)
     if membership is None:
-        return JsonResponse({'detail': 'Active organization membership is required.'}, status=403)
-
+        return JsonResponse({'detail': 'No active organization membership found.'}, status=403)
     try:
         employee = request.user.employee_profile
-        if employee.organization_id != membership.organization_id or not employee.organization.is_active:
+        if employee.organization_id != membership.organization_id or not employee.organization.is_active or not employee.is_active:
             return JsonResponse({'detail': 'Employee organization access is not available.'}, status=403)
         record = PayrollRecord.objects.select_related(
             'employee', 'employee__position', 'employee__employment_type', 'employee__department',
@@ -101,9 +97,6 @@ def payslip(request, record_id):
 
     response = HttpResponse(content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="Payslip-{employee.employee_number}-{record.payroll_period.name}.pdf"'
-    response['Cache-Control'] = 'private, no-store'
-    response['Pragma'] = 'no-cache'
-    response['X-Content-Type-Options'] = 'nosniff'
     pdf = canvas.Canvas(response, pagesize=A4)
     pdf.setTitle(f'Payslip {employee.employee_number}')
     page_width, page_height = A4
