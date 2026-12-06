@@ -1,7 +1,7 @@
 services:
   - type: web
-    # Match the existing Render service name to avoid an accidental parallel app.
-    name: hris
+    # Preserve the existing BizFlow Render service identity; do not create a parallel service.
+    name: bizflow-hris
     runtime: python
     region: singapore
     plan: free
