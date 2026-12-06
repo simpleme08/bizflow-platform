@@ -40,6 +40,15 @@ def _clock_login_throttle_key(request, username):
     return f'bizflow:login-failures:{request.META.get("REMOTE_ADDR", "unknown")}:{normalized}'
 
 
+def _increment_clock_login_failures(throttle_key):
+    cache.add(throttle_key, 0, timeout=CLOCK_LOGIN_FAILURE_WINDOW)
+    try:
+        return cache.incr(throttle_key)
+    except ValueError:
+        cache.set(throttle_key, 1, timeout=CLOCK_LOGIN_FAILURE_WINDOW)
+        return 1
+
+
 def _can_import_timekeeping(request, membership):
     return request.user.is_superuser or membership.role in (OrganizationMembership.Role.SUPER_USER, OrganizationMembership.Role.HR)
 
@@ -135,7 +144,7 @@ def clock_login(request):
     user = authenticate(request, username=username, password=request.POST.get('password', ''))
     if user is None or not user.is_active:
         try:
-            cache.set(throttle_key, failures + 1, CLOCK_LOGIN_FAILURE_WINDOW)
+            _increment_clock_login_failures(throttle_key)
         except Exception:
             logger.exception('Unable to record time-clock login failure')
             if settings.ENVIRONMENT == 'production':
