@@ -137,3 +137,18 @@ class TrainingWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         response = self.client.post('/api/training/', data=json.dumps({'kind': 'complete', 'enrollment_id': str(enrollment.id)}), content_type='application/json')
         self.assertEqual(response.status_code, 200)
+
+
+    def test_cancelling_session_cancels_all_active_enrollments(self):
+        first = TrainingEnrollment.objects.create(session=self.session, employee=self.employee, status='ENROLLED')
+        other_user = get_user_model().objects.create_user(username='training-session-cancel', password='password')
+        OrganizationMembership.objects.create(organization=self.org, user=other_user, role='EMPLOYEE')
+        other_employee = Employee.objects.create(organization=self.org, user=other_user, employee_number='TR-CANCEL', first_name='Session', last_name='Cancel')
+        second = TrainingEnrollment.objects.create(session=self.session, employee=other_employee, status='WAITLISTED')
+        self.client.login(username='training-hr', password='password')
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'session_status', 'session_id': str(self.session.id), 'status': 'CANCELLED'}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.status, 'CANCELLED')
+        self.assertEqual(second.status, 'CANCELLED')
