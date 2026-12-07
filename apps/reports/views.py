@@ -188,6 +188,8 @@ def report_export_api(request):
                 queryset = queryset.filter(employee__department_id=filters['department_id'])
             if filters.get('status'):
                 queryset = queryset.filter(status=filters['status'])
+            if queryset.count() > 50000:
+                return JsonResponse({'detail': 'This report exceeds the 50,000-row export limit. Narrow the filters.'}, status=413)
             rows = []
             for item in queryset.order_by('attendance_date', 'employee__employee_number'):
                 values = {'employee_number': item.employee.employee_number, 'employee_name': str(item.employee), 'date': item.attendance_date.isoformat(), 'status': item.status, 'late_minutes': item.late_minutes, 'overtime_minutes': item.overtime_minutes}
@@ -202,6 +204,8 @@ def report_export_api(request):
                 queryset = queryset.filter(employee__department_id=filters['department_id'])
             if filters.get('status'):
                 queryset = queryset.filter(status=filters['status'])
+            if queryset.count() > 50000:
+                return JsonResponse({'detail': 'This report exceeds the 50,000-row export limit. Narrow the filters.'}, status=413)
             rows = []
             for item in queryset.order_by('start_date', 'employee__employee_number'):
                 values = {'employee_number': item.employee.employee_number, 'employee_name': str(item.employee), 'leave_type': item.leave_type.name, 'start_date': item.start_date.isoformat(), 'end_date': item.end_date.isoformat(), 'total_days': item.total_days, 'status': item.status}
@@ -216,6 +220,8 @@ def report_export_api(request):
                 queryset = queryset.filter(employee__department_id=filters['department_id'])
             if filters.get('status'):
                 queryset = queryset.filter(status=filters['status'])
+            if queryset.count() > 50000:
+                return JsonResponse({'detail': 'This report exceeds the 50,000-row export limit. Narrow the filters.'}, status=413)
             rows = []
             for item in queryset.order_by('payroll_period__start_date', 'employee__employee_number'):
                 values = {'employee_number': item.employee.employee_number, 'employee_name': str(item.employee), 'period': item.payroll_period.name, 'gross_pay': item.gross_pay, 'net_pay': item.net_pay, 'status': item.status}
