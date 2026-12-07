@@ -138,3 +138,50 @@ class OrganizationMembershipTests(TestCase):
 		request.user = self.user
 		request.session = {ACTIVE_ORGANIZATION_SESSION_KEY: 'not-a-uuid'}
 		self.assertIsNone(current_membership(request))
+
+
+class HRISFeaturePermissionTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(name='Feature Permission Org', slug='feature-permission-org')
+
+    def _membership(self, username, role):
+        user = get_user_model().objects.create_user(username=username, password='password')
+        return OrganizationMembership.objects.create(organization=self.organization, user=user, role=role)
+
+    def test_sme_self_service_does_not_expand_into_hr_or_attendance_approval(self):
+        membership = self._membership('feature-sme', OrganizationMembership.Role.SME)
+        self.assertTrue(membership.has_permission('manage_scheduling'))
+        self.assertTrue(membership.has_permission('view_attendance'))
+        self.assertTrue(membership.has_permission('view_self_training'))
+        self.assertTrue(membership.has_permission('view_self_benefits'))
+        self.assertTrue(membership.has_permission('view_self_performance'))
+        self.assertTrue(membership.has_permission('report_employee_relations'))
+        self.assertFalse(membership.has_permission('manage_attendance'))
+        self.assertFalse(membership.has_permission('approve_leave'))
+        self.assertFalse(membership.has_permission('view_payroll'))
+        self.assertFalse(membership.has_permission('manage_training'))
+        self.assertFalse(membership.has_permission('manage_employee_relations'))
+
+    def test_manager_can_nominate_and_submit_direct_report_feedback_only(self):
+        membership = self._membership('feature-manager', OrganizationMembership.Role.MANAGER)
+        self.assertTrue(membership.has_permission('nominate_training'))
+        self.assertTrue(membership.has_permission('submit_team_performance_feedback'))
+        self.assertTrue(membership.has_permission('view_interviews'))
+        self.assertFalse(membership.has_permission('manage_training'))
+        self.assertFalse(membership.has_permission('manage_employee_relations'))
+
+    def test_employee_can_submit_confidential_intake_but_not_read_case_management(self):
+        membership = self._membership('feature-employee', OrganizationMembership.Role.EMPLOYEE)
+        self.assertTrue(membership.has_permission('report_employee_relations'))
+        self.assertTrue(membership.has_permission('view_self_training'))
+        self.assertFalse(membership.has_permission('manage_employee_relations'))
+        self.assertFalse(membership.has_permission('manage_benefits'))
+        self.assertFalse(membership.has_permission('manage_performance'))
+
+    def test_hr_can_manage_confidential_cases_and_benefits_but_not_self_approve(self):
+        membership = self._membership('feature-hr', OrganizationMembership.Role.HR)
+        self.assertTrue(membership.has_permission('manage_employee_relations'))
+        self.assertTrue(membership.has_permission('manage_benefits'))
+        self.assertTrue(membership.has_permission('manage_performance'))
+        self.assertTrue(membership.has_permission('manage_training'))
+        self.assertFalse(membership.has_permission('pay_payroll'))
