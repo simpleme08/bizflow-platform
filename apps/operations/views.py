@@ -16,7 +16,7 @@ from apps.core.services import record_audit
 from apps.employees.models import Employee
 from apps.organization.context import current_membership
 from apps.organization.models import OrganizationMembership
-from .models import ApprovalRequest, Announcement, DocumentAcknowledgement, EmployeeDocument, EmployeeRelationsCase, EmployeeRelationsCaseAccess, EmployeeRelationsCaseNote, ExternalConnector, ProfileChangeRequest, Project, TimesheetEntry
+from .models import ApprovalRequest, Announcement, DocumentAcknowledgement, EmployeeDocument, EmployeeRelationsCase, EmployeeRelationsCaseAccess, EmployeeRelationsCaseNote, EmployeeRelationsIntake, ExternalConnector, ProfileChangeRequest, Project, TimesheetEntry
 
 
 def _membership(request):
@@ -314,7 +314,9 @@ def employee_relations_api(request):
         cases = EmployeeRelationsCase.objects.filter(organization=org).filter(
             Q(opened_by=request.user) | Q(case_owner=request.user) | Q(access_grants__user=request.user)
         ).distinct().select_related('employee', 'opened_by', 'case_owner').prefetch_related('notes__author', 'access_grants__user')
-        return JsonResponse({'cases': [{
+        my_reports = EmployeeRelationsIntake.objects.filter(employee__user=request.user, organization=org) if membership.has_permission('report_employee_relations') else EmployeeRelationsIntake.objects.none()
+        intakes = EmployeeRelationsIntake.objects.filter(organization=org).select_related('employee', 'acknowledged_by', 'converted_case') if membership.has_permission('manage_employee_relations') else EmployeeRelationsIntake.objects.none()
+        return JsonResponse({'my_reports': [{'id': str(item.id), 'category': item.category, 'priority': item.priority, 'status': item.status, 'submitted_at': item.submitted_at.isoformat()} for item in my_reports], 'intakes': [{'id': str(item.id), 'employee': str(item.employee), 'category': item.category, 'priority': item.priority, 'status': item.status, 'submitted_at': item.submitted_at.isoformat(), 'acknowledged_by': item.acknowledged_by.get_username() if item.acknowledged_by else None} for item in intakes], 'cases': [{
             'id': str(case.id),
             'case_number': case.case_number,
             'employee': str(case.employee),
@@ -331,6 +333,51 @@ def employee_relations_api(request):
     try:
         payload = _json(request)
         kind = payload.get('kind')
+        if kind == 'report':
+            if not membership.has_permission('report_employee_relations'):
+                return JsonResponse({'detail': 'Confidential reporting access is not available.'}, status=403)
+            employee = Employee.objects.filter(user=request.user, organization=org, is_active=True).first()
+            if employee is None:
+                return JsonResponse({'detail': 'An active employee profile is required to submit a report.'}, status=403)
+            intake = EmployeeRelationsIntake(organization=org, employee=employee, category=payload['category'], priority=payload.get('priority', EmployeeRelationsCase.Priority.NORMAL), summary=str(payload['summary']).strip(), submitted_at=timezone.now())
+            intake.full_clean()
+            with transaction.atomic():
+                intake.save()
+                record_audit(organization=org, actor=request.user, action='employee_relations.intake.submitted', entity=intake, details={'category': intake.category})
+            return JsonResponse({'id': str(intake.id), 'status': intake.status}, status=201)
+
+        if kind == 'acknowledge_intake':
+            if not membership.has_permission('manage_employee_relations'):
+                return JsonResponse({'detail': 'Employee relations administrator access is required.'}, status=403)
+            with transaction.atomic():
+                intake = EmployeeRelationsIntake.objects.select_for_update().get(id=payload['intake_id'], organization=org, status=EmployeeRelationsIntake.Status.NEW)
+                intake.status = EmployeeRelationsIntake.Status.ACKNOWLEDGED
+                intake.acknowledged_by = request.user
+                intake.acknowledged_at = timezone.now()
+                intake.full_clean()
+                intake.save()
+                record_audit(organization=org, actor=request.user, action='employee_relations.intake.acknowledged', entity=intake, details={'category': intake.category})
+            return JsonResponse({'id': str(intake.id), 'status': intake.status})
+
+        if kind == 'convert_intake':
+            if not membership.has_permission('manage_employee_relations'):
+                return JsonResponse({'detail': 'Employee relations administrator access is required.'}, status=403)
+            with transaction.atomic():
+                intake = EmployeeRelationsIntake.objects.select_for_update().select_related('employee').get(id=payload['intake_id'], organization=org, status__in=[EmployeeRelationsIntake.Status.NEW, EmployeeRelationsIntake.Status.ACKNOWLEDGED])
+                owner_id = payload.get('case_owner_id') or request.user.id
+                owner_membership = OrganizationMembership.objects.get(organization=org, user_id=owner_id, is_active=True)
+                if not owner_membership.has_permission('manage_employee_relations'):
+                    return JsonResponse({'detail': 'The case owner must be an authorized employee relations administrator.'}, status=400)
+                case = EmployeeRelationsCase(organization=org, employee=intake.employee, case_number='ER-' + timezone.localdate().strftime('%Y') + '-' + uuid.uuid4().hex[:8].upper(), category=intake.category, priority=intake.priority, summary=intake.summary, opened_by=request.user, case_owner=owner_membership.user, opened_at=timezone.now())
+                case.full_clean()
+                case.save()
+                intake.status = EmployeeRelationsIntake.Status.CONVERTED
+                intake.converted_case = case
+                intake.full_clean()
+                intake.save(update_fields=('status', 'converted_case', 'updated_at'))
+                record_audit(organization=org, actor=request.user, action='employee_relations.intake.converted', entity=case, details={'case_number': case.case_number})
+            return JsonResponse({'case_id': str(case.id), 'case_number': case.case_number}, status=201)
+
         if kind == 'create':
             if not membership.has_permission('manage_employee_relations'):
                 return JsonResponse({'detail': 'Employee relations administrator access is required.'}, status=403)
@@ -405,7 +452,16 @@ def employee_relations_api(request):
         return JsonResponse({'detail': 'Unsupported employee relations action.'}, status=400)
     except (KeyError, ValueError, TypeError, ValidationError, json.JSONDecodeError):
         return JsonResponse({'detail': 'Provide valid employee relations data.'}, status=400)
-    except (Employee.DoesNotExist, OrganizationMembership.DoesNotExist, EmployeeRelationsCase.DoesNotExist):
+    except (Employee.DoesNotExist, OrganizationMembership.DoesNotExist, EmployeeRelationsCase.DoesNotExist, EmployeeRelationsIntake.DoesNotExist):
         return JsonResponse({'detail': 'The requested confidential case record was not found.'}, status=404)
     except IntegrityError:
         return JsonResponse({'detail': 'A conflicting case access or record already exists.'}, status=409)
+
+
+def employee_relations_report_page(request):
+    if not request.user.is_authenticated:
+        return redirect('login')
+    membership = _membership(request)
+    if membership is None or not membership.has_permission('report_employee_relations'):
+        return JsonResponse({'detail': 'Confidential reporting access is not available.'}, status=403)
+    return render(request, 'operations/employee_relations_report.html')
