@@ -76,3 +76,33 @@ class TrainingWorkflowTests(TestCase):
             with self.assertRaises(RuntimeError):
                 self.client.post('/api/training/', data=json.dumps({'kind': 'course', 'title': 'Rollback'}), content_type='application/json')
         self.assertFalse(TrainingCourse.objects.filter(organization=self.org, title='Rollback').exists())
+
+
+    def test_manager_nomination_requires_hr_decision_before_enrollment(self):
+        manager = get_user_model().objects.create_user(username='training-manager', password='password')
+        OrganizationMembership.objects.create(organization=self.org, user=manager, role='MANAGER')
+        manager_profile = Employee.objects.create(organization=self.org, user=manager, employee_number='TR-M2', first_name='Team', last_name='Manager')
+        self.employee.manager = manager_profile
+        self.employee.save(update_fields=('manager',))
+        self.client.login(username='training-manager', password='password')
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'nominate', 'session_id': str(self.session.id), 'employee_id': str(self.employee.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.json()['status'], 'NOMINATED')
+        enrollment_id = response.json()['id']
+        self.client.logout()
+        self.client.login(username='training-hr', password='password')
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'approve', 'enrollment_id': enrollment_id}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['status'], 'ENROLLED')
+
+    def test_completion_issues_certificate_and_awards_course_competencies(self):
+        competency = TrainingCompetency.objects.create(organization=self.org, name='Workplace Safety')
+        self.course.competencies.add(competency)
+        enrollment = TrainingEnrollment.objects.create(session=self.session, employee=self.employee, status='ENROLLED')
+        self.client.login(username='training-hr', password='password')
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'complete', 'enrollment_id': str(enrollment.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        enrollment.refresh_from_db()
+        self.assertEqual(enrollment.status, 'COMPLETED')
+        self.assertTrue(TrainingCertificate.objects.filter(enrollment=enrollment).exists())
+        self.assertTrue(EmployeeCompetency.objects.filter(employee=self.employee, competency=competency).exists())
