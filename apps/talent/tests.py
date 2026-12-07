@@ -283,7 +283,7 @@ class PerformanceWorkflowExtensionsTests(TestCase):
         OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
         OrganizationMembership.objects.create(organization=self.org, user=self.employee_user, role='EMPLOYEE')
         self.employee = Employee.objects.create(organization=self.org, user=self.employee_user, employee_number='PERF-001', first_name='Performance', last_name='Employee')
-        self.cycle = PerformanceCycle.objects.create(organization=self.org, name='Annual', start_date=date(2026, 1, 1), end_date=date(2026, 12, 31))
+        self.cycle = PerformanceCycle.objects.create(organization=self.org, name='Annual', start_date=date(2026, 1, 1), end_date=date(2026, 12, 31), status=PerformanceCycle.Status.ACTIVE)
         self.review = PerformanceReview.objects.create(cycle=self.cycle, employee=self.employee, reviewer=self.hr)
 
     def test_employee_can_submit_self_feedback_only_for_own_review(self):
