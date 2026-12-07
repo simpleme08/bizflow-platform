@@ -8,7 +8,7 @@ from apps.employees.models import Employee
 from apps.talent.models import OffboardingRecord
 from apps.organization.models import Organization, OrganizationMembership
 
-from .models import Announcement, ApprovalRequest, CompensationChange, DocumentAcknowledgement, EmployeeDocument, EmployeeRelationsCase, EmployeeRelationsCaseAccess, EmployeeRelationsCaseNote, OffboardingTask, Project, TimesheetEntry
+from .models import Announcement, ApprovalRequest, CompensationChange, DocumentAcknowledgement, EmployeeDocument, EmployeeRelationsCase, EmployeeRelationsCaseAccess, EmployeeRelationsCaseNote, EmployeeRelationsIntake, OffboardingTask, Project, TimesheetEntry
 
 
 class PrivatePolicyDocumentTests(TestCase):
@@ -421,3 +421,40 @@ class ConfidentialEmployeeRelationsCaseTests(TestCase):
                 'summary': 'Must roll back',
             }, content_type='application/json')
         self.assertEqual(EmployeeRelationsCase.objects.count(), 0)
+
+
+    def test_employee_report_is_private_and_hr_converts_it_to_assigned_case(self):
+        self.client.logout()
+        self.client.login(username='relations-employee', password='password')
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'report', 'category': 'HARASSMENT', 'priority': 'HIGH',
+            'summary': 'Private concern requiring HR review',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        intake_id = response.json()['id']
+        response = self.client.get('/api/employee-relations/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['my_reports'][0]['status'], 'NEW')
+        self.assertEqual(response.json()['cases'], [])
+        self.client.logout()
+        self.client.login(username='relations-hr', password='password')
+        response = self.client.get('/api/employee-relations/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['intakes'][0]['summary'], 'Private concern requiring HR review')
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'convert_intake', 'intake_id': intake_id,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        case_id = response.json()['case_id']
+        self.client.logout()
+        self.client.login(username='relations-employee', password='password')
+        response = self.client.get('/api/employee-relations/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['my_reports'][0]['status'], 'CONVERTED')
+        self.assertEqual(response.json()['cases'], [])
+        self.client.logout()
+        self.client.login(username='relations-hr', password='password')
+        response = self.client.get('/api/employee-relations/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()['cases']), 1)
+        self.assertEqual(EmployeeRelationsIntake.objects.get(id=intake_id).converted_case_id, case_id)
