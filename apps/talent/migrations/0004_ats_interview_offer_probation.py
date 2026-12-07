@@ -82,6 +82,7 @@ class Migration(migrations.Migration):
                 ('status', models.CharField(choices=[('PENDING', 'Pending approval'), ('APPROVED', 'Approved'), ('DECLINED', 'Declined'), ('ACCEPTED', 'Accepted by candidate'), ('WITHDRAWN', 'Withdrawn')], default='PENDING', max_length=16)),
                 ('decision_note', models.TextField(blank=True)),
                 ('approved_at', models.DateTimeField(blank=True, null=True)),
+                ('accepted_at', models.DateTimeField(blank=True, null=True)),
                 ('application', models.OneToOneField(on_delete=django.db.models.deletion.PROTECT, related_name='offer', to='talent.jobapplication')),
                 ('decided_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='decided_candidate_offers', to=settings.AUTH_USER_MODEL)),
                 ('requested_by', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='requested_candidate_offers', to=settings.AUTH_USER_MODEL)),
