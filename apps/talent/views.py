@@ -21,6 +21,15 @@ def _membership(request):
     return current_membership(request)
 
 
+def _access(request):
+    if not request.user.is_authenticated:
+        return None, JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
+    membership = _membership(request)
+    if membership is None:
+        return None, JsonResponse({'detail': 'Select an active organization to continue.'}, status=403)
+    return membership, None
+
+
 def _require(request, permission):
     if not request.user.is_authenticated:
         return None, JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
