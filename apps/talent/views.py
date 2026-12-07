@@ -315,17 +315,23 @@ def offboarding_status(request, record_id):
 
 @require_http_methods(['GET', 'POST'])
 def recruiting_workflow_api(request):
-    membership, error = _require(request, 'manage_recruiting')
+    membership, error = _access(request)
     if error:
         return error
     org = membership.organization
+    can_manage = membership.has_permission('manage_recruiting')
+    can_interview = membership.has_permission('view_interviews')
+    if not (can_manage or can_interview):
+        return JsonResponse({'detail': 'Recruiting workflow access is not available.'}, status=403)
     if request.method == 'GET':
         interviews = InterviewSchedule.objects.filter(application__job__organization=org).select_related('application__job', 'application__candidate', 'interviewer')
-        offers = OfferApproval.objects.filter(application__job__organization=org).select_related('application__candidate', 'application__job')
-        requisitions = JobRequisitionApproval.objects.filter(job__organization=org).select_related('job', 'requested_by', 'approved_by')
-        stages = ApplicationStageEvent.objects.filter(application__job__organization=org).select_related('application', 'changed_by')
+        if not can_manage:
+            interviews = interviews.filter(interviewer=request.user)
+        offers = OfferApproval.objects.filter(application__job__organization=org).select_related('application__candidate', 'application__job') if can_manage else OfferApproval.objects.none()
+        requisitions = JobRequisitionApproval.objects.filter(job__organization=org).select_related('job', 'requested_by', 'approved_by') if can_manage else JobRequisitionApproval.objects.none()
+        stages = ApplicationStageEvent.objects.filter(application__job__organization=org).select_related('application', 'changed_by') if can_manage else ApplicationStageEvent.objects.none()
         return JsonResponse({
-            'interviewers': [{'id': str(m.user_id), 'username': m.user.get_username()} for m in OrganizationMembership.objects.filter(organization=org, is_active=True).select_related('user')],
+            'interviewers': [{'id': str(m.user_id), 'username': m.user.get_username()} for m in OrganizationMembership.objects.filter(organization=org, is_active=True).select_related('user') if can_manage],
             'interviews': [{'id': str(i.id), 'application_id': str(i.application_id), 'candidate': str(i.application.candidate), 'job': i.application.job.title, 'interviewer': i.interviewer.get_username(), 'starts_at': i.starts_at.isoformat(), 'ends_at': i.ends_at.isoformat(), 'mode': i.mode, 'status': i.status, 'score': i.score, 'evaluation': i.evaluation} for i in interviews],
             'offers': [{'id': str(o.id), 'application_id': str(o.application_id), 'candidate': str(o.application.candidate), 'job': o.application.job.title, 'salary': str(o.proposed_salary), 'currency': o.currency, 'start_date': o.proposed_start_date.isoformat(), 'status': o.status, 'requested_by': o.requested_by.get_username(), 'decided_by': o.decided_by.get_username() if o.decided_by else None} for o in offers],
             'requisitions': [{'id': str(a.id), 'job_id': str(a.job_id), 'job': a.job.title, 'status': a.status, 'requested_by': a.requested_by.get_username(), 'approved_by': a.approved_by.get_username() if a.approved_by else None} for a in requisitions],
@@ -334,6 +340,8 @@ def recruiting_workflow_api(request):
     try:
         payload = json.loads(request.body or '{}')
         kind = payload.get('kind')
+        if kind != 'evaluate_interview' and not can_manage:
+            return JsonResponse({'detail': 'Recruiting administrator access is required.'}, status=403)
         with transaction.atomic():
             if kind == 'request_requisition':
                 job = JobOpening.objects.select_for_update().get(id=payload['job_id'], organization=org, status=JobOpening.Status.DRAFT)
