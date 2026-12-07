@@ -1,11 +1,10 @@
 from django.contrib import admin
 
 from .models import (
-    ApplicationStageEvent, BenefitClaim, BenefitDependent, BenefitEnrollment, BenefitPlan,
-    Candidate, EmployeeGoal, InterviewSchedule, JobApplication, JobOpening,
-    JobRequisitionApproval, OffboardingClearanceEvidence, OffboardingRecord,
-    OfferApproval, PerformanceCycle, PerformanceFeedback, PerformanceImprovementPlan,
-    PerformancePlanCheckIn, PerformanceReview, ProbationReview,
+    BenefitClaim, BenefitDependent, BenefitEnrollment, BenefitPlan, Candidate,
+    EmployeeGoal, JobApplication, JobOpening, OffboardingClearanceEvidence,
+    OffboardingRecord, PerformanceCycle, PerformanceFeedback,
+    PerformanceImprovementPlan, PerformancePlanCheckIn, PerformanceReview,
 )
 
 
@@ -26,30 +25,6 @@ class CandidateAdmin(admin.ModelAdmin):
 class JobApplicationAdmin(admin.ModelAdmin):
     list_display = ('job', 'candidate', 'stage', 'applied_at')
     list_filter = ('stage',)
-
-
-@admin.register(JobRequisitionApproval)
-class JobRequisitionApprovalAdmin(admin.ModelAdmin):
-    list_display = ('job', 'status', 'requested_by', 'approved_by', 'decided_at')
-    list_filter = ('status',)
-
-
-@admin.register(InterviewSchedule)
-class InterviewScheduleAdmin(admin.ModelAdmin):
-    list_display = ('application', 'interviewer', 'starts_at', 'status', 'score')
-    list_filter = ('status', 'mode')
-
-
-@admin.register(OfferApproval)
-class OfferApprovalAdmin(admin.ModelAdmin):
-    list_display = ('application', 'proposed_salary', 'currency', 'status', 'requested_by', 'decided_by')
-    list_filter = ('status', 'currency')
-
-
-@admin.register(ProbationReview)
-class ProbationReviewAdmin(admin.ModelAdmin):
-    list_display = ('employee', 'due_date', 'status', 'reviewer', 'recommendation')
-    list_filter = ('status', 'recommendation')
 
 
 @admin.register(BenefitPlan)
