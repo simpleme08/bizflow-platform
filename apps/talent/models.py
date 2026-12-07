@@ -332,6 +332,12 @@ class OfferApproval(BaseModel):
             raise ValidationError({'proposed_salary': 'Offer salary must be greater than zero.'})
         if self.decided_by_id and self.decided_by_id == self.requested_by_id:
             raise ValidationError({'decided_by': 'The offer requester cannot approve their own offer.'})
+        if self.status == self.Status.APPROVED and (not self.decided_by_id or not self.approved_at):
+            raise ValidationError('Approved offers require an independent approver and timestamp.')
+        if self.status == self.Status.DECLINED and not self.decided_by_id:
+            raise ValidationError('Declined offers require a decision maker.')
+        if self.status == self.Status.ACCEPTED and (not self.accepted_at or not self.decision_note.strip()):
+            raise ValidationError('Accepted offers require a recorded acceptance note and timestamp.')
         if self.application_id:
             from apps.organization.models import OrganizationMembership
             for user_id in (self.requested_by_id, self.decided_by_id):
@@ -366,5 +372,7 @@ class ProbationReview(BaseModel):
             from apps.organization.models import OrganizationMembership
             if not OrganizationMembership.objects.filter(organization_id=self.employee.organization_id, user_id=self.reviewer_id, is_active=True).exists():
                 raise ValidationError({'reviewer': 'The reviewer must have active membership in the employee organization.'})
-        if self.status == self.Status.RECOMMEND_EXTENSION and not self.next_review_date:
+        if self.status == self.Status.DECIDED and (not self.reviewed_at or not self.recommendation or not self.notes.strip()):
+            raise ValidationError('A decided probation review requires a timestamp, recommendation and notes.')
+        if self.recommendation == 'EXTEND' and not self.next_review_date:
             raise ValidationError({'next_review_date': 'An extension requires a new review date.'})
