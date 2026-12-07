@@ -564,3 +564,12 @@ def probation_reviews_api(request):
         return JsonResponse({'detail': 'The requested probation review was not found.'}, status=404)
     except IntegrityError:
         return JsonResponse({'detail': 'A conflicting probation review already exists.'}, status=409)
+
+
+def my_interviews_page(request):
+    if not request.user.is_authenticated:
+        return redirect('login')
+    membership = current_membership(request)
+    if membership is None or not membership.has_permission('view_interviews'):
+        return JsonResponse({'detail': 'Interview access is not available.'}, status=403)
+    return render(request, 'talent/my_interviews.html')
