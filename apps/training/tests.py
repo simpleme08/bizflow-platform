@@ -8,7 +8,7 @@ from django.utils import timezone
 
 from apps.employees.models import Employee
 from apps.organization.models import Organization, OrganizationMembership
-from .models import TrainingCourse, TrainingEnrollment, TrainingSession
+from .models import EmployeeCompetency, TrainingCertificate, TrainingCompetency, TrainingCourse, TrainingEnrollment, TrainingSession
 
 
 class TrainingWorkflowTests(TestCase):
