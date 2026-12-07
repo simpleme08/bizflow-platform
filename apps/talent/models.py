@@ -232,6 +232,10 @@ class BenefitDependent(BaseModel):
         super().clean()
         if self.employee_id and not self.employee.is_active:
             raise ValidationError('Dependents can only be added to active employee records.')
+        if not self.full_name.strip() or not self.relationship.strip():
+            raise ValidationError('Dependent name and relationship are required.')
+        if self.birth_date and self.birth_date > __import__('django.utils.timezone', fromlist=['localdate']).localdate():
+            raise ValidationError({'birth_date': 'Dependent birth date cannot be in the future.'})
 
 
 class BenefitClaim(BaseModel):
@@ -266,6 +270,16 @@ class BenefitClaim(BaseModel):
             raise ValidationError('The claim employee must match the benefit enrollment employee.')
         if self.reviewed_by_id and self.reviewed_by_id == self.submitted_by_id:
             raise ValidationError({'reviewed_by': 'A claimant cannot review their own benefit claim.'})
+        if self.employee_id and self.submitted_by_id and self.employee.user_id != self.submitted_by_id:
+            raise ValidationError({'submitted_by': 'A benefit claim must be submitted by the employee.'})
+        if self.enrollment_id and self.submitted_at:
+            claim_date = self.submitted_at.date()
+            if self.enrollment.status != BenefitEnrollment.Status.ENROLLED or self.enrollment.effective_date > claim_date or (self.enrollment.end_date and self.enrollment.end_date < claim_date):
+                raise ValidationError({'enrollment': 'A claim requires an active benefit enrollment on the submission date.'})
+        if self.status in (self.Status.APPROVED, self.Status.REJECTED) and (not self.reviewed_by_id or not self.decided_at):
+            raise ValidationError('A claim decision requires a reviewer and decision timestamp.')
+        if self.status == self.Status.PAID and (not self.paid_at or not self.payment_reference.strip()):
+            raise ValidationError('A paid claim requires a payment timestamp and reconciliation reference.')
 
 
 class PerformanceFeedback(BaseModel):
