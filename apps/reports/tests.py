@@ -64,3 +64,11 @@ class SavedReportWorkflowTests(TestCase):
         )
         with self.assertRaisesMessage(ValidationError, 'unsupported or duplicate'):
             item.full_clean()
+
+
+    def test_summary_hides_payroll_metrics_without_payroll_permission(self):
+        self.client.login(username='reports-admin', password='password')
+        response = self.client.get('/api/reports/')
+        self.assertEqual(response.status_code, 200)
+        self.assertIsNone(response.json()['payroll']['total_records'])
+        self.assertIsNone(response.json()['exceptions']['payroll_review_or_blocked_periods'])
