@@ -10,7 +10,7 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
 from apps.core.services import record_audit
-from apps.employees.models import Employee
+from apps.employees.models import Employee, EmploymentHistory
 from apps.organization.context import current_membership
 from apps.organization.models import OrganizationMembership
 
@@ -523,6 +523,9 @@ def probation_reviews_api(request):
                     employee.status = Employee.Status.REGULAR
                     employee.regularization_date = date.fromisoformat(payload['effective_date']) if payload.get('effective_date') else timezone.localdate()
                     employee.save(update_fields=('status', 'regularization_date', 'updated_at'))
+                    history = EmploymentHistory(employee=employee, status=Employee.Status.REGULAR, effective_date=employee.regularization_date, department=employee.department, position=employee.position, employment_type=employee.employment_type, manager=employee.manager, reason='Probation review regularization')
+                    history.full_clean()
+                    history.save()
                 item.save()
                 record_audit(organization=org, actor=request.user, action='employee.probation_review.decided', entity=item, details={'recommendation': recommendation})
             return JsonResponse({'id': str(item.id), 'status': item.status, 'recommendation': item.recommendation})
