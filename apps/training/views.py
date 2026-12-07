@@ -61,6 +61,7 @@ def training_api(request):
         employee = _employee_for_user(request.user, org)
         enrollments = TrainingEnrollment.objects.filter(session__course__organization=org).select_related('session', 'session__course', 'employee') if can_manage else TrainingEnrollment.objects.filter(employee=employee).select_related('session', 'session__course') if employee else TrainingEnrollment.objects.none()
         return JsonResponse({
+            'permissions': {'manage': can_manage, 'nominate': membership.has_permission('nominate_training'), 'self_enroll': membership.has_permission('view_self_training')},
             'courses': [{'id': str(c.id), 'title': c.title, 'category': c.category, 'description': c.description, 'duration_minutes': c.duration_minutes, 'mandatory': c.mandatory, 'status': c.status, 'competencies': list(c.competencies.values_list('name', flat=True))} for c in courses],
             'sessions': [{'id': str(s.id), 'course_id': str(s.course_id), 'course': s.course.title, 'starts_at': s.starts_at.isoformat(), 'ends_at': s.ends_at.isoformat(), 'capacity': s.capacity, 'enrolled': s.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count(), 'location': s.location, 'delivery_mode': s.delivery_mode, 'status': s.status} for s in sessions],
             'competencies': [{'id': str(c.id), 'name': c.name, 'description': c.description} for c in TrainingCompetency.objects.filter(organization=org)],
