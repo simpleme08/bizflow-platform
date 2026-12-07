@@ -99,6 +99,8 @@ class TrainingWorkflowTests(TestCase):
         competency = TrainingCompetency.objects.create(organization=self.org, name='Workplace Safety')
         self.course.competencies.add(competency)
         enrollment = TrainingEnrollment.objects.create(session=self.session, employee=self.employee, status='ENROLLED')
+        self.session.status = 'COMPLETED'
+        self.session.save(update_fields=('status',))
         self.client.login(username='training-hr', password='password')
         response = self.client.post('/api/training/', data=json.dumps({'kind': 'complete', 'enrollment_id': str(enrollment.id)}), content_type='application/json')
         self.assertEqual(response.status_code, 200)
@@ -121,3 +123,14 @@ class TrainingWorkflowTests(TestCase):
         second.refresh_from_db()
         self.assertEqual(first.status, 'CANCELLED')
         self.assertEqual(second.status, 'ENROLLED')
+
+
+    def test_hr_must_complete_session_before_completing_enrollments(self):
+        enrollment = TrainingEnrollment.objects.create(session=self.session, employee=self.employee, status='ENROLLED')
+        self.client.login(username='training-hr', password='password')
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'complete', 'enrollment_id': str(enrollment.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 409)
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'session_status', 'session_id': str(self.session.id), 'status': 'COMPLETED'}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'complete', 'enrollment_id': str(enrollment.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
