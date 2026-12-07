@@ -16,6 +16,7 @@
   <section class="panel"><div class="panel-heading"><h2>Enrollment and completion records</h2></div><div id="trainingEnrollments" class="table-responsive">Loading enrollment records…</div></section>
   <section class="panel"><div class="panel-heading"><h2>Manager nominations / HR decisions</h2></div><div id="trainingNominations" class="table-responsive">Loading nominations…</div></section>
   <section class="panel"><div class="panel-heading"><h2>Competency library</h2></div><div id="trainingCompetencies" class="table-responsive">Loading competencies…</div></section>
+  <section class="panel"><div class="panel-heading"><h2>Employee competency achievements</h2></div><div id="trainingAwards" class="table-responsive">Loading competency achievements…</div></section>
 </section>
 <script>
 (function () {
@@ -26,6 +27,7 @@
   const enrollments = document.getElementById('trainingEnrollments');
   const nominations = document.getElementById('trainingNominations');
   const competencies = document.getElementById('trainingCompetencies');
+  const awards = document.getElementById('trainingAwards');
   let state = {permissions:{}, data:null};
   function show(text){message.textContent=text;message.style.display='block'}
   function cell(value){const td=document.createElement('td');td.textContent=value==null?'—':String(value);return td}
@@ -45,6 +47,7 @@
     enrollments.replaceChildren(makeTable(['Employee','Course','Status','Completed','Score','Certificate','Action'],data.my_enrollments.map(e=>{const tr=document.createElement('tr');[e.employee,e.course,e.status,e.completed_at?new Date(e.completed_at).toLocaleDateString():'—',e.assessment_score,e.certificate_number].forEach(x=>tr.appendChild(cell(x)));const td=document.createElement('td');if(state.permissions.manage&&e.status==='NOMINATED')td.appendChild(button('Approve',()=>act({kind:'approve',enrollment_id:e.id},'Nomination decided.')));if(state.permissions.manage&&e.status==='ENROLLED')td.appendChild(button('Complete',()=>{const score=window.prompt('Assessment score (0–100), optional:','');const minutes=window.prompt('Attendance minutes:',String(60));act({kind:'complete',enrollment_id:e.id,attendance_minutes:minutes||60,assessment_score:score},'Training marked complete; competency and certificate records issued.')}));if((state.permissions.manage||state.permissions.self_enroll)&&['ENROLLED','WAITLISTED','NOMINATED'].includes(e.status))td.appendChild(button('Cancel',()=>act({kind:'cancel',enrollment_id:e.id},'Enrollment cancelled.')));tr.appendChild(td);return tr})));
     nominations.replaceChildren(makeTable(['Employee','Course','Status','Action'],data.nominations.map(n=>{const tr=document.createElement('tr');[n.employee,n.course,n.status].forEach(x=>tr.appendChild(cell(x)));const td=document.createElement('td');if(state.permissions.manage)td.appendChild(button('Approve / waitlist',()=>act({kind:'approve',enrollment_id:n.id},'Nomination decision saved.')));tr.appendChild(td);return tr})));
     competencies.replaceChildren(makeTable(['Competency','Description'],data.competencies.map(c=>{const tr=document.createElement('tr');[c.name,c.description].forEach(x=>tr.appendChild(cell(x)));return tr})));
+    awards.replaceChildren(makeTable(['Employee','Competency','Proficiency','Verified','Verified by'],data.competency_awards.map(a=>{const tr=document.createElement('tr');[a.employee,a.competency,a.proficiency,a.verified_at?new Date(a.verified_at).toLocaleDateString():'—',a.verified_by].forEach(x=>tr.appendChild(cell(x)));return tr})));
   }
   async function load(){try{const r=await fetch('/api/training/',{credentials:'same-origin',headers:{Accept:'application/json'}});const d=await r.json();if(!r.ok)throw Error(d.detail||'Unable to load training data');render(d)}catch(e){show(e.message)}}
   function formData(form){return Object.fromEntries(new FormData(form).entries())}
