@@ -63,10 +63,11 @@ def recruiting_api(request):
         else:
             raise ValueError
         item.full_clean()
-        item.save()
+        with transaction.atomic():
+            item.save()
+            record_audit(organization=membership.organization, actor=request.user, action=f'recruiting.{kind}.created', entity=item)
     except (KeyError, ValueError, ValidationError, json.JSONDecodeError, JobOpening.DoesNotExist, Candidate.DoesNotExist):
         return JsonResponse({'detail': 'Provide valid recruiting data.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action=f'recruiting.{kind}.created', entity=item)
     return JsonResponse({'id': str(item.id)}, status=201)
 
 
@@ -96,10 +97,11 @@ def performance_api(request):
         else:
             raise ValueError
         item.full_clean()
-        item.save()
+        with transaction.atomic():
+            item.save()
+            record_audit(organization=membership.organization, actor=request.user, action=f'performance.{kind}.created', entity=item)
     except (KeyError, ValueError, TypeError, ValidationError, json.JSONDecodeError, Employee.DoesNotExist, PerformanceCycle.DoesNotExist):
         return JsonResponse({'detail': 'Provide valid performance data.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action=f'performance.{kind}.created', entity=item)
     return JsonResponse({'id': str(item.id)}, status=201)
 
 
@@ -123,10 +125,11 @@ def benefits_api(request):
         else:
             raise ValueError
         item.full_clean()
-        item.save()
+        with transaction.atomic():
+            item.save()
+            record_audit(organization=membership.organization, actor=request.user, action='benefits.created', entity=item)
     except (KeyError, ValueError, ValidationError, json.JSONDecodeError, Employee.DoesNotExist, BenefitPlan.DoesNotExist):
         return JsonResponse({'detail': 'Provide valid benefit data.'}, status=400)
-    record_audit(organization=membership.organization, actor=request.user, action='benefits.created', entity=item)
     return JsonResponse({'id': str(item.id)}, status=201)
 
 
@@ -395,6 +398,7 @@ def benefit_claim_admin_api(request):
                 claim.status = BenefitClaim.Status.PAID
                 claim.paid_at = timezone.now()
                 claim.payment_reference = reference[:120]
+                claim.full_clean()
                 claim.save(update_fields=('status', 'paid_at', 'payment_reference', 'updated_at'))
                 record_audit(organization=org, actor=request.user, action='benefits.claim.payment_recorded', entity=claim, details={'payment_reference': claim.payment_reference})
             return JsonResponse({'id': str(claim.id), 'status': claim.status})
