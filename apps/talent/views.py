@@ -545,6 +545,7 @@ def probation_reviews_api(request):
                     history = EmploymentHistory(employee=employee, status=Employee.Status.REGULAR, effective_date=employee.regularization_date, department=employee.department, position=employee.position, employment_type=employee.employment_type, manager=employee.manager, reason='Probation review regularization')
                     history.full_clean()
                     history.save()
+                item.full_clean()
                 item.save()
                 record_audit(organization=org, actor=request.user, action='employee.probation_review.decided', entity=item, details={'recommendation': recommendation})
             return JsonResponse({'id': str(item.id), 'status': item.status, 'recommendation': item.recommendation})
