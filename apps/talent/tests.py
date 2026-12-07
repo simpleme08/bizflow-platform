@@ -8,7 +8,7 @@ from django.test import TestCase
 
 from apps.employees.models import Employee
 from apps.organization.models import Organization, OrganizationMembership
-from .models import BenefitEnrollment, BenefitPlan, Candidate, EmployeeGoal, JobApplication, JobOpening, OffboardingRecord, OffboardingClearanceEvidence, PerformanceCycle, PerformanceReview
+from .models import BenefitClaim, BenefitDependent, BenefitEnrollment, BenefitPlan, Candidate, EmployeeGoal, JobApplication, JobOpening, OffboardingRecord, OffboardingClearanceEvidence, PerformanceCycle, PerformanceFeedback, PerformanceImprovementPlan, PerformancePlanCheckIn, PerformanceReview
 
 
 class TalentModelsTests(TestCase):
@@ -231,3 +231,83 @@ class OffboardingClearanceWorkflowTests(TestCase):
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 409)
+
+
+
+class BenefitSelfServiceTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.org = Organization.objects.create(name='Benefits Org', slug='benefits-org')
+        self.hr = User.objects.create_user(username='benefits-hr', password='password')
+        self.employee_user = User.objects.create_user(username='benefits-employee', password='password')
+        self.approver = User.objects.create_user(username='benefits-approver', password='password')
+        OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
+        OrganizationMembership.objects.create(organization=self.org, user=self.employee_user, role='EMPLOYEE')
+        OrganizationMembership.objects.create(organization=self.org, user=self.approver, role='HR')
+        self.employee = Employee.objects.create(organization=self.org, user=self.employee_user, employee_number='BEN-001', first_name='Benefit', last_name='Employee')
+        self.plan = BenefitPlan.objects.create(organization=self.org, name='Medical')
+        self.enrollment = BenefitEnrollment.objects.create(employee=self.employee, plan=self.plan, effective_date=date(2026, 1, 1))
+
+    def test_employee_can_add_dependent_and_submit_active_enrollment_claim(self):
+        self.client.login(username='benefits-employee', password='password')
+        response = self.client.post('/api/benefits/me/', data=json.dumps({'kind': 'dependent', 'full_name': 'Taylor Employee', 'relationship': 'Child'}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        response = self.client.post('/api/benefits/me/', data=json.dumps({'kind': 'claim', 'enrollment_id': str(self.enrollment.id), 'claim_type': 'Medical reimbursement', 'amount': '2500.00', 'description': 'Clinic reimbursement'}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(BenefitClaim.objects.get().status, BenefitClaim.Status.PENDING)
+        self.assertEqual(BenefitDependent.objects.filter(employee=self.employee).count(), 1)
+
+    def test_claim_requires_independent_review_and_payment_reference(self):
+        claim = BenefitClaim.objects.create(enrollment=self.enrollment, employee=self.employee, claim_type='Medical', amount='1200.00', description='Receipt submitted', submitted_by=self.employee_user, submitted_at=timezone.now())
+        self.client.login(username='benefits-employee', password='password')
+        response = self.client.post('/api/benefits/claims/', data=json.dumps({'kind': 'decide', 'claim_id': str(claim.id), 'decision': 'APPROVED'}), content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        self.client.logout()
+        self.client.login(username='benefits-approver', password='password')
+        response = self.client.post('/api/benefits/claims/', data=json.dumps({'kind': 'decide', 'claim_id': str(claim.id), 'decision': 'APPROVED'}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post('/api/benefits/claims/', data=json.dumps({'kind': 'pay', 'claim_id': str(claim.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        response = self.client.post('/api/benefits/claims/', data=json.dumps({'kind': 'pay', 'claim_id': str(claim.id), 'payment_reference': 'RECON-001'}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        claim.refresh_from_db()
+        self.assertEqual(claim.status, BenefitClaim.Status.PAID)
+
+
+class PerformanceWorkflowExtensionsTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.org = Organization.objects.create(name='Performance Org', slug='performance-org')
+        self.hr = User.objects.create_user(username='performance-hr', password='password')
+        self.employee_user = User.objects.create_user(username='performance-employee', password='password')
+        OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
+        OrganizationMembership.objects.create(organization=self.org, user=self.employee_user, role='EMPLOYEE')
+        self.employee = Employee.objects.create(organization=self.org, user=self.employee_user, employee_number='PERF-001', first_name='Performance', last_name='Employee')
+        self.cycle = PerformanceCycle.objects.create(organization=self.org, name='Annual', start_date=date(2026, 1, 1), end_date=date(2026, 12, 31))
+        self.review = PerformanceReview.objects.create(cycle=self.cycle, employee=self.employee, reviewer=self.hr)
+
+    def test_employee_can_submit_self_feedback_only_for_own_review(self):
+        self.client.login(username='performance-employee', password='password')
+        response = self.client.post('/api/performance/workflows/', data=json.dumps({'kind': 'feedback', 'review_id': str(self.review.id), 'relationship': 'SELF', 'rating': 4, 'strengths': 'Reliable', 'development_areas': 'Presentation'}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(PerformanceFeedback.objects.filter(review=self.review).count(), 1)
+
+    def test_hr_can_create_pip_and_employee_can_add_checkin(self):
+        self.client.login(username='performance-hr', password='password')
+        response = self.client.post('/api/performance/workflows/', data=json.dumps({'kind': 'pip', 'employee_id': str(self.employee.id), 'cycle_id': str(self.cycle.id), 'title': 'Development plan', 'objectives': 'Improve service quality', 'start_date': '2026-12-01', 'end_date': '2027-01-31'}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        plan = PerformanceImprovementPlan.objects.get()
+        response = self.client.post('/api/performance/workflows/', data=json.dumps({'kind': 'pip_status', 'plan_id': str(plan.id), 'status': 'ACTIVE'}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.client.logout()
+        self.client.login(username='performance-employee', password='password')
+        response = self.client.post('/api/performance/workflows/', data=json.dumps({'kind': 'checkin', 'plan_id': str(plan.id), 'check_in_date': '2026-12-15', 'progress': 40, 'notes': 'Completed first milestone'}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(PerformancePlanCheckIn.objects.filter(plan=plan).count(), 1)
+
+    def test_pip_rejects_cross_tenant_cycle(self):
+        other = Organization.objects.create(name='Other Performance', slug='other-performance')
+        other_cycle = PerformanceCycle.objects.create(organization=other, name='Other', start_date=date(2026, 1, 1), end_date=date(2026, 12, 31))
+        plan = PerformanceImprovementPlan(employee=self.employee, cycle=other_cycle, owner=self.hr, title='Cross tenant', objectives='No', start_date=date(2026, 1, 1), end_date=date(2026, 2, 1))
+        with self.assertRaisesMessage(ValidationError, 'same organization'):
+            plan.full_clean()
