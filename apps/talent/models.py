@@ -304,9 +304,11 @@ class InterviewSchedule(BaseModel):
             raise ValidationError({'score': 'Interview score must be between 1 and 5.'})
         if self.application_id:
             from apps.organization.models import OrganizationMembership
-            for user_id in (self.interviewer_id, self.scheduled_by_id):
-                if user_id and not OrganizationMembership.objects.filter(organization_id=self.application.job.organization_id, user_id=user_id, is_active=True).exists():
-                    raise ValidationError('Interview participants must have active membership in the application organization.')
+            interviewer_membership = OrganizationMembership.objects.filter(organization_id=self.application.job.organization_id, user_id=self.interviewer_id, is_active=True).first()
+            if self.interviewer_id and (interviewer_membership is None or interviewer_membership.role not in {'OWNER', 'SUPER_USER', 'CEO', 'HR', 'ADMIN', 'MANAGER', 'TEAM_LEADER'}):
+                raise ValidationError({'interviewer': 'The interviewer must have an eligible role in the application organization.'})
+            if self.scheduled_by_id and not OrganizationMembership.objects.filter(organization_id=self.application.job.organization_id, user_id=self.scheduled_by_id, is_active=True).exists():
+                raise ValidationError({'scheduled_by': 'The scheduler must have active membership in the application organization.'})
 
 
 class OfferApproval(BaseModel):
