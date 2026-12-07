@@ -106,3 +106,18 @@ class TrainingWorkflowTests(TestCase):
         self.assertEqual(enrollment.status, 'COMPLETED')
         self.assertTrue(TrainingCertificate.objects.filter(enrollment=enrollment).exists())
         self.assertTrue(EmployeeCompetency.objects.filter(employee=self.employee, competency=competency).exists())
+
+
+    def test_cancelling_enrollment_promotes_oldest_waitlisted_employee(self):
+        other_user = get_user_model().objects.create_user(username='training-waitlisted', password='password')
+        OrganizationMembership.objects.create(organization=self.org, user=other_user, role='EMPLOYEE')
+        other_employee = Employee.objects.create(organization=self.org, user=other_user, employee_number='TR-WAIT', first_name='Waitlisted', last_name='Employee')
+        first = TrainingEnrollment.objects.create(session=self.session, employee=self.employee, status='ENROLLED')
+        second = TrainingEnrollment.objects.create(session=self.session, employee=other_employee, status='WAITLISTED')
+        self.client.login(username='training-employee', password='password')
+        response = self.client.post('/api/training/', data=json.dumps({'kind': 'cancel', 'enrollment_id': str(first.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.status, 'CANCELLED')
+        self.assertEqual(second.status, 'ENROLLED')
