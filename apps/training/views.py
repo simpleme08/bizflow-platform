@@ -210,7 +210,12 @@ def training_api(request):
                     return JsonResponse({'detail': 'A scheduled session can be completed only after its end time.'}, status=409)
                 session.status = target
                 session.save(update_fields=('status', 'updated_at'))
-                record_audit(organization=org, actor=request.user, action='training.session.status_changed', entity=session, details={'status': target})
+                cancelled_count = 0
+                if target == TrainingSession.Status.CANCELLED:
+                    active_enrollments = TrainingEnrollment.objects.select_for_update().filter(session=session, status__in=[TrainingEnrollment.Status.NOMINATED, TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.WAITLISTED])
+                    cancelled_count = active_enrollments.count()
+                    active_enrollments.update(status=TrainingEnrollment.Status.CANCELLED, updated_at=timezone.now())
+                record_audit(organization=org, actor=request.user, action='training.session.status_changed', entity=session, details={'status': target, 'cancelled_enrollments': cancelled_count})
             return JsonResponse({'id': str(session.id), 'status': session.status})
 
         if kind == 'complete':
