@@ -5,10 +5,11 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.utils import timezone
 
-from apps.employees.models import Employee
+from apps.employees.models import Employee, EmploymentHistory
 from apps.organization.models import Organization, OrganizationMembership
-from .models import BenefitEnrollment, BenefitPlan, Candidate, EmployeeGoal, JobApplication, JobOpening, OffboardingRecord, OffboardingClearanceEvidence, PerformanceCycle, PerformanceReview
+from .models import ApplicationStageEvent, BenefitEnrollment, BenefitPlan, Candidate, EmployeeGoal, InterviewSchedule, JobApplication, JobOpening, JobRequisitionApproval, OffboardingRecord, OffboardingClearanceEvidence, OfferApproval, PerformanceCycle, PerformanceReview, ProbationReview
 
 
 class TalentModelsTests(TestCase):
@@ -231,3 +232,101 @@ class OffboardingClearanceWorkflowTests(TestCase):
             content_type='application/json',
         )
         self.assertEqual(response.status_code, 409)
+
+
+
+class RecruitingWorkflowTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.org = Organization.objects.create(name='Recruiting Org', slug='recruiting-org')
+        self.hr = User.objects.create_user(username='recruiting-hr', password='password', email='hr@example.com')
+        self.other_hr = User.objects.create_user(username='recruiting-approver', password='password', email='approver@example.com')
+        OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
+        OrganizationMembership.objects.create(organization=self.org, user=self.other_hr, role='HR')
+        self.job = JobOpening.objects.create(organization=self.org, title='Support Engineer')
+        self.candidate = Candidate.objects.create(organization=self.org, first_name='Alex', last_name='Candidate', email='alex@example.com')
+        self.application = JobApplication.objects.create(job=self.job, candidate=self.candidate, stage=JobApplication.Stage.INTERVIEW)
+
+    def test_requisition_requester_cannot_approve_own_job(self):
+        self.client.login(username='recruiting-hr', password='password')
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'request_requisition', 'job_id': str(self.job.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        approval = JobRequisitionApproval.objects.get(job=self.job)
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'decide_requisition', 'approval_id': str(approval.id), 'decision': 'APPROVED'}), content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        approval.refresh_from_db()
+        self.assertEqual(approval.status, JobRequisitionApproval.Status.PENDING)
+
+    def test_other_hr_can_approve_requisition_and_open_job(self):
+        approval = JobRequisitionApproval.objects.create(job=self.job, requested_by=self.hr)
+        self.client.login(username='recruiting-approver', password='password')
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'decide_requisition', 'approval_id': str(approval.id), 'decision': 'APPROVED'}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.job.refresh_from_db()
+        self.assertEqual(self.job.status, JobOpening.Status.OPEN)
+
+    def test_interviewer_only_can_submit_interview_evaluation(self):
+        interview = InterviewSchedule.objects.create(application=self.application, interviewer=self.other_hr, scheduled_by=self.hr, starts_at=timezone.now(), ends_at=timezone.now() + timezone.timedelta(hours=1))
+        self.client.login(username='recruiting-hr', password='password')
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'evaluate_interview', 'interview_id': str(interview.id), 'score': 4, 'evaluation': 'Strong technical discussion'}), content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        self.client.logout()
+        self.client.login(username='recruiting-approver', password='password')
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'evaluate_interview', 'interview_id': str(interview.id), 'score': 4, 'evaluation': 'Strong technical discussion'}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+
+    def test_offer_requires_separate_approver_and_acceptance_before_hire(self):
+        self.client.login(username='recruiting-hr', password='password')
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'request_offer', 'application_id': str(self.application.id), 'proposed_salary': '45000', 'proposed_start_date': '2027-01-05'}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        offer = OfferApproval.objects.get(application=self.application)
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'decide_offer', 'offer_id': str(offer.id), 'decision': 'APPROVED'}), content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        offer.refresh_from_db()
+        self.assertEqual(offer.status, OfferApproval.Status.PENDING)
+        self.client.logout()
+        self.client.login(username='recruiting-approver', password='password')
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'decide_offer', 'offer_id': str(offer.id), 'decision': 'APPROVED'}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'record_offer_acceptance', 'offer_id': str(offer.id), 'acceptance_note': 'Candidate confirmed by email'}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        offer.refresh_from_db()
+        self.assertIsNotNone(offer.accepted_at)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.stage, JobApplication.Stage.OFFER)
+        hired_user = get_user_model().objects.create_user(username='hired-candidate', password='password', email=self.candidate.email)
+        OrganizationMembership.objects.create(organization=self.org, user=hired_user, role='EMPLOYEE')
+        employee = Employee.objects.create(organization=self.org, user=hired_user, employee_number='HIRE-001', first_name='Alex', last_name='Candidate', work_email=self.candidate.email)
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'hire', 'application_id': str(self.application.id), 'employee_id': str(employee.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.stage, JobApplication.Stage.HIRED)
+        self.assertEqual(self.application.converted_employee_id, employee.id)
+
+
+class ProbationReviewWorkflowTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.org = Organization.objects.create(name='Probation Org', slug='probation-org')
+        self.hr = User.objects.create_user(username='probation-hr', password='password')
+        self.employee_user = User.objects.create_user(username='probation-employee', password='password')
+        OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
+        OrganizationMembership.objects.create(organization=self.org, user=self.employee_user, role='EMPLOYEE')
+        self.employee = Employee.objects.create(organization=self.org, user=self.employee_user, employee_number='PROB-001', first_name='Probation', last_name='Employee', status=Employee.Status.PROBATIONARY)
+
+    def test_regularization_decision_updates_employee_and_history(self):
+        review = ProbationReview.objects.create(employee=self.employee, reviewer=self.hr, due_date=date(2026, 12, 31))
+        self.client.login(username='probation-hr', password='password')
+        response = self.client.post('/api/probation-reviews/', data=json.dumps({'kind': 'decide', 'review_id': str(review.id), 'recommendation': 'REGULARIZE', 'notes': 'Successfully completed probation', 'effective_date': '2027-01-01'}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.employee.refresh_from_db()
+        self.assertEqual(self.employee.status, Employee.Status.REGULAR)
+        self.assertEqual(self.employee.regularization_date, date(2027, 1, 1))
+        self.assertTrue(EmploymentHistory.objects.filter(employee=self.employee, status=Employee.Status.REGULAR, effective_date=date(2027, 1, 1)).exists())
+
+    def test_extension_requires_future_review_date(self):
+        review = ProbationReview.objects.create(employee=self.employee, reviewer=self.hr, due_date=date(2026, 12, 31))
+        self.client.login(username='probation-hr', password='password')
+        response = self.client.post('/api/probation-reviews/', data=json.dumps({'kind': 'decide', 'review_id': str(review.id), 'recommendation': 'EXTEND', 'notes': 'Additional coaching needed', 'next_review_date': '2026-12-15'}), content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(ProbationReview.objects.filter(employee=self.employee, due_date=date(2026, 12, 15)).exists())
