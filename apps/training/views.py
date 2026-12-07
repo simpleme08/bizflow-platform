@@ -59,14 +59,12 @@ def training_api(request):
         if not can_manage:
             sessions = sessions.filter(course__status=TrainingCourse.Status.PUBLISHED, status=TrainingSession.Status.SCHEDULED)
         employee = _employee_for_user(request.user, org)
-        enrollments = TrainingEnrollment.objects.none()
-        if employee:
-            enrollments = TrainingEnrollment.objects.filter(employee=employee).select_related('session', 'session__course')
+        enrollments = TrainingEnrollment.objects.filter(session__course__organization=org).select_related('session', 'session__course', 'employee') if can_manage else TrainingEnrollment.objects.filter(employee=employee).select_related('session', 'session__course') if employee else TrainingEnrollment.objects.none()
         return JsonResponse({
             'courses': [{'id': str(c.id), 'title': c.title, 'category': c.category, 'description': c.description, 'duration_minutes': c.duration_minutes, 'mandatory': c.mandatory, 'status': c.status, 'competencies': list(c.competencies.values_list('name', flat=True))} for c in courses],
             'sessions': [{'id': str(s.id), 'course_id': str(s.course_id), 'course': s.course.title, 'starts_at': s.starts_at.isoformat(), 'ends_at': s.ends_at.isoformat(), 'capacity': s.capacity, 'enrolled': s.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count(), 'location': s.location, 'delivery_mode': s.delivery_mode, 'status': s.status} for s in sessions],
             'competencies': [{'id': str(c.id), 'name': c.name, 'description': c.description} for c in TrainingCompetency.objects.filter(organization=org)],
-            'my_enrollments': [{'id': str(e.id), 'session_id': str(e.session_id), 'course': e.session.course.title, 'status': e.status, 'completed_at': e.completed_at.isoformat() if e.completed_at else None, 'assessment_score': str(e.assessment_score) if e.assessment_score is not None else None, 'certificate_number': e.certificate.certificate_number if hasattr(e, 'certificate') else None} for e in enrollments],
+            'my_enrollments': [{'id': str(e.id), 'session_id': str(e.session_id), 'employee': str(e.employee), 'course': e.session.course.title, 'status': e.status, 'completed_at': e.completed_at.isoformat() if e.completed_at else None, 'assessment_score': str(e.assessment_score) if e.assessment_score is not None else None, 'certificate_number': e.certificate.certificate_number if hasattr(e, 'certificate') else None} for e in enrollments],
         })
 
     try:
