@@ -429,7 +429,7 @@ def performance_workflows_api(request):
             feedback = feedback.filter(review__employee=employee) if employee else feedback.none()
             plans = plans.filter(employee=employee) if employee else plans.none()
         return JsonResponse({
-            'reviews': [{'id': str(r.id), 'cycle': r.cycle.name, 'status': r.status, 'employee': str(r.employee)} for r in (PerformanceReview.objects.filter(employee__organization=org).select_related('employee', 'cycle') if can_manage else PerformanceReview.objects.filter(employee=employee).select_related('employee', 'cycle') if employee else PerformanceReview.objects.none())],
+            'reviews': [{'id': str(r.id), 'cycle': r.cycle.name, 'status': r.status, 'cycle_status': r.cycle.status, 'employee': str(r.employee)} for r in (PerformanceReview.objects.filter(employee__organization=org).select_related('employee', 'cycle') if can_manage else PerformanceReview.objects.filter(employee=employee).select_related('employee', 'cycle') if employee else PerformanceReview.objects.none())],
             'feedback': [{'id': str(f.id), 'review_id': str(f.review_id), 'employee': str(f.review.employee), 'relationship': f.relationship, 'rating': f.rating, 'strengths': f.strengths, 'development_areas': f.development_areas, 'comments': f.comments, 'reviewer': f.reviewer.get_username() if can_manage else None} for f in feedback],
             'plans': [{'id': str(p.id), 'employee_id': str(p.employee_id), 'employee': str(p.employee), 'title': p.title, 'objectives': p.objectives, 'start_date': p.start_date.isoformat(), 'end_date': p.end_date.isoformat(), 'status': p.status, 'owner': p.owner.get_username()} for p in plans],
         })
@@ -439,6 +439,8 @@ def performance_workflows_api(request):
         if kind == 'feedback':
             review = PerformanceReview.objects.get(id=payload['review_id'], employee__organization=org)
             relationship = payload['relationship']
+            if review.cycle.status != PerformanceCycle.Status.ACTIVE:
+                return JsonResponse({'detail': 'Self-assessments are available only during active review cycles.'}, status=409)
             if relationship == PerformanceFeedback.Relationship.SELF:
                 if employee is None or review.employee_id != employee.id:
                     return JsonResponse({'detail': 'You may submit self-feedback only for your own review.'}, status=403)
