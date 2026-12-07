@@ -437,7 +437,9 @@ def recruiting_workflow_api(request):
                     previous = application.stage
                     application.stage = JobApplication.Stage.OFFER
                     application.save(update_fields=('stage', 'updated_at'))
-                    ApplicationStageEvent.objects.create(application=application, from_stage=previous, to_stage=application.stage, changed_by=request.user, note='Offer approved')
+                    stage_event = ApplicationStageEvent(application=application, from_stage=previous, to_stage=application.stage, changed_by=request.user, note='Offer approved')
+                    stage_event.full_clean()
+                    stage_event.save()
                 record_audit(organization=org, actor=request.user, action='recruiting.offer.decided', entity=item, details={'decision': decision})
                 return JsonResponse({'id': str(item.id), 'status': item.status})
 
@@ -463,7 +465,9 @@ def recruiting_workflow_api(request):
                 application.stage = JobApplication.Stage.HIRED
                 application.converted_employee = employee
                 application.save(update_fields=('stage', 'converted_employee', 'updated_at'))
-                ApplicationStageEvent.objects.create(application=application, from_stage=previous, to_stage=application.stage, changed_by=request.user, note='Linked to employee record')
+                stage_event = ApplicationStageEvent(application=application, from_stage=previous, to_stage=application.stage, changed_by=request.user, note='Linked to employee record')
+                stage_event.full_clean()
+                stage_event.save()
                 record_audit(organization=org, actor=request.user, action='recruiting.application.hired', entity=application, details={'employee_id': str(employee.id)})
                 return JsonResponse({'id': str(application.id), 'employee_id': str(employee.id), 'stage': application.stage})
 
@@ -520,6 +524,8 @@ def probation_reviews_api(request):
                     next_review.save()
                 elif recommendation == 'REGULARIZE':
                     employee = Employee.objects.select_for_update().get(id=item.employee_id, organization=org)
+                    if not employee.is_active or employee.status != Employee.Status.PROBATIONARY:
+                        return JsonResponse({'detail': 'Only an active probationary employee can be regularized.'}, status=409)
                     employee.status = Employee.Status.REGULAR
                     employee.regularization_date = date.fromisoformat(payload['effective_date']) if payload.get('effective_date') else timezone.localdate()
                     employee.save(update_fields=('status', 'regularization_date', 'updated_at'))
