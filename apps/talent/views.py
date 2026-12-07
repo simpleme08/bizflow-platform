@@ -429,6 +429,7 @@ def performance_workflows_api(request):
             feedback = feedback.filter(review__employee=employee) if employee else feedback.none()
             plans = plans.filter(employee=employee) if employee else plans.none()
         return JsonResponse({
+            'reviews': [{'id': str(r.id), 'cycle': r.cycle.name, 'status': r.status, 'employee': str(r.employee)} for r in (PerformanceReview.objects.filter(employee__organization=org).select_related('employee', 'cycle') if can_manage else PerformanceReview.objects.filter(employee=employee).select_related('employee', 'cycle') if employee else PerformanceReview.objects.none())],
             'feedback': [{'id': str(f.id), 'review_id': str(f.review_id), 'employee': str(f.review.employee), 'relationship': f.relationship, 'rating': f.rating, 'strengths': f.strengths, 'development_areas': f.development_areas, 'comments': f.comments, 'reviewer': f.reviewer.get_username() if can_manage else None} for f in feedback],
             'plans': [{'id': str(p.id), 'employee_id': str(p.employee_id), 'employee': str(p.employee), 'title': p.title, 'objectives': p.objectives, 'start_date': p.start_date.isoformat(), 'end_date': p.end_date.isoformat(), 'status': p.status, 'owner': p.owner.get_username()} for p in plans],
         })
@@ -495,3 +496,21 @@ def performance_workflows_api(request):
         return JsonResponse({'detail': 'The requested performance record was not found.'}, status=404)
     except IntegrityError:
         return JsonResponse({'detail': 'A conflicting performance record already exists.'}, status=409)
+
+
+def benefits_self_page(request):
+    if not request.user.is_authenticated:
+        return redirect('login')
+    membership = current_membership(request)
+    if membership is None or not membership.has_permission('view_self_benefits'):
+        return JsonResponse({'detail': 'Employee benefits access is not available.'}, status=403)
+    return render(request, 'benefits/self_service.html')
+
+
+def performance_self_page(request):
+    if not request.user.is_authenticated:
+        return redirect('login')
+    membership = current_membership(request)
+    if membership is None or not membership.has_permission('view_self_performance'):
+        return JsonResponse({'detail': 'Employee performance access is not available.'}, status=403)
+    return render(request, 'performance/self_service.html')
