@@ -82,6 +82,12 @@ def training_api(request):
             item.full_clean()
             with transaction.atomic():
                 item.save()
+                competency_ids = payload.get('competency_ids', [])
+                if competency_ids:
+                    competencies = TrainingCompetency.objects.filter(organization=org, id__in=competency_ids)
+                    if competencies.count() != len(set(competency_ids)):
+                        raise ValidationError('Select competencies from the active organization only.')
+                    item.competencies.set(competencies)
                 record_audit(organization=org, actor=request.user, action='training.course.created', entity=item)
             return JsonResponse({'id': str(item.id)}, status=201)
 
@@ -185,7 +191,27 @@ def training_api(request):
                 item.feedback = payload.get('feedback', '')
                 item.full_clean()
                 item.save()
-                record_audit(organization=org, actor=request.user, action='training.enrollment.completed', entity=item)
+                course_competencies = item.session.course.competencies.filter(organization=org)
+                if course_competencies.count() != item.session.course.competencies.count():
+                    raise ValidationError('A course competency is not assigned to the active organization.')
+                for competency in course_competencies:
+                    award = EmployeeCompetency.objects.filter(employee=item.employee, competency=competency).first()
+                    if award is None:
+                        award = EmployeeCompetency(employee=item.employee, competency=competency, proficiency=EmployeeCompetency.Proficiency.BASIC, verified_by=request.user, verified_at=timezone.now(), source_enrollment=item)
+                        award.full_clean()
+                        award.save()
+                    elif award.proficiency < EmployeeCompetency.Proficiency.BASIC:
+                        award.proficiency = EmployeeCompetency.Proficiency.BASIC
+                        award.verified_by = request.user
+                        award.verified_at = timezone.now()
+                        award.source_enrollment = item
+                        award.save(update_fields=('proficiency', 'verified_by', 'verified_at', 'source_enrollment', 'updated_at'))
+                certificate_number = f'BF-{item.id.hex[:20].upper()}'
+                expires_at = timezone.now() + timezone.timedelta(days=item.session.course.certificate_valid_days) if item.session.course.certificate_valid_days else None
+                certificate = TrainingCertificate(enrollment=item, certificate_number=certificate_number, issued_at=timezone.now(), expires_at=expires_at)
+                certificate.full_clean()
+                certificate.save()
+                record_audit(organization=org, actor=request.user, action='training.enrollment.completed', entity=item, details={'certificate_number': certificate_number})
             return JsonResponse({'id': str(item.id), 'status': item.status})
 
         return JsonResponse({'detail': 'Unsupported training action.'}, status=400)
