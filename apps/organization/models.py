@@ -123,10 +123,10 @@ class OrganizationMembership(BaseModel):
 
     ROLE_PERMISSIONS = {
         'OWNER': {'view_employees', 'view_attendance', 'manage_organization', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'approve_payroll', 'pay_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_employee_relations'},
-        'SUPER_USER': {'view_employees', 'view_attendance', 'manage_organization', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'approve_payroll', 'pay_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding'},
+        'SUPER_USER': {'view_employees', 'view_attendance', 'manage_organization', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'approve_payroll', 'pay_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_employee_relations'},
         'CEO': {'view_employees', 'view_attendance', 'approve_leave', 'view_payroll', 'approve_payroll', 'view_reports'},
-        'HR': {'view_attendance', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding'},
-        'ADMIN': {'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding'},
+        'HR': {'view_attendance', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_employee_relations'},
+        'ADMIN': {'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_employee_relations'},
         'SME': {'view_employees', 'view_attendance', 'manage_scheduling', 'view_reports'},
         'TEAM_LEADER': {'view_employees', 'view_attendance', 'manage_attendance', 'manage_scheduling', 'approve_leave'},
         'MANAGER': {'view_employees', 'view_attendance', 'manage_attendance', 'manage_scheduling', 'approve_leave'},
