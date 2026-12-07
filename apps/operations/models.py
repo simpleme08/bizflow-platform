@@ -270,8 +270,12 @@ class EmployeeRelationsIntake(BaseModel):
 
     def clean(self):
         super().clean()
-        if self.employee_id and self.organization_id != self.employee.organization_id:
-            raise ValidationError({'employee': 'The reporting employee must belong to the intake organization.'})
+        if self.employee_id and (self.organization_id != self.employee.organization_id or not self.employee.is_active):
+            raise ValidationError({'employee': 'The reporting employee must be active and belong to the intake organization.'})
+        if self.acknowledged_by_id:
+            from apps.organization.models import OrganizationMembership
+            if not OrganizationMembership.objects.filter(organization_id=self.organization_id, user_id=self.acknowledged_by_id, is_active=True).exists():
+                raise ValidationError({'acknowledged_by': 'The acknowledging user must have active membership.'})
         if self.converted_case_id and self.converted_case.organization_id != self.organization_id:
             raise ValidationError({'converted_case': 'The converted case must belong to the intake organization.'})
         if self.status == self.Status.ACKNOWLEDGED and (not self.acknowledged_by_id or not self.acknowledged_at):
