@@ -127,6 +127,9 @@ class TrainingWorkflowTests(TestCase):
 
     def test_hr_must_complete_session_before_completing_enrollments(self):
         enrollment = TrainingEnrollment.objects.create(session=self.session, employee=self.employee, status='ENROLLED')
+        self.session.starts_at = timezone.now() - timedelta(hours=3)
+        self.session.ends_at = timezone.now() - timedelta(hours=1)
+        self.session.save(update_fields=('starts_at', 'ends_at'))
         self.client.login(username='training-hr', password='password')
         response = self.client.post('/api/training/', data=json.dumps({'kind': 'complete', 'enrollment_id': str(enrollment.id)}), content_type='application/json')
         self.assertEqual(response.status_code, 409)
