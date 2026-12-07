@@ -287,7 +287,10 @@ class InterviewSchedule(BaseModel):
 
     class Meta:
         ordering = ('starts_at',)
-        constraints = [models.CheckConstraint(condition=models.Q(ends_at__gt=models.F('starts_at')), name='interview_end_after_start')]
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_at__gt=models.F('starts_at')), name='interview_end_after_start'),
+            models.CheckConstraint(condition=models.Q(score__isnull=True) | (models.Q(score__gte=1) & models.Q(score__lte=5)), name='interview_score_range'),
+        ]
 
     def clean(self):
         super().clean()
@@ -319,6 +322,9 @@ class OfferApproval(BaseModel):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
     decision_note = models.TextField(blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(proposed_salary__gt=0), name='candidate_offer_salary_positive')]
 
     def clean(self):
         super().clean()
