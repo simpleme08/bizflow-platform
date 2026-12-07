@@ -158,3 +158,89 @@ class ExternalConnector(BaseModel):
     configuration = models.JSONField(default=dict, blank=True, help_text='Store non-secret connector settings only.')
     is_enabled = models.BooleanField(default=False)
     last_sync_at = models.DateTimeField(null=True, blank=True)
+
+
+
+class EmployeeRelationsCase(BaseModel):
+    class Category(models.TextChoices):
+        GRIEVANCE = 'GRIEVANCE', 'Grievance'
+        DISCIPLINARY = 'DISCIPLINARY', 'Disciplinary'
+        HARASSMENT = 'HARASSMENT', 'Harassment'
+        SAFETY = 'SAFETY', 'Safety'
+        CONFLICT = 'CONFLICT', 'Workplace conflict'
+        OTHER = 'OTHER', 'Other'
+
+    class Priority(models.TextChoices):
+        LOW = 'LOW', 'Low'
+        NORMAL = 'NORMAL', 'Normal'
+        HIGH = 'HIGH', 'High'
+        URGENT = 'URGENT', 'Urgent'
+
+    class Status(models.TextChoices):
+        OPEN = 'OPEN', 'Open'
+        UNDER_REVIEW = 'UNDER_REVIEW', 'Under review'
+        RESOLVED = 'RESOLVED', 'Resolved'
+        CLOSED = 'CLOSED', 'Closed'
+
+    organization = models.ForeignKey('organization.Organization', on_delete=models.PROTECT, related_name='employee_relations_cases')
+    employee = models.ForeignKey('employees.Employee', on_delete=models.PROTECT, related_name='relations_cases')
+    case_number = models.CharField(max_length=32)
+    category = models.CharField(max_length=16, choices=Category.choices)
+    priority = models.CharField(max_length=12, choices=Priority.choices, default=Priority.NORMAL)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.OPEN)
+    summary = models.TextField()
+    opened_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='opened_relations_cases')
+    case_owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='owned_relations_cases')
+    opened_at = models.DateTimeField()
+    closed_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ('-opened_at',)
+        constraints = [models.UniqueConstraint(fields=('organization', 'case_number'), name='unique_relations_case_number_per_org')]
+
+    def clean(self):
+        super().clean()
+        if self.employee_id and self.organization_id != self.employee.organization_id:
+            raise ValidationError({'employee': 'The case employee must belong to the case organization.'})
+        from apps.organization.models import OrganizationMembership
+        for user_id in (self.opened_by_id, self.case_owner_id):
+            if user_id and not OrganizationMembership.objects.filter(organization_id=self.organization_id, user_id=user_id, is_active=True).exists():
+                raise ValidationError('Case owners and openers must have active organization membership.')
+
+
+class EmployeeRelationsCaseAccess(BaseModel):
+    class AccessLevel(models.TextChoices):
+        INVESTIGATOR = 'INVESTIGATOR', 'Investigator'
+        OBSERVER = 'OBSERVER', 'Observer'
+
+    case = models.ForeignKey(EmployeeRelationsCase, on_delete=models.CASCADE, related_name='access_grants')
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='relations_case_access')
+    granted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='granted_relations_case_access')
+    access_level = models.CharField(max_length=16, choices=AccessLevel.choices, default=AccessLevel.INVESTIGATOR)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('case', 'user'), name='unique_relations_case_user_access')]
+
+    def clean(self):
+        super().clean()
+        if self.case_id:
+            from apps.organization.models import OrganizationMembership
+            for user_id in (self.user_id, self.granted_by_id):
+                if user_id and not OrganizationMembership.objects.filter(organization_id=self.case.organization_id, user_id=user_id, is_active=True).exists():
+                    raise ValidationError('Case participants must have active membership in the case organization.')
+
+
+class EmployeeRelationsCaseNote(BaseModel):
+    case = models.ForeignKey(EmployeeRelationsCase, on_delete=models.CASCADE, related_name='notes')
+    author = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='relations_case_notes')
+    body = models.TextField()
+    is_private = models.BooleanField(default=True)
+
+    def clean(self):
+        super().clean()
+        if not self.body.strip():
+            raise ValidationError({'body': 'A case note cannot be empty.'})
+        if self.case_id and self.author_id:
+            from apps.organization.models import OrganizationMembership
+            if not OrganizationMembership.objects.filter(organization_id=self.case.organization_id, user_id=self.author_id, is_active=True).exists():
+                raise ValidationError({'author': 'The note author must have active membership in the case organization.'})
