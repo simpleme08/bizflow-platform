@@ -43,6 +43,7 @@ class Migration(migrations.Migration):
                 ('employee', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='competencies', to='employees.employee')),
                 ('competency', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='employee_competencies', to='training.trainingcompetency')),
                 ('source_enrollment', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='competency_awards', to='training.trainingenrollment')),
+                ('verified_at', models.DateTimeField(blank=True, null=True)),
                 ('verified_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.SET_NULL, related_name='verified_employee_competencies', to=settings.AUTH_USER_MODEL)),
             ],
         ),
