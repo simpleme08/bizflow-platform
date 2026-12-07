@@ -1,10 +1,11 @@
 import uuid
 import django.db.models.deletion
+from django.conf import settings
 from django.db import migrations, models
 
 
 class Migration(migrations.Migration):
-    dependencies = [('operations', '0003_employee_relations_cases')]
+    dependencies = [('operations', '0003_employee_relations_cases'), migrations.swappable_dependency(settings.AUTH_USER_MODEL)]
     operations = [
         migrations.CreateModel(
             name='EmployeeRelationsIntake',
@@ -18,7 +19,7 @@ class Migration(migrations.Migration):
                 ('status', models.CharField(choices=[('NEW', 'New'), ('ACKNOWLEDGED', 'Acknowledged'), ('CONVERTED', 'Converted to case'), ('CLOSED', 'Closed')], default='NEW', max_length=16)),
                 ('submitted_at', models.DateTimeField()),
                 ('acknowledged_at', models.DateTimeField(blank=True, null=True)),
-                ('acknowledged_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='acknowledged_relations_intakes', to='auth.user')),
+                ('acknowledged_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='acknowledged_relations_intakes', to=settings.AUTH_USER_MODEL)),
                 ('converted_case', models.OneToOneField(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='source_intake', to='operations.employeerelationscase')),
                 ('employee', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='relations_intakes', to='employees.employee')),
                 ('organization', models.ForeignKey(on_delete=django.db.models.deletion.PROTECT, related_name='employee_relations_intakes', to='organization.organization')),
