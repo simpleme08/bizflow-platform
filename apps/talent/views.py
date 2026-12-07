@@ -370,6 +370,15 @@ def recruiting_workflow_api(request):
                     item.starts_at = timezone.make_aware(item.starts_at)
                 if timezone.is_naive(item.ends_at):
                     item.ends_at = timezone.make_aware(item.ends_at)
+                if application.stage == JobApplication.Stage.SCREENING:
+                    previous_stage = application.stage
+                    application.stage = JobApplication.Stage.INTERVIEW
+                    application.save(update_fields=('stage', 'updated_at'))
+                    stage_event = ApplicationStageEvent(application=application, from_stage=previous_stage, to_stage=application.stage, changed_by=request.user, note='Interview scheduled')
+                    stage_event.full_clean()
+                    stage_event.save()
+                elif application.stage != JobApplication.Stage.INTERVIEW:
+                    return JsonResponse({'detail': 'An interview can only be scheduled for an application in screening or interview stage.'}, status=409)
                 item.full_clean()
                 item.save()
                 record_audit(organization=org, actor=request.user, action='recruiting.interview.scheduled', entity=item)
@@ -451,7 +460,9 @@ def recruiting_workflow_api(request):
                     return JsonResponse({'detail': 'Record how candidate acceptance was confirmed.'}, status=400)
                 item.status = OfferApproval.Status.ACCEPTED
                 item.decision_note = (item.decision_note + '\n' + note).strip()
-                item.save(update_fields=('status', 'decision_note', 'updated_at'))
+                item.accepted_at = timezone.now()
+                item.full_clean()
+                item.save(update_fields=('status', 'decision_note', 'accepted_at', 'updated_at'))
                 record_audit(organization=org, actor=request.user, action='recruiting.offer.acceptance_recorded', entity=item)
                 return JsonResponse({'id': str(item.id), 'status': item.status})
 
