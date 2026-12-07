@@ -19,6 +19,8 @@ class TrainingCourse(BaseModel):
     learning_objectives = models.TextField(blank=True)
     duration_minutes = models.PositiveIntegerField(default=60)
     mandatory = models.BooleanField(default=False)
+    certificate_valid_days = models.PositiveIntegerField(null=True, blank=True)
+    competencies = models.ManyToManyField('TrainingCompetency', blank=True, related_name='courses')
     instructor = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='training_courses')
     status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
     created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='created_training_courses')
@@ -103,3 +105,60 @@ class TrainingEnrollment(BaseModel):
             raise ValidationError('The session and employee must belong to the same organization.')
         if self.status == self.Status.COMPLETED and not self.completed_at:
             raise ValidationError({'completed_at': 'Completion timestamp is required.'})
+
+
+
+class TrainingCompetency(BaseModel):
+    organization = models.ForeignKey('organization.Organization', on_delete=models.PROTECT, related_name='training_competencies')
+    name = models.CharField(max_length=120)
+    description = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ('name',)
+        constraints = [models.UniqueConstraint(fields=('organization', 'name'), name='unique_training_competency_per_org')]
+
+    def __str__(self):
+        return self.name
+
+
+class EmployeeCompetency(BaseModel):
+    class Proficiency(models.IntegerChoices):
+        AWARENESS = 1, 'Awareness'
+        BASIC = 2, 'Basic'
+        WORKING = 3, 'Working'
+        ADVANCED = 4, 'Advanced'
+        EXPERT = 5, 'Expert'
+
+    employee = models.ForeignKey('employees.Employee', on_delete=models.PROTECT, related_name='competencies')
+    competency = models.ForeignKey(TrainingCompetency, on_delete=models.PROTECT, related_name='employee_competencies')
+    proficiency = models.PositiveSmallIntegerField(choices=Proficiency.choices, default=1)
+    verified_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL, related_name='verified_employee_competencies')
+    verified_at = models.DateTimeField(null=True, blank=True)
+    source_enrollment = models.ForeignKey('TrainingEnrollment', null=True, blank=True, on_delete=models.SET_NULL, related_name='competency_awards')
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('employee', 'competency'), name='unique_employee_competency')]
+
+    def clean(self):
+        super().clean()
+        if self.employee_id and self.competency_id and self.employee.organization_id != self.competency.organization_id:
+            raise ValidationError('The employee and competency must belong to the same organization.')
+
+
+class TrainingCertificate(BaseModel):
+    enrollment = models.OneToOneField('TrainingEnrollment', on_delete=models.PROTECT, related_name='certificate')
+    certificate_number = models.CharField(max_length=40, unique=True)
+    issued_at = models.DateTimeField()
+    expires_at = models.DateTimeField(null=True, blank=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+    revocation_reason = models.CharField(max_length=180, blank=True)
+
+    class Meta:
+        ordering = ('-issued_at',)
+
+    def clean(self):
+        super().clean()
+        if self.enrollment_id and self.enrollment.status != TrainingEnrollment.Status.COMPLETED:
+            raise ValidationError('A certificate can only be issued for a completed enrollment.')
+        if self.expires_at and self.expires_at <= self.issued_at:
+            raise ValidationError({'expires_at': 'Certificate expiry must be after issue time.'})
