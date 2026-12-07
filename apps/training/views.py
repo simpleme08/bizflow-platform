@@ -182,12 +182,13 @@ def training_api(request):
                     return JsonResponse({'detail': 'You may cancel only your own enrollment.'}, status=403)
                 if item.status not in (TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.WAITLISTED, TrainingEnrollment.Status.NOMINATED):
                     return JsonResponse({'detail': 'This enrollment cannot be cancelled.'}, status=409)
+                session = TrainingSession.objects.select_for_update().get(id=item.session_id)
                 was_enrolled = item.status == TrainingEnrollment.Status.ENROLLED
                 item.status = TrainingEnrollment.Status.CANCELLED
                 item.save(update_fields=('status', 'updated_at'))
                 promoted = None
                 if was_enrolled:
-                    promoted = TrainingEnrollment.objects.select_for_update().filter(session=item.session, status=TrainingEnrollment.Status.WAITLISTED).order_by('created_at').first()
+                    promoted = TrainingEnrollment.objects.select_for_update().filter(session=session, status=TrainingEnrollment.Status.WAITLISTED).order_by('created_at').first()
                     if promoted:
                         promoted.status = TrainingEnrollment.Status.ENROLLED
                         promoted.enrolled_at = timezone.now()
