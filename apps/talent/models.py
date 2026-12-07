@@ -66,6 +66,10 @@ class JobApplication(BaseModel):
         super().clean()
         if self.job_id and self.candidate_id and self.job.organization_id != self.candidate.organization_id:
             raise ValidationError('The job and candidate must belong to the same organization.')
+        if self.converted_employee_id and self.job_id and self.converted_employee.organization_id != self.job.organization_id:
+            raise ValidationError('The hired employee must belong to the job organization.')
+        if self.stage == self.Stage.HIRED and not self.converted_employee_id:
+            raise ValidationError({'converted_employee': 'A hired application must link to an employee record.'})
 
 
 class PerformanceCycle(BaseModel):
@@ -322,6 +326,7 @@ class OfferApproval(BaseModel):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
     decision_note = models.TextField(blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
 
     class Meta:
         constraints = [models.CheckConstraint(condition=models.Q(proposed_salary__gt=0), name='candidate_offer_salary_positive')]
