@@ -244,3 +244,37 @@ class EmployeeRelationsCaseNote(BaseModel):
             from apps.organization.models import OrganizationMembership
             if not OrganizationMembership.objects.filter(organization_id=self.case.organization_id, user_id=self.author_id, is_active=True).exists():
                 raise ValidationError({'author': 'The note author must have active membership in the case organization.'})
+
+
+
+class EmployeeRelationsIntake(BaseModel):
+    class Status(models.TextChoices):
+        NEW = 'NEW', 'New'
+        ACKNOWLEDGED = 'ACKNOWLEDGED', 'Acknowledged'
+        CONVERTED = 'CONVERTED', 'Converted to case'
+        CLOSED = 'CLOSED', 'Closed'
+
+    organization = models.ForeignKey('organization.Organization', on_delete=models.PROTECT, related_name='employee_relations_intakes')
+    employee = models.ForeignKey('employees.Employee', on_delete=models.PROTECT, related_name='relations_intakes')
+    category = models.CharField(max_length=16, choices=EmployeeRelationsCase.Category.choices)
+    priority = models.CharField(max_length=12, choices=EmployeeRelationsCase.Priority.choices, default=EmployeeRelationsCase.Priority.NORMAL)
+    summary = models.TextField()
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.NEW)
+    submitted_at = models.DateTimeField()
+    acknowledged_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='acknowledged_relations_intakes')
+    acknowledged_at = models.DateTimeField(null=True, blank=True)
+    converted_case = models.OneToOneField(EmployeeRelationsCase, null=True, blank=True, on_delete=models.PROTECT, related_name='source_intake')
+
+    class Meta:
+        ordering = ('-submitted_at',)
+
+    def clean(self):
+        super().clean()
+        if self.employee_id and self.organization_id != self.employee.organization_id:
+            raise ValidationError({'employee': 'The reporting employee must belong to the intake organization.'})
+        if self.converted_case_id and self.converted_case.organization_id != self.organization_id:
+            raise ValidationError({'converted_case': 'The converted case must belong to the intake organization.'})
+        if self.status == self.Status.ACKNOWLEDGED and (not self.acknowledged_by_id or not self.acknowledged_at):
+            raise ValidationError('Acknowledged reports require an HR actor and timestamp.')
+        if self.status == self.Status.CONVERTED and not self.converted_case_id:
+            raise ValidationError({'converted_case': 'A converted report must be linked to its confidential case.'})
