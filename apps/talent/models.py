@@ -1,6 +1,7 @@
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import models
+from django.utils import timezone
 
 from apps.core.models import BaseModel
 
@@ -234,7 +235,7 @@ class BenefitDependent(BaseModel):
             raise ValidationError('Dependents can only be added to active employee records.')
         if not self.full_name.strip() or not self.relationship.strip():
             raise ValidationError('Dependent name and relationship are required.')
-        if self.birth_date and self.birth_date > __import__('django.utils.timezone', fromlist=['localdate']).localdate():
+        if self.birth_date and self.birth_date > timezone.localdate():
             raise ValidationError({'birth_date': 'Dependent birth date cannot be in the future.'})
 
 
