@@ -12,11 +12,16 @@
     <div class="panel-heading"><h2>Upcoming sessions</h2></div>
     <div id="trainingSessions" class="table-responsive"><p>Loading sessions…</p></div>
   </div>
+  <div class="panel">
+    <div class="panel-heading"><h2>Enrollment and completion records</h2></div>
+    <div id="trainingEnrollments" class="table-responsive"><p>Loading enrollment records…</p></div>
+  </div>
 </section>
 <script>
 (function () {
   const courses = document.getElementById('trainingCourses');
   const sessions = document.getElementById('trainingSessions');
+  const enrollments = document.getElementById('trainingEnrollments');
   function cell(value) { const td = document.createElement('td'); td.textContent = value == null ? '—' : String(value); return td; }
   function table(rows, headers) {
     const table = document.createElement('table'); table.className = 'data-table';
@@ -30,8 +35,9 @@
     .then(function (data) {
       courses.replaceChildren(table(data.courses.map(function (c) { return [c.title, c.category, c.duration_minutes + ' min', c.mandatory ? 'Mandatory' : 'Optional', c.status]; }), ['Course', 'Category', 'Duration', 'Requirement', 'Status']));
       sessions.replaceChildren(table(data.sessions.map(function (s) { return [s.course, new Date(s.starts_at).toLocaleString(), s.enrolled + (s.capacity ? ' / ' + s.capacity : ''), s.delivery_mode, s.location, s.status]; }), ['Course', 'Starts', 'Enrolled', 'Mode', 'Location', 'Status']));
+      enrollments.replaceChildren(table(data.my_enrollments.map(function (e) { return [e.employee, e.course, e.status, e.completed_at ? new Date(e.completed_at).toLocaleDateString() : '—', e.assessment_score || '—', e.certificate_number || '—']; }), ['Employee', 'Course', 'Status', 'Completed', 'Score', 'Certificate']));
     })
-    .catch(function (error) { courses.textContent = error.message; sessions.textContent = error.message; });
+    .catch(function (error) { courses.textContent = error.message; sessions.textContent = error.message; enrollments.textContent = error.message; });
 })();
 </script>
 {% endblock %}
