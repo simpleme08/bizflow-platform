@@ -444,6 +444,15 @@ def performance_workflows_api(request):
             if relationship == PerformanceFeedback.Relationship.SELF:
                 if employee is None or review.employee_id != employee.id:
                     return JsonResponse({'detail': 'You may submit self-feedback only for your own review.'}, status=403)
+            elif membership.has_permission('submit_team_performance_feedback'):
+                if relationship != PerformanceFeedback.Relationship.MANAGER:
+                    return JsonResponse({'detail': 'Managers may submit manager feedback for their direct reports only.'}, status=403)
+                try:
+                    manager_profile = request.user.employee_profile
+                except Employee.DoesNotExist:
+                    manager_profile = None
+                if manager_profile is None or review.employee.manager_id != manager_profile.id:
+                    return JsonResponse({'detail': 'You may submit manager feedback only for your direct reports.'}, status=403)
             elif not can_manage:
                 return JsonResponse({'detail': 'Manager or HR feedback submission access is required.'}, status=403)
             item = PerformanceFeedback(review=review, reviewer=request.user, relationship=relationship, rating=int(payload['rating']), strengths=payload.get('strengths', ''), development_areas=payload.get('development_areas', ''), comments=payload.get('comments', ''), submitted_at=timezone.now())
