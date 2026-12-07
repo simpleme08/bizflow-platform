@@ -290,6 +290,8 @@ class RecruitingWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'record_offer_acceptance', 'offer_id': str(offer.id), 'acceptance_note': 'Candidate confirmed by email'}), content_type='application/json')
         self.assertEqual(response.status_code, 200)
+        offer.refresh_from_db()
+        self.assertIsNotNone(offer.accepted_at)
         self.application.refresh_from_db()
         self.assertEqual(self.application.stage, JobApplication.Stage.OFFER)
         hired_user = get_user_model().objects.create_user(username='hired-candidate', password='password', email=self.candidate.email)
