@@ -64,6 +64,7 @@ def training_api(request):
             'courses': [{'id': str(c.id), 'title': c.title, 'category': c.category, 'description': c.description, 'duration_minutes': c.duration_minutes, 'mandatory': c.mandatory, 'status': c.status, 'competencies': list(c.competencies.values_list('name', flat=True))} for c in courses],
             'sessions': [{'id': str(s.id), 'course_id': str(s.course_id), 'course': s.course.title, 'starts_at': s.starts_at.isoformat(), 'ends_at': s.ends_at.isoformat(), 'capacity': s.capacity, 'enrolled': s.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count(), 'location': s.location, 'delivery_mode': s.delivery_mode, 'status': s.status} for s in sessions],
             'competencies': [{'id': str(c.id), 'name': c.name, 'description': c.description} for c in TrainingCompetency.objects.filter(organization=org)],
+            'nominations': [{'id': str(e.id), 'employee': str(e.employee), 'course': e.session.course.title, 'status': e.status, 'session_id': str(e.session_id)} for e in TrainingEnrollment.objects.filter(session__course__organization=org, status=TrainingEnrollment.Status.NOMINATED).select_related('employee', 'session__course') if can_manage or e.nominated_by_id == request.user.id],
             'my_enrollments': [{'id': str(e.id), 'session_id': str(e.session_id), 'employee': str(e.employee), 'course': e.session.course.title, 'status': e.status, 'completed_at': e.completed_at.isoformat() if e.completed_at else None, 'assessment_score': str(e.assessment_score) if e.assessment_score is not None else None, 'certificate_number': e.certificate.certificate_number if hasattr(e, 'certificate') else None} for e in enrollments],
         })
 
@@ -173,6 +174,27 @@ def training_api(request):
                 item.save(update_fields=('status', 'enrolled_at', 'updated_at'))
                 record_audit(organization=org, actor=request.user, action='training.nomination.decided', entity=item, details={'status': item.status})
             return JsonResponse({'id': str(item.id), 'status': item.status})
+
+        if kind == 'cancel':
+            with transaction.atomic():
+                item = TrainingEnrollment.objects.select_for_update().select_related('session', 'employee').get(id=payload['enrollment_id'], session__course__organization=org)
+                if not membership.has_permission('manage_training') and (not membership.has_permission('view_self_training') or item.employee.user_id != request.user.id):
+                    return JsonResponse({'detail': 'You may cancel only your own enrollment.'}, status=403)
+                if item.status not in (TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.WAITLISTED, TrainingEnrollment.Status.NOMINATED):
+                    return JsonResponse({'detail': 'This enrollment cannot be cancelled.'}, status=409)
+                was_enrolled = item.status == TrainingEnrollment.Status.ENROLLED
+                item.status = TrainingEnrollment.Status.CANCELLED
+                item.save(update_fields=('status', 'updated_at'))
+                promoted = None
+                if was_enrolled:
+                    promoted = TrainingEnrollment.objects.select_for_update().filter(session=item.session, status=TrainingEnrollment.Status.WAITLISTED).order_by('created_at').first()
+                    if promoted:
+                        promoted.status = TrainingEnrollment.Status.ENROLLED
+                        promoted.enrolled_at = timezone.now()
+                        promoted.save(update_fields=('status', 'enrolled_at', 'updated_at'))
+                        record_audit(organization=org, actor=request.user, action='training.enrollment.waitlist_promoted', entity=promoted)
+                record_audit(organization=org, actor=request.user, action='training.enrollment.cancelled', entity=item)
+            return JsonResponse({'id': str(item.id), 'status': item.status, 'promoted_enrollment_id': str(promoted.id) if promoted else None})
 
         if kind == 'complete':
             if not membership.has_permission('manage_training'):
