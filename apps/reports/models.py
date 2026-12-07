@@ -11,6 +11,7 @@ class SavedReportDefinition(BaseModel):
         LEAVE = 'LEAVE', 'Leave'
         PAYROLL = 'PAYROLL', 'Payroll'
 
+    FILTERS = {'start', 'end', 'department_id', 'status'}
     COLUMNS = {
         Dataset.ATTENDANCE: {'employee_number', 'employee_name', 'date', 'status', 'late_minutes', 'overtime_minutes'},
         Dataset.LEAVE: {'employee_number', 'employee_name', 'leave_type', 'start_date', 'end_date', 'total_days', 'status'},
@@ -36,8 +37,8 @@ class SavedReportDefinition(BaseModel):
         allowed = self.COLUMNS.get(self.dataset, set())
         if len(set(self.columns)) != len(self.columns) or any(column not in allowed for column in self.columns):
             raise ValidationError({'columns': 'The selected report contains unsupported or duplicate columns.'})
-        if not isinstance(self.filters, dict):
-            raise ValidationError({'filters': 'Report filters must be an object.'})
+        if not isinstance(self.filters, dict) or set(self.filters) - self.FILTERS:
+            raise ValidationError({'filters': 'Report filters contain unsupported fields.'})
         if self.created_by_id:
             from apps.organization.models import OrganizationMembership
             if not OrganizationMembership.objects.filter(organization_id=self.organization_id, user_id=self.created_by_id, is_active=True).exists():
