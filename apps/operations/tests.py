@@ -457,4 +457,4 @@ class ConfidentialEmployeeRelationsCaseTests(TestCase):
         response = self.client.get('/api/employee-relations/')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.json()['cases']), 1)
-        self.assertEqual(EmployeeRelationsIntake.objects.get(id=intake_id).converted_case_id, case_id)
+        self.assertEqual(str(EmployeeRelationsIntake.objects.get(id=intake_id).converted_case_id), case_id)
