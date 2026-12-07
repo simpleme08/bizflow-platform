@@ -14,7 +14,7 @@ from apps.employees.models import Employee
 from apps.organization.context import current_membership
 from apps.organization.models import OrganizationMembership
 
-from .models import BenefitEnrollment, BenefitPlan, Candidate, EmployeeGoal, JobApplication, JobOpening, OffboardingClearanceEvidence, OffboardingRecord, PerformanceCycle, PerformanceReview
+from .models import BenefitClaim, BenefitDependent, BenefitEnrollment, BenefitPlan, Candidate, EmployeeGoal, JobApplication, JobOpening, OffboardingClearanceEvidence, OffboardingRecord, PerformanceCycle, PerformanceFeedback, PerformanceImprovementPlan, PerformancePlanCheckIn, PerformanceReview
 
 
 def _membership(request):
@@ -111,7 +111,7 @@ def benefits_api(request):
     if request.method == 'GET':
         plans = BenefitPlan.objects.filter(organization=membership.organization)
         enrollments = BenefitEnrollment.objects.filter(employee__organization=membership.organization).select_related('employee', 'plan')
-        return JsonResponse({'plans': [{'id': str(p.id), 'name': p.name, 'provider': p.provider, 'employee_cost': str(p.employee_cost), 'employer_cost': str(p.employer_cost), 'is_active': p.is_active} for p in plans], 'enrollments': [{'id': str(e.id), 'employee': str(e.employee), 'plan': e.plan.name, 'effective_date': e.effective_date.isoformat(), 'status': e.status} for e in enrollments]})
+        return JsonResponse({'plans': [{'id': str(p.id), 'name': p.name, 'provider': p.provider, 'employee_cost': str(p.employee_cost), 'employer_cost': str(p.employer_cost), 'is_active': p.is_active} for p in plans], 'enrollments': [{'id': str(e.id), 'employee': str(e.employee), 'plan': e.plan.name, 'effective_date': e.effective_date.isoformat(), 'status': e.status} for e in enrollments], 'dependents': [{'id': str(d.id), 'employee': str(d.employee), 'name': d.full_name, 'relationship': d.relationship, 'birth_date': d.birth_date.isoformat() if d.birth_date else None, 'is_active': d.is_active} for d in BenefitDependent.objects.filter(employee__organization=membership.organization).select_related('employee')], 'claims': [{'id': str(c.id), 'employee': str(c.employee), 'plan': c.enrollment.plan.name, 'claim_type': c.claim_type, 'amount': str(c.amount), 'status': c.status, 'submitted_at': c.submitted_at.isoformat(), 'reviewed_by': c.reviewed_by.get_username() if c.reviewed_by else None} for c in BenefitClaim.objects.filter(employee__organization=membership.organization).select_related('employee', 'enrollment__plan', 'reviewed_by')]})
     try:
         payload = json.loads(request.body or '{}')
         if payload['kind'] == 'plan':
