@@ -198,6 +198,19 @@ def training_api(request):
                 record_audit(organization=org, actor=request.user, action='training.enrollment.cancelled', entity=item)
             return JsonResponse({'id': str(item.id), 'status': item.status, 'promoted_enrollment_id': str(promoted.id) if promoted else None})
 
+        if kind == 'session_status':
+            if not membership.has_permission('manage_training'):
+                return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
+            with transaction.atomic():
+                session = TrainingSession.objects.select_for_update().get(id=payload['session_id'], course__organization=org)
+                target = payload['status']
+                if session.status != TrainingSession.Status.SCHEDULED or target not in (TrainingSession.Status.COMPLETED, TrainingSession.Status.CANCELLED):
+                    return JsonResponse({'detail': 'This session cannot transition to the requested status.'}, status=409)
+                session.status = target
+                session.save(update_fields=('status', 'updated_at'))
+                record_audit(organization=org, actor=request.user, action='training.session.status_changed', entity=session, details={'status': target})
+            return JsonResponse({'id': str(session.id), 'status': session.status})
+
         if kind == 'complete':
             if not membership.has_permission('manage_training'):
                 return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
@@ -207,6 +220,8 @@ def training_api(request):
                 )
                 if item.status != TrainingEnrollment.Status.ENROLLED:
                     return JsonResponse({'detail': 'Only active enrollments can be completed.'}, status=409)
+                if item.session.status != TrainingSession.Status.COMPLETED and item.session.delivery_mode != 'SELF_PACED':
+                    return JsonResponse({'detail': 'Complete the scheduled session before recording employee completion.'}, status=409)
                 item.status = TrainingEnrollment.Status.COMPLETED
                 item.completed_at = timezone.now()
                 item.attendance_minutes = int(payload.get('attendance_minutes', item.session.course.duration_minutes))
