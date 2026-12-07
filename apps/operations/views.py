@@ -13,6 +13,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_http_methods
 
 from apps.core.services import record_audit
+from apps.employees.models import Employee
 from apps.organization.context import current_membership
 from apps.organization.models import OrganizationMembership
 from .models import ApprovalRequest, Announcement, DocumentAcknowledgement, EmployeeDocument, EmployeeRelationsCase, EmployeeRelationsCaseAccess, EmployeeRelationsCaseNote, ExternalConnector, ProfileChangeRequest, Project, TimesheetEntry
