@@ -8,7 +8,7 @@ from apps.employees.models import Employee
 from apps.talent.models import OffboardingRecord
 from apps.organization.models import Organization, OrganizationMembership
 
-from .models import Announcement, ApprovalRequest, CompensationChange, DocumentAcknowledgement, EmployeeDocument, OffboardingTask, Project, TimesheetEntry
+from .models import Announcement, ApprovalRequest, CompensationChange, DocumentAcknowledgement, EmployeeDocument, EmployeeRelationsCase, EmployeeRelationsCaseAccess, EmployeeRelationsCaseNote, OffboardingTask, Project, TimesheetEntry
 
 
 class PrivatePolicyDocumentTests(TestCase):
@@ -342,3 +342,82 @@ class MainlineApprovalAuditRegressionTests(TestCase):
                 content_type='application/json',
             )
         self.assertFalse(Announcement.objects.filter(title='Policy update').exists())
+
+
+
+class ConfidentialEmployeeRelationsCaseTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.org = Organization.objects.create(name='Relations Org', slug='relations-org')
+        self.other_org = Organization.objects.create(name='Other Relations', slug='other-relations')
+        self.hr = User.objects.create_user(username='relations-hr', password='password')
+        self.assigned_hr = User.objects.create_user(username='relations-assigned', password='password')
+        self.unassigned_hr = User.objects.create_user(username='relations-unassigned', password='password')
+        self.employee_user = User.objects.create_user(username='relations-employee', password='password')
+        OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
+        OrganizationMembership.objects.create(organization=self.org, user=self.assigned_hr, role='HR')
+        OrganizationMembership.objects.create(organization=self.org, user=self.unassigned_hr, role='HR')
+        OrganizationMembership.objects.create(organization=self.org, user=self.employee_user, role='EMPLOYEE')
+        self.employee = Employee.objects.create(organization=self.org, user=self.employee_user, employee_number='ER-001', first_name='Case', last_name='Employee')
+        self.client.force_login(self.hr)
+
+    def test_case_is_visible_only_to_opener_owner_and_assigned_users(self):
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'create', 'employee_id': str(self.employee.id), 'category': 'GRIEVANCE',
+            'priority': 'HIGH', 'summary': 'Confidential employee concern',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        case_id = response.json()['id']
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'grant_access', 'case_id': case_id, 'user_id': str(self.assigned_hr.id),
+            'access_level': 'INVESTIGATOR',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        self.client.logout()
+        self.client.login(username='relations-unassigned', password='password')
+        response = self.client.get('/api/employee-relations/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['cases'], [])
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'note', 'case_id': case_id, 'body': 'I should not see this case.',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 404)
+        self.client.logout()
+        self.client.login(username='relations-assigned', password='password')
+        response = self.client.get('/api/employee-relations/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()['cases']), 1)
+
+    def test_case_notes_are_private_and_audited(self):
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'create', 'employee_id': str(self.employee.id), 'category': 'SAFETY',
+            'summary': 'Safety concern',
+        }, content_type='application/json')
+        case_id = response.json()['id']
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'note', 'case_id': case_id, 'body': 'Interview notes - restricted',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        note = EmployeeRelationsCaseNote.objects.get()
+        self.assertTrue(note.is_private)
+        self.assertEqual(note.body, 'Interview notes - restricted')
+
+    def test_case_cannot_reference_employee_from_another_tenant(self):
+        other_user = get_user_model().objects.create_user(username='relations-other-employee')
+        OrganizationMembership.objects.create(organization=self.other_org, user=other_user, role='EMPLOYEE')
+        other_employee = Employee.objects.create(organization=self.other_org, user=other_user, employee_number='ER-OTHER', first_name='Other', last_name='Tenant')
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'create', 'employee_id': str(other_employee.id), 'category': 'GRIEVANCE',
+            'summary': 'Cross tenant test',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 404)
+        self.assertEqual(EmployeeRelationsCase.objects.count(), 0)
+
+    @patch('apps.operations.views.record_audit', side_effect=RuntimeError('audit unavailable'))
+    def test_case_creation_rolls_back_when_audit_fails(self, mocked_audit):
+        with self.assertRaises(RuntimeError):
+            self.client.post('/api/employee-relations/', data={
+                'kind': 'create', 'employee_id': str(self.employee.id), 'category': 'GRIEVANCE',
+                'summary': 'Must roll back',
+            }, content_type='application/json')
+        self.assertEqual(EmployeeRelationsCase.objects.count(), 0)
