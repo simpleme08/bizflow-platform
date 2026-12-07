@@ -1,3 +1,66 @@
+import json
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
 from django.test import TestCase
 
-# Create your tests here.
+from apps.attendance.models import AttendanceRecord
+from apps.employees.models import Employee
+from apps.organization.models import Organization, OrganizationMembership
+from .models import ReportRun, SavedReportDefinition
+
+
+class SavedReportWorkflowTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.org = Organization.objects.create(name='Reports Org', slug='reports-org')
+        self.hr = User.objects.create_user(username='reports-hr', password='password')
+        self.employee_user = User.objects.create_user(username='reports-employee', password='password')
+        self.admin = User.objects.create_user(username='reports-admin', password='password')
+        OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
+        OrganizationMembership.objects.create(organization=self.org, user=self.employee_user, role='EMPLOYEE')
+        OrganizationMembership.objects.create(organization=self.org, user=self.admin, role='ADMIN')
+        self.employee = Employee.objects.create(organization=self.org, user=self.employee_user, employee_number='RPT-001', first_name='Report', last_name='Employee')
+        AttendanceRecord.objects.create(employee=self.employee, attendance_date=date(2026, 12, 1), clock_in_mode=AttendanceRecord.ClockInMode.UNSCHEDULED, late_minutes=7, overtime_minutes=12)
+
+    def test_report_definition_and_csv_export_are_tenant_scoped(self):
+        self.client.login(username='reports-hr', password='password')
+        response = self.client.post('/api/reports/saved/', data=json.dumps({
+            'name': 'December attendance',
+            'dataset': 'ATTENDANCE',
+            'columns': ['employee_number', 'employee_name', 'date', 'late_minutes'],
+            'filters': {'start': '2026-12-01', 'end': '2026-12-31'},
+            'is_shared': True,
+        }), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        report_id = response.json()['id']
+        response = self.client.post('/api/reports/export/', data=json.dumps({'saved_report_id': report_id}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('text/csv', response['Content-Type'])
+        self.assertIn('RPT-001', response.content.decode('utf-8-sig'))
+        self.assertEqual(ReportRun.objects.get().row_count, 1)
+
+    def test_payroll_report_requires_payroll_permission_even_when_shared(self):
+        report = SavedReportDefinition.objects.create(
+            organization=self.org, created_by=self.hr, name='Payroll detail',
+            dataset=SavedReportDefinition.Dataset.PAYROLL,
+            columns=['employee_number', 'gross_pay', 'net_pay'], filters={}, is_shared=True,
+        )
+        self.client.login(username='reports-admin', password='password')
+        response = self.client.post('/api/reports/export/', data=json.dumps({'saved_report_id': str(report.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+
+    def test_employee_cannot_access_report_builder(self):
+        self.client.login(username='reports-employee', password='password')
+        response = self.client.get('/api/reports/saved/')
+        self.assertEqual(response.status_code, 403)
+
+    def test_invalid_report_columns_are_rejected(self):
+        item = SavedReportDefinition(
+            organization=self.org, created_by=self.hr, name='Bad report',
+            dataset=SavedReportDefinition.Dataset.ATTENDANCE,
+            columns=['bank_account_number'], filters={},
+        )
+        with self.assertRaisesMessage(ValidationError, 'unsupported or duplicate'):
+            item.full_clean()
