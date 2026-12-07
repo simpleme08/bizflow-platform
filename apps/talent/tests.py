@@ -312,3 +312,19 @@ class PerformanceWorkflowExtensionsTests(TestCase):
         plan = PerformanceImprovementPlan(employee=self.employee, cycle=other_cycle, owner=self.hr, title='Cross tenant', objectives='No', start_date=date(2026, 1, 1), end_date=date(2026, 2, 1))
         with self.assertRaisesMessage(ValidationError, 'same organization'):
             plan.full_clean()
+
+
+    def test_manager_can_submit_feedback_for_direct_report_only(self):
+        manager = get_user_model().objects.create_user(username='performance-manager', password='password')
+        OrganizationMembership.objects.create(organization=self.org, user=manager, role='MANAGER')
+        manager_profile = Employee.objects.create(organization=self.org, user=manager, employee_number='PERF-M', first_name='Team', last_name='Manager')
+        self.employee.manager = manager_profile
+        self.employee.save(update_fields=('manager',))
+        self.client.login(username='performance-manager', password='password')
+        response = self.client.post('/api/performance/workflows/', data=json.dumps({'kind': 'feedback', 'review_id': str(self.review.id), 'relationship': 'MANAGER', 'rating': 4, 'comments': 'Good progress'}), content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        other_user = get_user_model().objects.create_user(username='performance-other')
+        other_employee = Employee.objects.create(organization=self.org, user=other_user, employee_number='PERF-002', first_name='Other', last_name='Employee')
+        other_review = PerformanceReview.objects.create(cycle=self.cycle, employee=other_employee, reviewer=self.hr)
+        response = self.client.post('/api/performance/workflows/', data=json.dumps({'kind': 'feedback', 'review_id': str(other_review.id), 'relationship': 'MANAGER', 'rating': 4, 'comments': 'Not my report'}), content_type='application/json')
+        self.assertEqual(response.status_code, 403)
