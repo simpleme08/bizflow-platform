@@ -311,3 +311,95 @@ def offboarding_status(request, record_id):
         return JsonResponse({'detail': 'Employee record not found.'}, status=404)
     except json.JSONDecodeError:
         return JsonResponse({'detail': 'Invalid JSON.'}, status=400)
+
+
+@require_http_methods(['GET', 'POST'])
+def benefits_self_api(request):
+    if not request.user.is_authenticated:
+        return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
+    membership = current_membership(request)
+    if membership is None or not membership.has_permission('view_self_benefits'):
+        return JsonResponse({'detail': 'Employee benefits access is not available.'}, status=403)
+    employee = Employee.objects.filter(user=request.user, organization=membership.organization, is_active=True).first()
+    if employee is None:
+        return JsonResponse({'detail': 'An active employee profile is required.'}, status=403)
+    if request.method == 'GET':
+        enrollments = BenefitEnrollment.objects.filter(employee=employee).select_related('plan')
+        dependents = BenefitDependent.objects.filter(employee=employee)
+        claims = BenefitClaim.objects.filter(employee=employee).select_related('enrollment__plan')
+        return JsonResponse({
+            'enrollments': [{'id': str(e.id), 'plan': e.plan.name, 'effective_date': e.effective_date.isoformat(), 'end_date': e.end_date.isoformat() if e.end_date else None, 'status': e.status} for e in enrollments],
+            'dependents': [{'id': str(d.id), 'name': d.full_name, 'relationship': d.relationship, 'birth_date': d.birth_date.isoformat() if d.birth_date else None} for d in dependents],
+            'claims': [{'id': str(c.id), 'plan': c.enrollment.plan.name, 'claim_type': c.claim_type, 'amount': str(c.amount), 'status': c.status, 'submitted_at': c.submitted_at.isoformat(), 'decision_note': c.decision_note} for c in claims],
+        })
+    try:
+        payload = json.loads(request.body or '{}')
+        if payload.get('kind') == 'dependent':
+            item = BenefitDependent(employee=employee, full_name=payload['full_name'].strip(), relationship=payload['relationship'].strip(), birth_date=date.fromisoformat(payload['birth_date']) if payload.get('birth_date') else None)
+            item.full_clean()
+            with transaction.atomic():
+                item.save()
+                record_audit(organization=membership.organization, actor=request.user, action='benefits.dependent.created', entity=item)
+            return JsonResponse({'id': str(item.id)}, status=201)
+        if payload.get('kind') == 'claim':
+            enrollment = BenefitEnrollment.objects.get(id=payload['enrollment_id'], employee=employee, status=BenefitEnrollment.Status.ENROLLED)
+            today = timezone.localdate()
+            if enrollment.effective_date > today or (enrollment.end_date and enrollment.end_date < today):
+                return JsonResponse({'detail': 'Claims can only be submitted for an active benefit enrollment.'}, status=409)
+            item = BenefitClaim(enrollment=enrollment, employee=employee, claim_type=payload['claim_type'].strip(), amount=payload['amount'], description=payload['description'].strip(), submitted_by=request.user, submitted_at=timezone.now())
+            item.full_clean()
+            with transaction.atomic():
+                item.save()
+                record_audit(organization=membership.organization, actor=request.user, action='benefits.claim.submitted', entity=item)
+            return JsonResponse({'id': str(item.id), 'status': item.status}, status=201)
+        return JsonResponse({'detail': 'Unsupported benefits action.'}, status=400)
+    except (KeyError, ValueError, TypeError, ValidationError, json.JSONDecodeError):
+        return JsonResponse({'detail': 'Provide valid benefits data.'}, status=400)
+    except BenefitEnrollment.DoesNotExist:
+        return JsonResponse({'detail': 'The requested benefit enrollment was not found.'}, status=404)
+    except IntegrityError:
+        return JsonResponse({'detail': 'A conflicting benefits record already exists.'}, status=409)
+
+
+@require_http_methods(['GET', 'POST'])
+def benefit_claim_admin_api(request):
+    membership, error = _require(request, 'manage_benefits')
+    if error:
+        return error
+    org = membership.organization
+    if request.method == 'GET':
+        claims = BenefitClaim.objects.filter(employee__organization=org).select_related('employee', 'enrollment__plan', 'submitted_by', 'reviewed_by')
+        return JsonResponse({'claims': [{'id': str(c.id), 'employee': str(c.employee), 'plan': c.enrollment.plan.name, 'claim_type': c.claim_type, 'amount': str(c.amount), 'status': c.status, 'submitted_by': c.submitted_by.get_username(), 'reviewed_by': c.reviewed_by.get_username() if c.reviewed_by else None, 'decision_note': c.decision_note} for c in claims]})
+    try:
+        payload = json.loads(request.body or '{}')
+        if payload.get('kind') == 'decide':
+            with transaction.atomic():
+                claim = BenefitClaim.objects.select_for_update().get(id=payload['claim_id'], employee__organization=org, status=BenefitClaim.Status.PENDING)
+                decision = payload['decision']
+                if decision not in (BenefitClaim.Status.APPROVED, BenefitClaim.Status.REJECTED):
+                    return JsonResponse({'detail': 'Invalid claim decision.'}, status=400)
+                claim.reviewed_by = request.user
+                claim.status = decision
+                claim.decision_note = str(payload.get('note', '')).strip()
+                claim.decided_at = timezone.now()
+                claim.full_clean()
+                claim.save()
+                record_audit(organization=org, actor=request.user, action='benefits.claim.decided', entity=claim, details={'decision': decision})
+            return JsonResponse({'id': str(claim.id), 'status': claim.status})
+        if payload.get('kind') == 'pay':
+            reference = str(payload.get('payment_reference', '')).strip()
+            if not reference:
+                return JsonResponse({'detail': 'A reconciliation reference is required.'}, status=400)
+            with transaction.atomic():
+                claim = BenefitClaim.objects.select_for_update().get(id=payload['claim_id'], employee__organization=org, status=BenefitClaim.Status.APPROVED)
+                claim.status = BenefitClaim.Status.PAID
+                claim.paid_at = timezone.now()
+                claim.payment_reference = reference[:120]
+                claim.save(update_fields=('status', 'paid_at', 'payment_reference', 'updated_at'))
+                record_audit(organization=org, actor=request.user, action='benefits.claim.payment_recorded', entity=claim, details={'payment_reference': claim.payment_reference})
+            return JsonResponse({'id': str(claim.id), 'status': claim.status})
+        return JsonResponse({'detail': 'Unsupported claim action.'}, status=400)
+    except (KeyError, ValueError, ValidationError, json.JSONDecodeError):
+        return JsonResponse({'detail': 'Provide valid claim data.'}, status=400)
+    except BenefitClaim.DoesNotExist:
+        return JsonResponse({'detail': 'The requested benefit claim was not found.'}, status=404)
