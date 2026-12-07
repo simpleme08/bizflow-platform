@@ -206,6 +206,8 @@ def training_api(request):
                 target = payload['status']
                 if session.status != TrainingSession.Status.SCHEDULED or target not in (TrainingSession.Status.COMPLETED, TrainingSession.Status.CANCELLED):
                     return JsonResponse({'detail': 'This session cannot transition to the requested status.'}, status=409)
+                if target == TrainingSession.Status.COMPLETED and session.delivery_mode != 'SELF_PACED' and session.ends_at > timezone.now():
+                    return JsonResponse({'detail': 'A scheduled session can be completed only after its end time.'}, status=409)
                 session.status = target
                 session.save(update_fields=('status', 'updated_at'))
                 record_audit(organization=org, actor=request.user, action='training.session.status_changed', entity=session, details={'status': target})
