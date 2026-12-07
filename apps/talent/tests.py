@@ -5,6 +5,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.test import TestCase
+from django.utils import timezone
 
 from apps.employees.models import Employee, EmploymentHistory
 from apps.organization.models import Organization, OrganizationMembership
@@ -289,7 +290,16 @@ class RecruitingWorkflowTests(TestCase):
         self.assertEqual(response.status_code, 200)
         response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'record_offer_acceptance', 'offer_id': str(offer.id), 'acceptance_note': 'Candidate confirmed by email'}), content_type='application/json')
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(offer.application.stage, JobApplication.Stage.OFFER)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.stage, JobApplication.Stage.OFFER)
+        hired_user = get_user_model().objects.create_user(username='hired-candidate', password='password', email=self.candidate.email)
+        OrganizationMembership.objects.create(organization=self.org, user=hired_user, role='EMPLOYEE')
+        employee = Employee.objects.create(organization=self.org, user=hired_user, employee_number='HIRE-001', first_name='Alex', last_name='Candidate', work_email=self.candidate.email)
+        response = self.client.post('/api/recruiting/workflow/', data=json.dumps({'kind': 'hire', 'application_id': str(self.application.id), 'employee_id': str(employee.id)}), content_type='application/json')
+        self.assertEqual(response.status_code, 200)
+        self.application.refresh_from_db()
+        self.assertEqual(self.application.stage, JobApplication.Stage.HIRED)
+        self.assertEqual(self.application.converted_employee_id, employee.id)
 
 
 class ProbationReviewWorkflowTests(TestCase):
