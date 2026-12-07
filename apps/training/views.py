@@ -14,7 +14,7 @@ from apps.employees.models import Employee
 from apps.organization.context import current_membership
 from apps.organization.models import OrganizationMembership
 
-from .models import TrainingCourse, TrainingEnrollment, TrainingSession
+from .models import EmployeeCompetency, TrainingCertificate, TrainingCompetency, TrainingCourse, TrainingEnrollment, TrainingSession
 
 
 def _access(request, permission=None):
@@ -63,9 +63,9 @@ def training_api(request):
         if employee:
             enrollments = TrainingEnrollment.objects.filter(employee=employee).select_related('session', 'session__course')
         return JsonResponse({
-            'courses': [{'id': str(c.id), 'title': c.title, 'category': c.category, 'description': c.description, 'duration_minutes': c.duration_minutes, 'mandatory': c.mandatory, 'status': c.status} for c in courses],
+            'courses': [{'id': str(c.id), 'title': c.title, 'category': c.category, 'description': c.description, 'duration_minutes': c.duration_minutes, 'mandatory': c.mandatory, 'status': c.status, 'competencies': list(c.competencies.values_list('name', flat=True))} for c in courses],
             'sessions': [{'id': str(s.id), 'course_id': str(s.course_id), 'course': s.course.title, 'starts_at': s.starts_at.isoformat(), 'ends_at': s.ends_at.isoformat(), 'capacity': s.capacity, 'enrolled': s.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count(), 'location': s.location, 'delivery_mode': s.delivery_mode, 'status': s.status} for s in sessions],
-            'my_enrollments': [{'id': str(e.id), 'session_id': str(e.session_id), 'course': e.session.course.title, 'status': e.status, 'completed_at': e.completed_at.isoformat() if e.completed_at else None, 'assessment_score': str(e.assessment_score) if e.assessment_score is not None else None} for e in enrollments],
+            'competencies': [{'id': str(c.id), 'name': c.name, 'description': c.description} for c in TrainingCompetency.objects.filter(organization=org)],\n            'my_enrollments': [{'id': str(e.id), 'session_id': str(e.session_id), 'course': e.session.course.title, 'status': e.status, 'completed_at': e.completed_at.isoformat() if e.completed_at else None, 'assessment_score': str(e.assessment_score) if e.assessment_score is not None else None, 'certificate_number': e.certificate.certificate_number if hasattr(e, 'certificate') else None} for e in enrollments],
         })
 
     try:
@@ -77,7 +77,7 @@ def training_api(request):
             item = TrainingCourse(
                 organization=org, title=payload['title'].strip(), category=payload.get('category', '').strip(),
                 description=payload.get('description', ''), learning_objectives=payload.get('learning_objectives', ''),
-                duration_minutes=int(payload.get('duration_minutes', 60)), mandatory=bool(payload.get('mandatory', False)),
+                duration_minutes=int(payload.get('duration_minutes', 60)), mandatory=bool(payload.get('mandatory', False)), certificate_valid_days=int(payload['certificate_valid_days']) if payload.get('certificate_valid_days') not in (None, '') else None,
                 status=payload.get('status', TrainingCourse.Status.DRAFT), created_by=request.user,
             )
             item.full_clean()
@@ -86,7 +86,7 @@ def training_api(request):
                 record_audit(organization=org, actor=request.user, action='training.course.created', entity=item)
             return JsonResponse({'id': str(item.id)}, status=201)
 
-        if kind == 'session':
+        if kind == 'competency':\n            if not membership.has_permission('manage_training'):\n                return JsonResponse({'detail': 'Training administrator access required.'}, status=403)\n            item = TrainingCompetency(organization=org, name=payload['name'].strip(), description=payload.get('description', ''))\n            item.full_clean()\n            with transaction.atomic():\n                item.save()\n                record_audit(organization=org, actor=request.user, action='training.competency.created', entity=item)\n            return JsonResponse({'id': str(item.id)}, status=201)\n\n        if kind == 'session':
             if not membership.has_permission('manage_training'):
                 return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
             course = TrainingCourse.objects.get(id=payload['course_id'], organization=org)
@@ -146,14 +146,14 @@ def training_api(request):
                 record_audit(organization=org, actor=request.user, action=f'training.{kind}d', entity=item)
             return JsonResponse({'id': str(item.id), 'status': item.status}, status=201)
 
-        if kind == 'complete':
+        if kind == 'approve':\n            if not membership.has_permission('manage_training'):\n                return JsonResponse({'detail': 'Training administrator access required.'}, status=403)\n            with transaction.atomic():\n                item = TrainingEnrollment.objects.select_for_update().select_related('session').get(id=payload['enrollment_id'], session__course__organization=org, status=TrainingEnrollment.Status.NOMINATED)\n                session = TrainingSession.objects.select_for_update().get(id=item.session_id)\n                occupied = session.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count()\n                item.status = TrainingEnrollment.Status.WAITLISTED if session.capacity and occupied >= session.capacity else TrainingEnrollment.Status.ENROLLED\n                item.enrolled_at = timezone.now() if item.status == TrainingEnrollment.Status.ENROLLED else None\n                item.save(update_fields=('status', 'enrolled_at', 'updated_at'))\n                record_audit(organization=org, actor=request.user, action='training.nomination.decided', entity=item, details={'status': item.status})\n            return JsonResponse({'id': str(item.id), 'status': item.status})\n\n        if kind == 'complete':
             if not membership.has_permission('manage_training'):
                 return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
             with transaction.atomic():
                 item = TrainingEnrollment.objects.select_for_update().select_related('session__course', 'employee').get(
                     id=payload['enrollment_id'], session__course__organization=org,
                 )
-                if item.status not in (TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.NOMINATED):
+                if item.status != TrainingEnrollment.Status.ENROLLED:
                     return JsonResponse({'detail': 'Only active enrollments can be completed.'}, status=409)
                 item.status = TrainingEnrollment.Status.COMPLETED
                 item.completed_at = timezone.now()
