@@ -476,6 +476,7 @@ def recruiting_workflow_api(request):
                 previous = application.stage
                 application.stage = JobApplication.Stage.HIRED
                 application.converted_employee = employee
+                application.full_clean()
                 application.save(update_fields=('stage', 'converted_employee', 'updated_at'))
                 stage_event = ApplicationStageEvent(application=application, from_stage=previous, to_stage=application.stage, changed_by=request.user, note='Linked to employee record')
                 stage_event.full_clean()
