@@ -634,8 +634,6 @@ def benefits_self_api(request):
 
 
 @require_http_methods(['GET', 'POST'])
-
-@require_http_methods(['GET', 'POST'])
 def benefit_claim_admin_api(request):
     membership, error = _require(request, 'manage_benefits')
     if error:
@@ -679,8 +677,6 @@ def benefit_claim_admin_api(request):
     except BenefitClaim.DoesNotExist:
         return JsonResponse({'detail': 'The requested benefit claim was not found.'}, status=404)
 
-
-@require_http_methods(['GET', 'POST'])
 
 @require_http_methods(['GET', 'POST'])
 def performance_workflows_api(request):
@@ -798,5 +794,3 @@ def performance_self_page(request):
     if membership is None or not membership.has_permission('view_self_performance'):
         return JsonResponse({'detail': 'Employee performance access is not available.'}, status=403)
     return render(request, 'performance/self_service.html')
-
-@require_http_methods(['GET', 'POST'])
