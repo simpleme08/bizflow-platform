@@ -122,15 +122,15 @@ class OrganizationMembership(BaseModel):
         SUPER_USER = 'SUPER_USER', 'Super User'
 
     ROLE_PERMISSIONS = {
-        'OWNER': {'view_employees', 'view_attendance', 'manage_organization', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'approve_payroll', 'pay_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_training', 'view_self_training', 'view_interviews'},
-        'SUPER_USER': {'view_employees', 'view_attendance', 'manage_organization', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'approve_payroll', 'pay_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_training', 'view_self_training', 'view_interviews'},
-        'CEO': {'view_employees', 'view_attendance', 'approve_leave', 'view_payroll', 'approve_payroll', 'view_reports', 'view_interviews'},
-        'HR': {'view_attendance', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_training', 'view_self_training', 'view_interviews'},
-        'ADMIN': {'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_training', 'view_self_training', 'view_interviews'},
-        'SME': {'view_employees', 'view_attendance', 'manage_scheduling', 'view_reports', 'view_self_training'},
-        'TEAM_LEADER': {'view_employees', 'view_attendance', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_self_training', 'nominate_training', 'view_interviews'},
-        'MANAGER': {'view_employees', 'view_attendance', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_self_training', 'nominate_training', 'view_interviews'},
-        'EMPLOYEE': {'view_self', 'submit_leave', 'view_self_payroll', 'view_self_training'},
+        'OWNER': {'view_employees', 'view_attendance', 'manage_organization', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'approve_payroll', 'pay_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_training', 'view_self_training', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
+        'SUPER_USER': {'view_employees', 'view_attendance', 'manage_organization', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'approve_payroll', 'pay_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_training', 'view_self_training', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
+        'CEO': {'view_employees', 'view_attendance', 'approve_leave', 'view_payroll', 'approve_payroll', 'view_reports', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
+        'HR': {'view_attendance', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_training', 'view_self_training', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
+        'ADMIN': {'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_training', 'view_self_training', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
+        'SME': {'view_employees', 'view_attendance', 'manage_scheduling', 'view_reports', 'view_self_training', 'view_self_benefits', 'view_self_performance'},
+        'TEAM_LEADER': {'view_employees', 'view_attendance', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_self_training', 'nominate_training', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
+        'MANAGER': {'view_employees', 'view_attendance', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_self_training', 'nominate_training', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
+        'EMPLOYEE': {'view_self', 'submit_leave', 'view_self_payroll', 'view_self_training', 'view_self_benefits', 'view_self_performance'},
     }
 
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, related_name='memberships')
