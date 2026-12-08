@@ -40,8 +40,9 @@ def reports_api(request):
 
     attendance = AttendanceRecord.objects.filter(employee__organization=organization)
     leave = LeaveApplication.objects.filter(employee__organization=organization)
-    payroll = PayrollRecord.objects.filter(employee__organization=organization)
-    periods = PayrollPeriod.objects.filter(organization=organization)
+    can_view_payroll = membership.has_permission('view_payroll')
+    payroll = PayrollRecord.objects.filter(employee__organization=organization) if can_view_payroll else PayrollRecord.objects.none()
+    periods = PayrollPeriod.objects.filter(organization=organization) if can_view_payroll else PayrollPeriod.objects.none()
     if start_date:
         attendance = attendance.filter(attendance_date__gte=start_date)
         leave = leave.filter(start_date__gte=start_date)
@@ -73,14 +74,14 @@ def reports_api(request):
             'approved': leave.filter(status=LeaveApplication.Status.APPROVED).count(),
         },
         'payroll': {
-            'total_records': payroll.count(),
-            'approved': payroll.filter(status=PayrollRecord.Status.APPROVED).count(),
-            'paid': payroll.filter(status=PayrollRecord.Status.PAID).count(),
+            'total_records': payroll.count() if can_view_payroll else None,
+            'approved': payroll.filter(status=PayrollRecord.Status.APPROVED).count() if can_view_payroll else None,
+            'paid': payroll.filter(status=PayrollRecord.Status.PAID).count() if can_view_payroll else None,
         },
         'exceptions': {
             'open_attendance_punches': open_punches,
             'cover_or_unscheduled_attendance': cover_or_unscheduled,
-            'payroll_review_or_blocked_periods': payroll_exceptions,
+            'payroll_review_or_blocked_periods': payroll_exceptions if can_view_payroll else None,
             'billing_attention_required': billing_exception,
         },
     })
