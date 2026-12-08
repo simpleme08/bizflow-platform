@@ -42,6 +42,8 @@ def _filters(raw):
 
 
 def _csv_value(value):
+    if isinstance(value, (int, float, Decimal)):
+        return value
     text = '' if value is None else str(value)
     # Excel and other spreadsheet clients may evaluate formulas after leading whitespace.
     if text.lstrip(' \t\r\n').startswith(('=', '+', '-', '@')):
