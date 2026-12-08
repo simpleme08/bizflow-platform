@@ -387,6 +387,28 @@ class ConfidentialEmployeeRelationsCaseTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.json()['cases']), 1)
 
+    def test_observer_can_read_case_but_cannot_add_notes(self):
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'create', 'employee_id': str(self.employee.id), 'category': 'GRIEVANCE',
+            'summary': 'Observer access case',
+        }, content_type='application/json')
+        case_id = response.json()['id']
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'grant_access', 'case_id': case_id, 'user_id': str(self.assigned_hr.id),
+            'access_level': 'OBSERVER',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        self.client.logout()
+        self.client.login(username='relations-assigned', password='password')
+        response = self.client.get('/api/employee-relations/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()['cases']), 1)
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'note', 'case_id': case_id, 'body': 'Observer should not add notes.',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+        self.assertEqual(EmployeeRelationsCaseNote.objects.count(), 0)
+
     def test_case_notes_are_private_and_audited(self):
         response = self.client.post('/api/employee-relations/', data={
             'kind': 'create', 'employee_id': str(self.employee.id), 'category': 'SAFETY',
