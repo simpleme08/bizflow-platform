@@ -23,7 +23,7 @@
 <section class="e201-section e201-grid" id="familySection">
 <div class="e201-panel"><h2><i class="fas fa-people-roof"></i> Family &amp; Dependents</h2><div class="e201-list" id="familyRecords"></div></div>
 <div class="e201-panel"><h2>Add family member</h2>
-<form class="e201-form" data-section="family">
+<form class="e201-form" data-section="family"><input type="hidden" name="record_id">
 <div class="e201-field"><label>Full name</label><input name="full_name" maxlength="180" required></div>
 <div class="e201-field"><label>Relationship</label><select name="relationship" required><option value="">Select</option><option value="SPOUSE">Spouse</option><option value="CHILD">Child</option><option value="PARENT">Parent</option><option value="SIBLING">Sibling</option><option value="OTHER">Other</option></select></div>
 <div class="e201-field"><label>Date of birth</label><input name="date_of_birth" type="date"></div>
@@ -37,7 +37,7 @@
 <section class="e201-section e201-grid" id="educationSection">
 <div class="e201-panel"><h2><i class="fas fa-graduation-cap"></i> Education</h2><div class="e201-list" id="educationRecords"></div></div>
 <div class="e201-panel"><h2>Add education record</h2>
-<form class="e201-form" data-section="education">
+<form class="e201-form" data-section="education"><input type="hidden" name="record_id">
 <div class="e201-field"><label>Institution</label><input name="institution" maxlength="180" required></div>
 <div class="e201-field"><label>Qualification</label><input name="qualification" maxlength="160" required></div>
 <div class="e201-field"><label>Field of study</label><input name="field_of_study" maxlength="160"></div>
@@ -52,7 +52,7 @@
 <section class="e201-section e201-grid" id="employmentSection">
 <div class="e201-panel"><h2><i class="fas fa-briefcase"></i> Previous Employment</h2><div class="e201-list" id="previous_employmentRecords"></div></div>
 <div class="e201-panel"><h2>Add previous employment</h2>
-<form class="e201-form" data-section="previous_employment">
+<form class="e201-form" data-section="previous_employment"><input type="hidden" name="record_id">
 <div class="e201-field"><label>Employer</label><input name="employer" maxlength="180" required></div>
 <div class="e201-field"><label>Position title</label><input name="position_title" maxlength="160" required></div>
 <div class="e201-field"><label>Start date</label><input name="start_date" type="date"></div>
@@ -65,7 +65,7 @@
 <section class="e201-section e201-grid" id="qualificationSection">
 <div class="e201-panel"><h2><i class="fas fa-certificate"></i> Licenses &amp; Qualifications</h2><div class="e201-list" id="qualificationsRecords"></div></div>
 <div class="e201-panel"><h2>Add qualification</h2>
-<form class="e201-form" data-section="qualifications">
+<form class="e201-form" data-section="qualifications"><input type="hidden" name="record_id">
 <div class="e201-field"><label>Qualification / license</label><input name="name" maxlength="180" required></div>
 <div class="e201-field"><label>Issuing organization</label><input name="issuing_organization" maxlength="180"></div>
 <div class="e201-field"><label>Issue date</label><input name="issue_date" type="date"></div>
@@ -92,14 +92,22 @@
   records.forEach(function(record){
    const card=el('article','e201-record');
    const title=record.full_name||record.institution||record.employer||record.name||'Record';
+   const edit=el('button','', 'Edit');edit.type='button';edit.style.marginRight='6px';edit.addEventListener('click',function(){
+    const form=document.querySelector('form[data-section="'+section+'"]');
+    form.elements.namedItem('record_id').value=record.id;
+    Object.keys(record).forEach(function(key){const field=form.elements.namedItem(key);if(!field)return;if(field.type==='checkbox')field.checked=Boolean(record[key]);else if(!['record_id'].includes(key))field.value=record[key]||'';});
+    form.scrollIntoView({behavior:'smooth',block:'center'});
+    const submit=form.querySelector('button[type="submit"]');submit.textContent='Save changes';
+    status.textContent='Editing '+sectionLabels[section].toLowerCase()+' record. Save the form to update it.';
+   });
    const archive=el('button','', 'Archive');archive.type='button';archive.addEventListener('click',async function(){if(!window.confirm('Archive this record? It will be hidden from the active Employee 201 file.'))return;const response=await fetch(api+section+'/'+record.id+'/',{method:'DELETE',headers:{'X-CSRFToken':csrf,'X-Requested-With':'XMLHttpRequest'}});if(!response.ok){status.textContent='Unable to archive record.';return}await load();});
-   card.append(archive,el('strong','',title));
+   card.append(edit,archive,el('strong','',title));
    const detail=Object.keys(record).filter(k=>!['id','created_at','updated_at','full_name','institution','employer','name'].includes(k)).map(k=>(fieldLabels[k]||k)+': '+displayValue(k,record[k])).join(' · ');
    card.append(el('small','',detail));target.append(card);
   });
  }
  async function load(){const response=await fetch(api,{headers:{'Accept':'application/json'},credentials:'same-origin'});if(!response.ok){status.textContent=response.status===403?'You do not have permission to access Employee 201.':'Unable to load Employee 201 records.';return}const data=await response.json();Object.keys(sectionLabels).forEach(s=>renderSection(s,data.sections[s]||[]));status.textContent='Records are organization-scoped. Changes are audited; archived entries are retained.';}
- document.querySelectorAll('form[data-section]').forEach(function(form){form.addEventListener('submit',async function(event){event.preventDefault();const section=form.dataset.section;const data={};new FormData(form).forEach((value,key)=>{data[key]=value});form.querySelectorAll('input[type=checkbox]').forEach(input=>{data[input.name]=input.checked});Object.keys(data).forEach(k=>{if(data[k]==='')data[k]=null});const button=form.querySelector('button[type=submit]');button.disabled=true;status.textContent='Saving '+sectionLabels[section].toLowerCase()+' record…';try{const response=await fetch(api,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':csrf,'Accept':'application/json'},body:JSON.stringify({section:section,data:data})});const result=await response.json();if(!response.ok){status.textContent=result.detail||'Unable to save record.';return}form.reset();await load();status.textContent=sectionLabels[section]+' record saved.';}catch(e){status.textContent='Network error. Please retry.';}finally{button.disabled=false;}})});
+ document.querySelectorAll('form[data-section]').forEach(function(form){form.addEventListener('submit',async function(event){event.preventDefault();const section=form.dataset.section;const recordId=form.elements.namedItem('record_id').value;const data={};new FormData(form).forEach((value,key)=>{if(key!=='record_id')data[key]=value});form.querySelectorAll('input[type=checkbox]').forEach(input=>{data[input.name]=input.checked});Object.keys(data).forEach(k=>{if(data[k]==='')data[k]=null});const button=form.querySelector('button[type=submit]');button.disabled=true;status.textContent='Saving '+sectionLabels[section].toLowerCase()+' record…';try{const response=await fetch(recordId?api+section+'/'+recordId+'/':api,{method:recordId?'PATCH':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':csrf,'Accept':'application/json'},body:JSON.stringify(recordId?data:{section:section,data:data})});const result=await response.json();if(!response.ok){status.textContent=result.detail||'Unable to save record.';return}form.reset();button.textContent='Add '+sectionLabels[section];await load();status.textContent=sectionLabels[section]+' record saved.';}catch(e){status.textContent='Network error. Please retry.';}finally{button.disabled=false;}})});
  load();
 })();
 </script>
