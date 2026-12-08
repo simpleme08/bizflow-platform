@@ -20,7 +20,7 @@ class Migration(migrations.Migration):
                 ('category', models.CharField(choices=[('GRIEVANCE', 'Grievance'), ('DISCIPLINARY', 'Disciplinary'), ('HARASSMENT', 'Harassment'), ('SAFETY', 'Safety'), ('CONFLICT', 'Workplace conflict'), ('OTHER', 'Other')], max_length=16)),
                 ('priority', models.CharField(choices=[('LOW', 'Low'), ('NORMAL', 'Normal'), ('HIGH', 'High'), ('URGENT', 'Urgent')], default='NORMAL', max_length=12)),
                 ('summary', models.TextField()),
-                ('status', models.CharField(choices=[('NEW', 'New'), ('ACKNOWLEDGED', 'Acknowledged'), ('CONVERTED', 'Converted to case'), ('CLOSED', 'Closed')], default='NEW', max_length=12)),
+                ('status', models.CharField(choices=[('NEW', 'New'), ('ACKNOWLEDGED', 'Acknowledged'), ('CONVERTED', 'Converted to case'), ('CLOSED', 'Closed')], default='NEW', max_length=16)),
                 ('submitted_at', models.DateTimeField()),
                 ('acknowledged_at', models.DateTimeField(blank=True, null=True)),
                 ('acknowledged_by', models.ForeignKey(blank=True, null=True, on_delete=django.db.models.deletion.PROTECT, related_name='acknowledged_relations_intakes', to=settings.AUTH_USER_MODEL)),
