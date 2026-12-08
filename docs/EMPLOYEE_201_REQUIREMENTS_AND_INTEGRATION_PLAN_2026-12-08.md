@@ -94,3 +94,17 @@ Create a dedicated HR-facing Employee 201 dossier, reachable from the employee d
 - Employee 201 foundation: models, migration, tenant-scoped APIs, HR dossier page, create/edit/archive controls, directory link, admin registration, and initial access/validation tests added. Directory filters and final test execution remain outstanding.
 - Automated tests for this new module: added to the branch but not yet executed or verified.
 - Staging deployment and database migrations: not performed.
+
+
+## Learning & Development integration update
+
+The first feature area has now been selectively ported from the consolidated feature branch into this staging integration branch:
+- Tenant-scoped course and competency catalog.
+- Training sessions, employee self-enrollment, manager nominations, HR approval, capacity-aware waitlisting and FIFO promotion.
+- Completion records, competency awards, and certificate issuance metadata.
+- HR/admin and employee-facing training views, tests, and navigation.
+- Role permissions are explicitly extended for training administration, self-service, and manager nomination.
+
+The port is isolated to the new `apps.training` app plus settings, URL registration, role permissions, and shared navigation. It does not copy the feature branch's broad changes to payroll, attendance, operations, reports, or existing talent workflows. Current-head CI is required before this port is considered accepted.
+
+Not included: assessment question banks, downloadable certificate files, reminders, external LMS integrations, or a verified staging user experience.
