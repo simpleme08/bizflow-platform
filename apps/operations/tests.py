@@ -387,6 +387,23 @@ class ConfidentialEmployeeRelationsCaseTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.json()['cases']), 1)
 
+    def test_user_losing_hr_permission_loses_case_access(self):
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'create', 'employee_id': str(self.employee.id), 'category': 'GRIEVANCE',
+            'summary': 'Role change test',
+        }, content_type='application/json')
+        case_id = response.json()['id']
+        membership = OrganizationMembership.objects.get(organization=self.org, user=self.hr)
+        membership.role = OrganizationMembership.Role.EMPLOYEE
+        membership.save(update_fields=('role', 'updated_at'))
+        response = self.client.get('/api/employee-relations/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['cases'], [])
+        response = self.client.post('/api/employee-relations/', data={
+            'kind': 'note', 'case_id': case_id, 'body': 'Former HR access should be denied.',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 403)
+
     def test_observer_can_read_case_but_cannot_add_notes(self):
         response = self.client.post('/api/employee-relations/', data={
             'kind': 'create', 'employee_id': str(self.employee.id), 'category': 'GRIEVANCE',
