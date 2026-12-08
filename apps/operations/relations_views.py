@@ -37,6 +37,13 @@ def employee_relations_report_page(request):
     return render(request, 'operations/employee_relations_report.html')
 
 
+def _bounded_text(value):
+    text = str(value).strip()
+    if not text or len(text) > 10000:
+        raise ValueError('Text is required and must not exceed 10,000 characters.')
+    return text
+
+
 def _case_accessible(case, user):
     return (
         case.opened_by_id == user.id
@@ -118,7 +125,7 @@ def employee_relations_api(request):
             intake = EmployeeRelationsIntake(
                 organization=org, employee=employee, category=payload['category'],
                 priority=payload.get('priority', EmployeeRelationsCase.Priority.NORMAL),
-                summary=str(payload['summary']).strip(), submitted_at=timezone.now(),
+                summary=_bounded_text(payload['summary']), submitted_at=timezone.now(),
             )
             intake.full_clean()
             with transaction.atomic():
@@ -222,7 +229,7 @@ def employee_relations_api(request):
                 if not _can_add_case_note(case, request.user):
                     return JsonResponse({'detail': 'Observer access is read-only.'}, status=403)
                 note = EmployeeRelationsCaseNote(case=case, author=request.user,
-                                                 body=str(payload['body']).strip(), is_private=True)
+                                                 body=_bounded_text(payload['body']), is_private=True)
                 note.full_clean()
                 note.save()
                 record_audit(organization=org, actor=request.user,
