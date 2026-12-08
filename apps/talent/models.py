@@ -57,6 +57,7 @@ class JobApplication(BaseModel):
     applied_at = models.DateTimeField(auto_now_add=True)
     rating = models.PositiveSmallIntegerField(null=True, blank=True)
     feedback = models.TextField(blank=True)
+    converted_employee = models.OneToOneField('employees.Employee', null=True, blank=True, on_delete=models.PROTECT, related_name='hired_application')
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('job', 'candidate'), name='unique_job_candidate_application')]
@@ -65,6 +66,10 @@ class JobApplication(BaseModel):
         super().clean()
         if self.job_id and self.candidate_id and self.job.organization_id != self.candidate.organization_id:
             raise ValidationError('The job and candidate must belong to the same organization.')
+        if self.converted_employee_id and self.job_id and self.converted_employee.organization_id != self.job.organization_id:
+            raise ValidationError('The hired employee must belong to the job organization.')
+        if self.stage == self.Stage.HIRED and not self.converted_employee_id:
+            raise ValidationError({'converted_employee': 'A hired application must link to an employee record.'})
 
 
 class PerformanceCycle(BaseModel):
@@ -215,3 +220,165 @@ class OffboardingClearanceEvidence(BaseModel):
             raise ValidationError({'notes': 'Verification notes are required.'})
         if self.evidence_reference and self.evidence_reference.strip().lower().startswith(('http://', 'https://')):
             raise ValidationError({'evidence_reference': 'Store a private evidence identifier, not a public URL.'})
+
+
+class JobRequisitionApproval(BaseModel):
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Pending'
+        APPROVED = 'APPROVED', 'Approved'
+        REJECTED = 'REJECTED', 'Rejected'
+
+    job = models.OneToOneField(JobOpening, on_delete=models.PROTECT, related_name='requisition_approval')
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='requested_job_requisitions')
+    approved_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='decided_job_requisitions')
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    decision_note = models.TextField(blank=True)
+    decided_at = models.DateTimeField(null=True, blank=True)
+
+    def clean(self):
+        super().clean()
+        if self.approved_by_id and self.approved_by_id == self.requested_by_id:
+            raise ValidationError({'approved_by': 'The requester cannot approve their own job requisition.'})
+        if self.job_id:
+            from apps.organization.models import OrganizationMembership
+            for user_id in (self.requested_by_id, self.approved_by_id):
+                if user_id and not OrganizationMembership.objects.filter(organization_id=self.job.organization_id, user_id=user_id, is_active=True).exists():
+                    raise ValidationError('Requisition actors must have active membership in the job organization.')
+
+
+class ApplicationStageEvent(BaseModel):
+    application = models.ForeignKey(JobApplication, on_delete=models.PROTECT, related_name='stage_events')
+    from_stage = models.CharField(max_length=16, choices=JobApplication.Stage.choices, blank=True)
+    to_stage = models.CharField(max_length=16, choices=JobApplication.Stage.choices)
+    changed_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='application_stage_events')
+    note = models.TextField(blank=True)
+
+    class Meta:
+        ordering = ('created_at', 'id')
+
+    def clean(self):
+        super().clean()
+        if self.application_id and self.changed_by_id:
+            from apps.organization.models import OrganizationMembership
+            if not OrganizationMembership.objects.filter(organization_id=self.application.job.organization_id, user_id=self.changed_by_id, is_active=True).exists():
+                raise ValidationError({'changed_by': 'The actor must have active membership in the application organization.'})
+
+
+class InterviewSchedule(BaseModel):
+    class Status(models.TextChoices):
+        SCHEDULED = 'SCHEDULED', 'Scheduled'
+        COMPLETED = 'COMPLETED', 'Completed'
+        CANCELLED = 'CANCELLED', 'Cancelled'
+
+    class Mode(models.TextChoices):
+        IN_PERSON = 'IN_PERSON', 'In person'
+        VIRTUAL = 'VIRTUAL', 'Virtual'
+        PHONE = 'PHONE', 'Phone'
+
+    application = models.ForeignKey(JobApplication, on_delete=models.PROTECT, related_name='interviews')
+    interviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='candidate_interviews')
+    scheduled_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='scheduled_candidate_interviews')
+    starts_at = models.DateTimeField()
+    ends_at = models.DateTimeField()
+    mode = models.CharField(max_length=12, choices=Mode.choices, default=Mode.IN_PERSON)
+    location = models.CharField(max_length=180, blank=True)
+    meeting_url = models.URLField(blank=True)
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.SCHEDULED)
+    score = models.PositiveSmallIntegerField(null=True, blank=True)
+    evaluation = models.TextField(blank=True)
+    evaluated_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ('starts_at',)
+        constraints = [
+            models.CheckConstraint(condition=models.Q(ends_at__gt=models.F('starts_at')), name='interview_end_after_start'),
+            models.CheckConstraint(condition=models.Q(score__isnull=True) | (models.Q(score__gte=1) & models.Q(score__lte=5)), name='interview_score_range'),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.ends_at <= self.starts_at:
+            raise ValidationError({'ends_at': 'Interview end must be after its start.'})
+        if self.score is not None and self.score > 5:
+            raise ValidationError({'score': 'Interview score must be between 1 and 5.'})
+        if self.application_id:
+            from apps.organization.models import OrganizationMembership
+            interviewer_membership = OrganizationMembership.objects.filter(organization_id=self.application.job.organization_id, user_id=self.interviewer_id, is_active=True).first()
+            if self.interviewer_id and (interviewer_membership is None or interviewer_membership.role not in {'OWNER', 'SUPER_USER', 'CEO', 'HR', 'ADMIN', 'MANAGER', 'TEAM_LEADER'}):
+                raise ValidationError({'interviewer': 'The interviewer must have an eligible role in the application organization.'})
+            if self.scheduled_by_id and not OrganizationMembership.objects.filter(organization_id=self.application.job.organization_id, user_id=self.scheduled_by_id, is_active=True).exists():
+                raise ValidationError({'scheduled_by': 'The scheduler must have active membership in the application organization.'})
+
+
+class OfferApproval(BaseModel):
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Pending approval'
+        APPROVED = 'APPROVED', 'Approved'
+        DECLINED = 'DECLINED', 'Declined'
+        ACCEPTED = 'ACCEPTED', 'Accepted by candidate'
+        WITHDRAWN = 'WITHDRAWN', 'Withdrawn'
+
+    application = models.OneToOneField(JobApplication, on_delete=models.PROTECT, related_name='offer')
+    proposed_salary = models.DecimalField(max_digits=12, decimal_places=2)
+    currency = models.CharField(max_length=3, default='PHP')
+    proposed_start_date = models.DateField()
+    requested_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='requested_candidate_offers')
+    decided_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='decided_candidate_offers')
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    decision_note = models.TextField(blank=True)
+    approved_at = models.DateTimeField(null=True, blank=True)
+    accepted_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.CheckConstraint(condition=models.Q(proposed_salary__gt=0), name='candidate_offer_salary_positive')]
+
+    def clean(self):
+        super().clean()
+        if self.proposed_salary <= 0:
+            raise ValidationError({'proposed_salary': 'Offer salary must be greater than zero.'})
+        if self.decided_by_id and self.decided_by_id == self.requested_by_id:
+            raise ValidationError({'decided_by': 'The offer requester cannot approve their own offer.'})
+        if self.status == self.Status.APPROVED and (not self.decided_by_id or not self.approved_at):
+            raise ValidationError('Approved offers require an independent approver and timestamp.')
+        if self.status == self.Status.DECLINED and not self.decided_by_id:
+            raise ValidationError('Declined offers require a decision maker.')
+        if self.status == self.Status.ACCEPTED and (not self.accepted_at or not self.decision_note.strip()):
+            raise ValidationError('Accepted offers require a recorded acceptance note and timestamp.')
+        if self.application_id:
+            from apps.organization.models import OrganizationMembership
+            for user_id in (self.requested_by_id, self.decided_by_id):
+                if user_id and not OrganizationMembership.objects.filter(organization_id=self.application.job.organization_id, user_id=user_id, is_active=True).exists():
+                    raise ValidationError('Offer actors must have active membership in the application organization.')
+
+
+class ProbationReview(BaseModel):
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Pending'
+        RECOMMEND_REGULARIZATION = 'RECOMMEND_REGULARIZATION', 'Recommend regularization'
+        RECOMMEND_EXTENSION = 'RECOMMEND_EXTENSION', 'Recommend extension'
+        RECOMMEND_SEPARATION = 'RECOMMEND_SEPARATION', 'Recommend separation'
+        DECIDED = 'DECIDED', 'Decision recorded'
+
+    employee = models.ForeignKey('employees.Employee', on_delete=models.PROTECT, related_name='probation_reviews')
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='probation_reviews')
+    due_date = models.DateField()
+    reviewed_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=32, choices=Status.choices, default=Status.PENDING)
+    recommendation = models.CharField(max_length=32, blank=True)
+    notes = models.TextField(blank=True)
+    next_review_date = models.DateField(null=True, blank=True)
+
+    class Meta:
+        ordering = ('due_date',)
+        constraints = [models.UniqueConstraint(fields=('employee', 'due_date'), name='unique_employee_probation_review_date')]
+
+    def clean(self):
+        super().clean()
+        if self.employee_id and self.reviewer_id:
+            from apps.organization.models import OrganizationMembership
+            if not OrganizationMembership.objects.filter(organization_id=self.employee.organization_id, user_id=self.reviewer_id, is_active=True).exists():
+                raise ValidationError({'reviewer': 'The reviewer must have active membership in the employee organization.'})
+        if self.status == self.Status.DECIDED and (not self.reviewed_at or not self.recommendation or not self.notes.strip()):
+            raise ValidationError('A decided probation review requires a timestamp, recommendation and notes.')
+        if self.recommendation == 'EXTEND' and not self.next_review_date:
+            raise ValidationError({'next_review_date': 'An extension requires a new review date.'})
