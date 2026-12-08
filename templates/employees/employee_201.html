@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Employee 201 | BizFlow HRIS</title>
+<link rel="stylesheet" href="/static/adminlte/plugins/fontawesome-free/css/all.min.css">
+<link rel="stylesheet" href="/static/adminlte/dist/css/adminlte.min.css">
+<link rel="stylesheet" href="/static/css/custom.css">
+<style>
+.e201-wrap{max-width:1180px;margin:0 auto;padding:24px 18px 56px}.e201-head{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;flex-wrap:wrap;margin:22px 0}.e201-title{font-size:1.8rem;font-weight:750;margin:4px 0}.e201-sub{color:var(--biz-muted,#64748b)}.e201-grid{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(280px,.9fr);gap:18px}.e201-panel{background:var(--biz-panel,#fff);border:1px solid var(--biz-line,#e2e8f0);border-radius:16px;padding:20px;min-width:0}.e201-panel h2{font-size:1rem;font-weight:700;margin:0 0 16px}.e201-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.e201-field{display:flex;flex-direction:column;gap:5px}.e201-field.full{grid-column:1/-1}.e201-field label{font-size:.78rem;font-weight:650;color:var(--biz-ink,#1e293b)}.e201-field input,.e201-field select,.e201-field textarea{width:100%;border:1px solid var(--biz-line,#cbd5e1);border-radius:9px;padding:9px 10px;background:var(--biz-surface,#fff);color:var(--biz-ink,#1e293b)}.e201-check{display:flex;align-items:center;gap:8px;font-size:.82rem}.e201-actions{grid-column:1/-1;display:flex;justify-content:flex-end}.e201-btn{border:0;border-radius:9px;padding:9px 14px;background:#3158d5;color:#fff;font-weight:650}.e201-btn:disabled{opacity:.55}.e201-list{display:grid;gap:10px}.e201-record{border:1px solid var(--biz-line,#e2e8f0);border-radius:12px;padding:13px}.e201-record strong{display:block;margin-bottom:4px}.e201-record small{color:var(--biz-muted,#64748b)}.e201-record button{float:right;border:1px solid #d97706;background:transparent;color:#b45309;border-radius:8px;padding:4px 8px;font-size:.75rem}.e201-empty{padding:24px;text-align:center;color:var(--biz-muted,#64748b);border:1px dashed var(--biz-line,#cbd5e1);border-radius:12px}.e201-status{font-size:.78rem;color:var(--biz-muted,#64748b);min-height:1.2em}.e201-section{margin-bottom:18px}.e201-section:last-child{margin-bottom:0}@media(max-width:850px){.e201-grid{grid-template-columns:1fr}}@media(max-width:560px){.e201-wrap{padding:16px 12px 36px}.e201-form{grid-template-columns:1fr}.e201-field.full,.e201-actions{grid-column:auto}}
+</style>
+</head>
+<body>
+{% include "partials/app_nav.html" with active_page="people" %}
+<main class="e201-wrap">
+<a class="floot-back" href="/employees/"><i class="fas fa-arrow-left"></i> Back to Employee Directory</a>
+<header class="e201-head">
+<div><div class="floot-eyebrow">Human resources · Confidential employee file</div><h1 class="e201-title">Employee 201</h1><div class="e201-sub">{{ employee.employee_number }} · {{ employee.first_name }} {{ employee.last_name }} · {{ employee.department.name|default:"No department" }}</div></div>
+<span class="floot-status"><i class="fas fa-lock"></i> HR restricted</span>
+</header>
+<div class="e201-status" id="e201Status" role="status" aria-live="polite">Loading employee records…</div>
+
+<section class="e201-section e201-grid" id="familySection">
+<div class="e201-panel"><h2><i class="fas fa-people-roof"></i> Family &amp; Dependents</h2><div class="e201-list" id="familyRecords"></div></div>
+<div class="e201-panel"><h2>Add family member</h2>
+<form class="e201-form" data-section="family"><input type="hidden" name="record_id">
+<div class="e201-field"><label>Full name</label><input name="full_name" maxlength="180" required></div>
+<div class="e201-field"><label>Relationship</label><select name="relationship" required><option value="">Select</option><option value="SPOUSE">Spouse</option><option value="CHILD">Child</option><option value="PARENT">Parent</option><option value="SIBLING">Sibling</option><option value="OTHER">Other</option></select></div>
+<div class="e201-field"><label>Date of birth</label><input name="date_of_birth" type="date"></div>
+<div class="e201-field"><label>Contact number</label><input name="contact_number" maxlength="30"></div>
+<label class="e201-check"><input type="checkbox" name="is_dependent"> Dependent</label>
+<label class="e201-check"><input type="checkbox" name="is_emergency_contact"> Emergency contact</label>
+<div class="e201-actions"><button class="e201-btn" type="submit">Add family member</button></div>
+</form></div>
+</section>
+
+<section class="e201-section e201-grid" id="educationSection">
+<div class="e201-panel"><h2><i class="fas fa-graduation-cap"></i> Education</h2><div class="e201-list" id="educationRecords"></div></div>
+<div class="e201-panel"><h2>Add education record</h2>
+<form class="e201-form" data-section="education"><input type="hidden" name="record_id">
+<div class="e201-field"><label>Institution</label><input name="institution" maxlength="180" required></div>
+<div class="e201-field"><label>Qualification</label><input name="qualification" maxlength="160" required></div>
+<div class="e201-field"><label>Field of study</label><input name="field_of_study" maxlength="160"></div>
+<div class="e201-field"><label>Honors</label><input name="honors" maxlength="160"></div>
+<div class="e201-field"><label>Start date</label><input name="start_date" type="date"></div>
+<div class="e201-field"><label>End date</label><input name="end_date" type="date"></div>
+<div class="e201-field full"><label>Verification</label><select name="verification_status"><option value="UNVERIFIED">Unverified</option><option value="PENDING">Pending</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select></div>
+<div class="e201-actions"><button class="e201-btn" type="submit">Add education</button></div>
+</form></div>
+</section>
+
+<section class="e201-section e201-grid" id="employmentSection">
+<div class="e201-panel"><h2><i class="fas fa-briefcase"></i> Previous Employment</h2><div class="e201-list" id="previous_employmentRecords"></div></div>
+<div class="e201-panel"><h2>Add previous employment</h2>
+<form class="e201-form" data-section="previous_employment"><input type="hidden" name="record_id">
+<div class="e201-field"><label>Employer</label><input name="employer" maxlength="180" required></div>
+<div class="e201-field"><label>Position title</label><input name="position_title" maxlength="160" required></div>
+<div class="e201-field"><label>Start date</label><input name="start_date" type="date"></div>
+<div class="e201-field"><label>End date</label><input name="end_date" type="date"></div>
+<div class="e201-field full"><label>Responsibilities / experience summary</label><textarea name="responsibilities" rows="3"></textarea></div>
+<div class="e201-actions"><button class="e201-btn" type="submit">Add employment</button></div>
+</form></div>
+</section>
+
+<section class="e201-section e201-grid" id="qualificationSection">
+<div class="e201-panel"><h2><i class="fas fa-certificate"></i> Licenses &amp; Qualifications</h2><div class="e201-list" id="qualificationsRecords"></div></div>
+<div class="e201-panel"><h2>Add qualification</h2>
+<form class="e201-form" data-section="qualifications"><input type="hidden" name="record_id">
+<div class="e201-field"><label>Qualification / license</label><input name="name" maxlength="180" required></div>
+<div class="e201-field"><label>Issuing organization</label><input name="issuing_organization" maxlength="180"></div>
+<div class="e201-field"><label>Issue date</label><input name="issue_date" type="date"></div>
+<div class="e201-field"><label>Expiry date</label><input name="expiry_date" type="date"></div>
+<div class="e201-field full"><label>Verification</label><select name="verification_status"><option value="UNVERIFIED">Unverified</option><option value="PENDING">Pending</option><option value="VERIFIED">Verified</option><option value="REJECTED">Rejected</option></select></div>
+<div class="e201-actions"><button class="e201-btn" type="submit">Add qualification</button></div>
+</form></div>
+</section>
+</main>
+<form id="csrfForm" hidden>{% csrf_token %}</form>
+<script>
+(function(){
+ const employeeId="{{ employee.id }}";
+ const api='/api/employees/'+employeeId+'/201/';
+ const status=document.getElementById('e201Status');
+ const csrf=document.querySelector('#csrfForm input[name=csrfmiddlewaretoken]')?.value || '';
+ const sectionLabels={family:'Family & Dependents',education:'Education',previous_employment:'Previous Employment',qualifications:'Qualifications'};
+ const fieldLabels={full_name:'Name',relationship:'Relationship',institution:'Institution',qualification:'Qualification',field_of_study:'Field',honors:'Honors',employer:'Employer',position_title:'Position',responsibilities:'Summary',name:'Credential',issuing_organization:'Issuer',contact_number:'Contact',date_of_birth:'Date of birth',start_date:'Start date',end_date:'End date',issue_date:'Issue date',expiry_date:'Expiry date',verification_status:'Verification',is_dependent:'Dependent',is_emergency_contact:'Emergency contact'};
+ function el(tag,cls,text){const node=document.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
+ function displayValue(key,value){if(typeof value==='boolean')return value?'Yes':'No';if(value===null||value==='')return '—';return String(value)}
+ function renderSection(section,records){
+  const target=document.getElementById(section+'Records');target.replaceChildren();
+  if(!records.length){target.append(el('div','e201-empty','No '+sectionLabels[section].toLowerCase()+' records yet.'));return}
+  records.forEach(function(record){
+   const card=el('article','e201-record');
+   const title=record.full_name||record.institution||record.employer||record.name||'Record';
+   const edit=el('button','', 'Edit');edit.type='button';edit.style.marginRight='6px';edit.addEventListener('click',function(){
+    const form=document.querySelector('form[data-section="'+section+'"]');
+    form.elements.namedItem('record_id').value=record.id;
+    Object.keys(record).forEach(function(key){const field=form.elements.namedItem(key);if(!field)return;if(field.type==='checkbox')field.checked=Boolean(record[key]);else if(!['record_id'].includes(key))field.value=record[key]||'';});
+    form.scrollIntoView({behavior:'smooth',block:'center'});
+    const submit=form.querySelector('button[type="submit"]');submit.textContent='Save changes';
+    status.textContent='Editing '+sectionLabels[section].toLowerCase()+' record. Save the form to update it.';
+   });
+   const archive=el('button','', 'Archive');archive.type='button';archive.addEventListener('click',async function(){if(!window.confirm('Archive this record? It will be hidden from the active Employee 201 file.'))return;const response=await fetch(api+section+'/'+record.id+'/',{method:'DELETE',headers:{'X-CSRFToken':csrf,'X-Requested-With':'XMLHttpRequest'}});if(!response.ok){status.textContent='Unable to archive record.';return}await load();});
+   card.append(edit,archive,el('strong','',title));
+   const detail=Object.keys(record).filter(k=>!['id','created_at','updated_at','full_name','institution','employer','name'].includes(k)).map(k=>(fieldLabels[k]||k)+': '+displayValue(k,record[k])).join(' · ');
+   card.append(el('small','',detail));target.append(card);
+  });
+ }
+ async function load(){const response=await fetch(api,{headers:{'Accept':'application/json'},credentials:'same-origin'});if(!response.ok){status.textContent=response.status===403?'You do not have permission to access Employee 201.':'Unable to load Employee 201 records.';return}const data=await response.json();Object.keys(sectionLabels).forEach(s=>renderSection(s,data.sections[s]||[]));status.textContent='Records are organization-scoped. Changes are audited; archived entries are retained.';}
+ document.querySelectorAll('form[data-section]').forEach(function(form){form.addEventListener('submit',async function(event){event.preventDefault();const section=form.dataset.section;const recordId=form.elements.namedItem('record_id').value;const data={};new FormData(form).forEach((value,key)=>{if(key!=='record_id')data[key]=value});form.querySelectorAll('input[type=checkbox]').forEach(input=>{data[input.name]=input.checked});Object.keys(data).forEach(k=>{if(data[k]==='')data[k]=null});const button=form.querySelector('button[type=submit]');button.disabled=true;status.textContent='Saving '+sectionLabels[section].toLowerCase()+' record…';try{const response=await fetch(recordId?api+section+'/'+recordId+'/':api,{method:recordId?'PATCH':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':csrf,'Accept':'application/json'},body:JSON.stringify(recordId?data:{section:section,data:data})});const result=await response.json();if(!response.ok){status.textContent=result.detail||'Unable to save record.';return}form.reset();button.textContent='Add '+sectionLabels[section];await load();status.textContent=sectionLabels[section]+' record saved.';}catch(e){status.textContent='Network error. Please retry.';}finally{button.disabled=false;}})});
+ load();
+})();
+</script>
+</body></html>

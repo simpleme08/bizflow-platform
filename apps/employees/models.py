@@ -162,3 +162,108 @@ class EmployeeDocument(BaseModel):
         super().clean()
         if self.expiry_date and self.issued_date and self.expiry_date < self.issued_date:
             raise ValidationError('Document expiry date cannot be before issue date.')
+
+
+class EmployeeFamilyMember(BaseModel):
+    class Relationship(models.TextChoices):
+        SPOUSE = 'SPOUSE', 'Spouse'
+        CHILD = 'CHILD', 'Child'
+        PARENT = 'PARENT', 'Parent'
+        SIBLING = 'SIBLING', 'Sibling'
+        OTHER = 'OTHER', 'Other'
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='family_records')
+    full_name = models.CharField(max_length=180)
+    relationship = models.CharField(max_length=20, choices=Relationship.choices)
+    date_of_birth = models.DateField(null=True, blank=True)
+    contact_number = models.CharField(max_length=30, blank=True)
+    is_dependent = models.BooleanField(default=False)
+    is_emergency_contact = models.BooleanField(default=False)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ('relationship', 'full_name')
+        indexes = [models.Index(fields=('employee', 'is_active'), name='emp201_family_emp_idx')]
+
+    def __str__(self):
+        return f'{self.full_name} ({self.relationship})'
+
+
+class EmployeeEducation(BaseModel):
+    class VerificationStatus(models.TextChoices):
+        UNVERIFIED = 'UNVERIFIED', 'Unverified'
+        PENDING = 'PENDING', 'Pending'
+        VERIFIED = 'VERIFIED', 'Verified'
+        REJECTED = 'REJECTED', 'Rejected'
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='education_records')
+    institution = models.CharField(max_length=180)
+    qualification = models.CharField(max_length=160)
+    field_of_study = models.CharField(max_length=160, blank=True)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    honors = models.CharField(max_length=160, blank=True)
+    verification_status = models.CharField(max_length=20, choices=VerificationStatus.choices, default=VerificationStatus.UNVERIFIED)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ('-end_date', 'institution')
+        indexes = [models.Index(fields=('employee', 'is_active'), name='emp201_education_emp_idx')]
+
+    def clean(self):
+        super().clean()
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValidationError({'end_date': 'Education end date cannot be before start date.'})
+
+    def __str__(self):
+        return f'{self.qualification} - {self.institution}'
+
+
+class EmployeePreviousEmployment(BaseModel):
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='previous_employments')
+    employer = models.CharField(max_length=180)
+    position_title = models.CharField(max_length=160)
+    start_date = models.DateField(null=True, blank=True)
+    end_date = models.DateField(null=True, blank=True)
+    responsibilities = models.TextField(blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ('-end_date', 'employer')
+        indexes = [models.Index(fields=('employee', 'is_active'), name='emp201_prior_emp_idx')]
+
+    def clean(self):
+        super().clean()
+        if self.start_date and self.end_date and self.end_date < self.start_date:
+            raise ValidationError({'end_date': 'Previous employment end date cannot be before start date.'})
+
+    def __str__(self):
+        return f'{self.position_title} - {self.employer}'
+
+
+class EmployeeQualification(BaseModel):
+    class VerificationStatus(models.TextChoices):
+        UNVERIFIED = 'UNVERIFIED', 'Unverified'
+        PENDING = 'PENDING', 'Pending'
+        VERIFIED = 'VERIFIED', 'Verified'
+        REJECTED = 'REJECTED', 'Rejected'
+
+    employee = models.ForeignKey(Employee, on_delete=models.PROTECT, related_name='qualifications')
+    name = models.CharField(max_length=180)
+    issuing_organization = models.CharField(max_length=180, blank=True)
+    issue_date = models.DateField(null=True, blank=True)
+    expiry_date = models.DateField(null=True, blank=True)
+    verification_status = models.CharField(max_length=20, choices=VerificationStatus.choices, default=VerificationStatus.UNVERIFIED)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ('expiry_date', 'name')
+        indexes = [models.Index(fields=('employee', 'is_active'), name='emp201_qual_emp_idx')]
+
+    def clean(self):
+        super().clean()
+        if self.issue_date and self.expiry_date and self.expiry_date < self.issue_date:
+            raise ValidationError({'expiry_date': 'Qualification expiry date cannot be before issue date.'})
+
+    def __str__(self):
+        return self.name

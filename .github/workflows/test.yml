@@ -2,9 +2,9 @@ name: Django tests
 
 on:
   push:
-    branches: [main, 'fix/**', 'feat/**', 'hardening/**', 'release/**']
+    branches: [main, 'fix/**', 'feat/**', 'hardening/**', 'release/**', 'integration/**']
   pull_request:
-    branches: [main]
+    branches: [main, 'audit/**', 'integration/**']
 
 jobs:
   test:
