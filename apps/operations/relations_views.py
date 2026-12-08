@@ -45,6 +45,17 @@ def _case_accessible(case, user):
     )
 
 
+def _can_add_case_note(case, user):
+    return (
+        case.opened_by_id == user.id
+        or case.case_owner_id == user.id
+        or case.access_grants.filter(
+            user_id=user.id,
+            access_level=EmployeeRelationsCaseAccess.AccessLevel.INVESTIGATOR,
+        ).exists()
+    )
+
+
 @require_http_methods(['GET', 'POST'])
 def employee_relations_api(request):
     if not request.user.is_authenticated:
@@ -208,6 +219,8 @@ def employee_relations_api(request):
                 case = EmployeeRelationsCase.objects.select_for_update().get(id=payload['case_id'], organization=org)
                 if not _case_accessible(case, request.user):
                     return JsonResponse({'detail': 'You are not assigned to this confidential case.'}, status=404)
+                if not _can_add_case_note(case, request.user):
+                    return JsonResponse({'detail': 'Observer access is read-only.'}, status=403)
                 note = EmployeeRelationsCaseNote(case=case, author=request.user,
                                                  body=str(payload['body']).strip(), is_private=True)
                 note.full_clean()
