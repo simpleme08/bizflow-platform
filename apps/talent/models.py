@@ -382,3 +382,158 @@ class ProbationReview(BaseModel):
             raise ValidationError('A decided probation review requires a timestamp, recommendation and notes.')
         if self.recommendation == 'EXTEND' and not self.next_review_date:
             raise ValidationError({'next_review_date': 'An extension requires a new review date.'})
+
+
+class BenefitDependent(BaseModel):
+    employee = models.ForeignKey('employees.Employee', on_delete=models.PROTECT, related_name='benefit_dependents')
+    full_name = models.CharField(max_length=180)
+    relationship = models.CharField(max_length=40)
+    birth_date = models.DateField(null=True, blank=True)
+    is_active = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ('full_name',)
+
+    def clean(self):
+        super().clean()
+        if self.employee_id and not self.employee.is_active:
+            raise ValidationError('Dependents can only be added to active employee records.')
+        if not self.full_name.strip() or not self.relationship.strip():
+            raise ValidationError('Dependent name and relationship are required.')
+        if self.birth_date and self.birth_date > timezone.localdate():
+            raise ValidationError({'birth_date': 'Dependent birth date cannot be in the future.'})
+
+
+
+class BenefitClaim(BaseModel):
+    class Status(models.TextChoices):
+        PENDING = 'PENDING', 'Pending review'
+        APPROVED = 'APPROVED', 'Approved'
+        REJECTED = 'REJECTED', 'Rejected'
+        PAID = 'PAID', 'Paid'
+        WITHDRAWN = 'WITHDRAWN', 'Withdrawn'
+
+    enrollment = models.ForeignKey(BenefitEnrollment, on_delete=models.PROTECT, related_name='claims')
+    employee = models.ForeignKey('employees.Employee', on_delete=models.PROTECT, related_name='benefit_claims')
+    claim_type = models.CharField(max_length=80)
+    amount = models.DecimalField(max_digits=12, decimal_places=2)
+    description = models.TextField()
+    submitted_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='submitted_benefit_claims')
+    reviewed_by = models.ForeignKey(settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.PROTECT, related_name='reviewed_benefit_claims')
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING)
+    decision_note = models.TextField(blank=True)
+    submitted_at = models.DateTimeField()
+    decided_at = models.DateTimeField(null=True, blank=True)
+    paid_at = models.DateTimeField(null=True, blank=True)
+    payment_reference = models.CharField(max_length=120, blank=True)
+
+    class Meta:
+        ordering = ('-submitted_at',)
+        constraints = [models.CheckConstraint(condition=models.Q(amount__gt=0), name='benefit_claim_amount_positive')]
+
+    def clean(self):
+        super().clean()
+        if self.enrollment_id and self.employee_id and self.enrollment.employee_id != self.employee_id:
+            raise ValidationError('The claim employee must match the benefit enrollment employee.')
+        if self.reviewed_by_id and self.reviewed_by_id == self.submitted_by_id:
+            raise ValidationError({'reviewed_by': 'A claimant cannot review their own benefit claim.'})
+        if self.employee_id and self.submitted_by_id and self.employee.user_id != self.submitted_by_id:
+            raise ValidationError({'submitted_by': 'A benefit claim must be submitted by the employee.'})
+        if self.enrollment_id and self.submitted_at:
+            claim_date = self.submitted_at.date()
+            if self.enrollment.status != BenefitEnrollment.Status.ENROLLED or self.enrollment.effective_date > claim_date or (self.enrollment.end_date and self.enrollment.end_date < claim_date):
+                raise ValidationError({'enrollment': 'A claim requires an active benefit enrollment on the submission date.'})
+        if self.status in (self.Status.APPROVED, self.Status.REJECTED) and (not self.reviewed_by_id or not self.decided_at):
+            raise ValidationError('A claim decision requires a reviewer and decision timestamp.')
+        if self.status == self.Status.PAID and (not self.paid_at or not self.payment_reference.strip()):
+            raise ValidationError('A paid claim requires a payment timestamp and reconciliation reference.')
+
+
+
+class PerformanceFeedback(BaseModel):
+    class Relationship(models.TextChoices):
+        SELF = 'SELF', 'Self'
+        MANAGER = 'MANAGER', 'Manager'
+        PEER = 'PEER', 'Peer'
+        DIRECT_REPORT = 'DIRECT_REPORT', 'Direct report'
+
+    review = models.ForeignKey(PerformanceReview, on_delete=models.CASCADE, related_name='feedback_entries')
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='performance_feedback_given')
+    relationship = models.CharField(max_length=16, choices=Relationship.choices)
+    rating = models.PositiveSmallIntegerField()
+    strengths = models.TextField(blank=True)
+    development_areas = models.TextField(blank=True)
+    comments = models.TextField(blank=True)
+    submitted_at = models.DateTimeField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=('review', 'reviewer'), name='unique_review_feedback_reviewer'),
+            models.CheckConstraint(condition=models.Q(rating__gte=1, rating__lte=5), name='performance_feedback_rating_range'),
+        ]
+
+    def clean(self):
+        super().clean()
+        if self.review_id and self.reviewer_id:
+            from apps.organization.models import OrganizationMembership
+            if not OrganizationMembership.objects.filter(organization_id=self.review.employee.organization_id, user_id=self.reviewer_id, is_active=True).exists():
+                raise ValidationError({'reviewer': 'The reviewer must have active membership in the employee organization.'})
+            if self.relationship == self.Relationship.SELF and self.review.employee.user_id != self.reviewer_id:
+                raise ValidationError({'relationship': 'Self feedback must be submitted by the employee.'})
+            if self.relationship != self.Relationship.SELF and self.review.employee.user_id == self.reviewer_id:
+                raise ValidationError({'relationship': 'The employee must use the self relationship for their own feedback.'})
+
+
+
+class PerformanceImprovementPlan(BaseModel):
+    class Status(models.TextChoices):
+        DRAFT = 'DRAFT', 'Draft'
+        ACTIVE = 'ACTIVE', 'Active'
+        COMPLETED = 'COMPLETED', 'Completed'
+        CANCELLED = 'CANCELLED', 'Cancelled'
+
+    employee = models.ForeignKey('employees.Employee', on_delete=models.PROTECT, related_name='improvement_plans')
+    cycle = models.ForeignKey(PerformanceCycle, null=True, blank=True, on_delete=models.SET_NULL, related_name='improvement_plans')
+    owner = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='owned_improvement_plans')
+    title = models.CharField(max_length=180)
+    objectives = models.TextField()
+    start_date = models.DateField()
+    end_date = models.DateField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.DRAFT)
+
+    class Meta:
+        ordering = ('-start_date',)
+
+    def clean(self):
+        super().clean()
+        if self.end_date < self.start_date:
+            raise ValidationError({'end_date': 'The plan end date must not precede its start date.'})
+        if self.employee_id and self.cycle_id and self.employee.organization_id != self.cycle.organization_id:
+            raise ValidationError('The employee and performance cycle must belong to the same organization.')
+        if self.employee_id and self.owner_id:
+            from apps.organization.models import OrganizationMembership
+            if not OrganizationMembership.objects.filter(organization_id=self.employee.organization_id, user_id=self.owner_id, is_active=True).exists():
+                raise ValidationError({'owner': 'The plan owner must have active membership in the employee organization.'})
+
+
+
+class PerformancePlanCheckIn(BaseModel):
+    plan = models.ForeignKey(PerformanceImprovementPlan, on_delete=models.CASCADE, related_name='check_ins')
+    reviewer = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='performance_plan_check_ins')
+    check_in_date = models.DateField()
+    progress = models.PositiveSmallIntegerField()
+    notes = models.TextField()
+
+    class Meta:
+        ordering = ('-check_in_date',)
+        constraints = [models.CheckConstraint(condition=models.Q(progress__lte=100), name='performance_plan_progress_range')]
+
+    def clean(self):
+        super().clean()
+        if self.progress > 100:
+            raise ValidationError({'progress': 'Progress cannot exceed 100 percent.'})
+        if self.plan_id and self.reviewer_id:
+            from apps.organization.models import OrganizationMembership
+            if not OrganizationMembership.objects.filter(organization_id=self.plan.employee.organization_id, user_id=self.reviewer_id, is_active=True).exists():
+                raise ValidationError({'reviewer': 'The reviewer must have active membership in the employee organization.'})
+
