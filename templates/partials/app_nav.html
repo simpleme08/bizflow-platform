@@ -18,6 +18,10 @@
     <a href="/training/" data-permission="manage_training,view_self_training,nominate_training" {% if active_page == "training" %}aria-current="page" class="active"{% endif %}>Learning</a>
       <a href="/training/" data-permission="manage_training,view_self_training,nominate_training" {% if active_page == "training" %}aria-current="page" class="active"{% endif %}>Learning</a>
       <a href="/talent/" data-permission="manage_employees" {% if active_page == "talent" %}aria-current="page" class="active"{% endif %}>Talent</a>
+    <a href="/benefits/me/" data-permission="view_self_benefits" {% if active_page == "benefits" %}aria-current="page" class="active"{% endif %}>My Benefits</a>
+    <a href="/performance/me/" data-permission="view_self_performance" {% if active_page == "performance" %}aria-current="page" class="active"{% endif %}>My Performance</a>
+      <a href="/benefits/me/" data-permission="view_self_benefits" {% if active_page == "benefits" %}aria-current="page" class="active"{% endif %}>My Benefits</a>
+      <a href="/performance/me/" data-permission="view_self_performance" {% if active_page == "performance" %}aria-current="page" class="active"{% endif %}>My Performance</a>
     <a href="/my-interviews/" data-permission="view_interviews" {% if active_page == "my-interviews" %}aria-current="page" class="active"{% endif %}>My Interviews</a>
       <a href="/my-interviews/" data-permission="view_interviews" {% if active_page == "my-interviews" %}aria-current="page" class="active"{% endif %}>My Interviews</a>
       <a href="/operations/" data-permission="manage_employees" {% if active_page == "operations" %}aria-current="page" class="active"{% endif %}>HR Ops</a>
