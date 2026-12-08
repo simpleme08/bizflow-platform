@@ -8,6 +8,7 @@ from apps.attendance.views import attendance_page, attendance_logs, clock_action
 from apps.attendance.private_media_views import attendance_proof
 from apps.employees.views import employee_directory, employee_directory_page, employee_lifecycle_api, employee_profile_api
 from apps.employees.private_media_views import employee_document_file as private_employee_document_file
+from apps.employees.employee_201_views import employee_201_api, employee_201_page, employee_201_record_api
 from apps.organization.views import current_user
 from apps.organization.subscription_views import subscription_api
 from apps.organization.billing_views import billing_cancel, billing_change_plan, billing_checkout, billing_invoices, paymongo_webhook, billing_page
@@ -34,7 +35,7 @@ from apps.operations.private_media_views import employee_document_file
 urlpatterns = [
     path('health/', health, name='health'), path('ready/', readiness, name='readiness'),
     path('admin/', admin.site.urls), path('', website, name='website'), path('workspace/', dashboard_page, name='workspace'),
-    path('employees/', employee_directory_page, name='employees-page'), path('attendance/', attendance_page, name='attendance-page'), path('clock/', clock_page, name='clock-page'),
+    path('employees/', employee_directory_page, name='employees-page'), path('employees/<uuid:employee_id>/201/', employee_201_page, name='employee-201-page'), path('attendance/', attendance_page, name='attendance-page'), path('clock/', clock_page, name='clock-page'),
     path('clock/login/', clock_login, name='clock-login'), path('signup/', signup, name='signup'), path('verify-email/<str:token>/', verify_email, name='verify-email'), path('clock/action/', clock_action, name='clock-action'), path('login/', login_page, name='login'),
     path('password-reset/', auth_views.PasswordResetView.as_view(template_name='registration/password_reset_form.html', email_template_name='registration/password_reset_email.html', subject_template_name='registration/password_reset_subject.txt', success_url='/password-reset/done/'), name='password_reset'),
     path('password-reset/done/', auth_views.PasswordResetDoneView.as_view(template_name='registration/password_reset_done.html'), name='password_reset_done'),
