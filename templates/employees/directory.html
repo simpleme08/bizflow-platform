@@ -6,16 +6,32 @@
 <link rel="stylesheet" href="/static/adminlte/plugins/fontawesome-free/css/all.min.css">
 <link rel="stylesheet" href="/static/adminlte/dist/css/adminlte.min.css">
 <link rel="stylesheet" href="/static/css/custom.css">
+<style>
+.people-table-wrap{overflow-x:auto}.people-table{width:100%;min-width:820px;border-collapse:collapse}.people-table th,.people-table td{padding:13px 16px;border-bottom:1px solid var(--biz-line);text-align:left}.people-table th{font-size:.7rem;text-transform:uppercase;letter-spacing:.06em;color:var(--biz-muted)}.people-table td{font-size:.85rem}.people-table tbody tr:hover{background:var(--biz-surface)}.e201-link{display:inline-flex;align-items:center;gap:7px;padding:7px 10px;border:1px solid var(--biz-line);border-radius:8px;color:var(--biz-primary,#3158d5);font-weight:650;text-decoration:none;white-space:nowrap}.e201-link:hover{text-decoration:none;background:var(--biz-surface)}
+</style>
 </head>
 <body>
 {% include "partials/app_nav.html" with active_page="people" %}
 <main class="floot-shell">
 <a class="floot-back" href="{{ workspace_url }}"><i class="fas fa-arrow-left"></i> Back to workspace</a>
-<section class="floot-hero"><div><div class="floot-eyebrow">People operations</div><h1>Employee Directory</h1><p class="page-subtitle">People and active assignments in your organization.</p></div><span class="floot-status"><i class="fas fa-users"></i> Workforce</span></section>
-<section class="floot-panel" style="padding:0"><div style="padding:18px 20px;border-bottom:1px solid var(--biz-line);display:flex;justify-content:space-between;gap:12px;align-items:center"><strong>Active workforce</strong><span class="text-muted" style="font-size:.65rem">Organization-scoped records</span></div><div style="overflow-x:auto"><table class="table table-hover mb-0"><thead><tr><th>Name</th><th>Employee #</th><th>Department</th><th>Position</th><th>Status</th><th>Shift / Client</th></tr></thead><tbody id="employees"><tr><td colspan="6" class="floot-empty">Loading employees…</td></tr></tbody></table></div></section>
+<section class="floot-hero"><div><div class="floot-eyebrow">People operations</div><h1>Employee Directory</h1><p class="page-subtitle">Organization-scoped employee records and active assignments.</p></div><span class="floot-status"><i class="fas fa-users"></i> Workforce</span></section>
+<section class="floot-panel" style="padding:0">
+<div style="padding:18px 20px;border-bottom:1px solid var(--biz-line);display:flex;justify-content:space-between;gap:12px;align-items:center"><strong>Active workforce</strong><span class="text-muted" style="font-size:.7rem">Employee 201 files are HR-restricted</span></div>
+<div class="people-table-wrap"><table class="people-table"><thead><tr><th>Name</th><th>Employee #</th><th>Department</th><th>Position</th><th>Employment type</th><th>Shift / Client</th><th>HR file</th></tr></thead><tbody id="employees"><tr><td colspan="7" class="floot-empty">Loading employees…</td></tr></tbody></table></div>
+</section>
 </main>
 <script>
-async function loadEmployees(){const response=await fetch('/api/employees/');if(!response.ok){window.location.href='/login/';return}const data=await response.json();const target=document.getElementById('employees');if(!data.employees.length){target.innerHTML='<tr><td colspan="6"><div class="floot-empty"><strong style="display:block;color:var(--biz-ink);margin-bottom:5px">No employees yet</strong>Add your first employee in the admin panel to populate this directory.</div></td></tr>';return}target.innerHTML=data.employees.map(employee=>'<tr><td><strong>'+employee.name+'</strong></td><td>'+employee.employee_number+'</td><td>'+(employee.department||'—')+'</td><td>'+(employee.position||'—')+'</td><td><span class="floot-status">'+(employee.employment_type||'—')+'</span></td><td>'+(employee.assignments.length?employee.assignments.map(a=>a.shift+(a.client?' / '+a.client:'')).join('; '):'—')+'</td></tr>').join('')}
+async function loadEmployees(){
+ const response=await fetch('/api/employees/',{headers:{'Accept':'application/json'},credentials:'same-origin'});
+ if(!response.ok){if(response.status===401||response.status===403){window.location.href='/login/';return}const target=document.getElementById('employees');target.replaceChildren();const row=document.createElement('tr');const cell=document.createElement('td');cell.colSpan=7;cell.className='floot-empty';cell.textContent='Unable to load the employee directory.';row.append(cell);target.append(row);return}
+ const data=await response.json();const target=document.getElementById('employees');target.replaceChildren();
+ if(!data.employees.length){const row=document.createElement('tr');const cell=document.createElement('td');cell.colSpan=7;cell.className='floot-empty';cell.textContent='No active employees found in this organization.';row.append(cell);target.append(row);return}
+ data.employees.forEach(function(employee){
+  const row=document.createElement('tr');
+  [employee.name,employee.employee_number,employee.department||'—',employee.position||'—',employee.employment_type||'—',employee.assignments.length?employee.assignments.map(a=>a.shift+(a.client?' / '+a.client:'')).join('; '):'—'].forEach(function(value){const cell=document.createElement('td');cell.textContent=value;row.append(cell)});
+  const actionCell=document.createElement('td');const link=document.createElement('a');link.className='e201-link';link.href='/employees/'+encodeURIComponent(employee.id)+'/201/';link.append(document.createTextNode('Open 201 '));const icon=document.createElement('i');icon.className='fas fa-arrow-up-right-from-square';icon.setAttribute('aria-hidden','true');link.append(icon);actionCell.append(link);row.append(actionCell);target.append(row);
+ });
+}
 loadEmployees();
 </script>
 </body></html>
