@@ -128,8 +128,8 @@ class OrganizationMembership(BaseModel):
         'HR': {'view_attendance', 'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_payroll', 'manage_payroll', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_training', 'view_self_training', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
         'ADMIN': {'manage_users', 'manage_employees', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_reports', 'manage_recruiting', 'manage_performance', 'manage_benefits', 'manage_offboarding', 'manage_training', 'view_self_training', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
         'SME': {'view_employees', 'view_attendance', 'manage_scheduling', 'view_reports', 'view_self_training', 'view_self_benefits', 'view_self_performance'},
-        'TEAM_LEADER': {'view_employees', 'view_attendance', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_self_training', 'nominate_training', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
-        'MANAGER': {'view_employees', 'view_attendance', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_self_training', 'nominate_training', 'view_interviews', 'view_self_benefits', 'view_self_performance'},
+        'TEAM_LEADER': {'view_employees', 'view_attendance', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_self_training', 'nominate_training', 'view_interviews', 'view_self_benefits', 'view_self_performance', 'submit_team_performance_feedback'},
+        'MANAGER': {'view_employees', 'view_attendance', 'manage_attendance', 'manage_scheduling', 'approve_leave', 'view_self_training', 'nominate_training', 'view_interviews', 'view_self_benefits', 'view_self_performance', 'submit_team_performance_feedback'},
         'EMPLOYEE': {'view_self', 'submit_leave', 'view_self_payroll', 'view_self_training', 'view_self_benefits', 'view_self_performance'},
     }
 
