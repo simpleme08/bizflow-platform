@@ -91,6 +91,6 @@ Create a dedicated HR-facing Employee 201 dossier, reachable from the employee d
 
 - Branch creation from the staging audit branch: completed.
 - Repository baseline inspection: completed for employee models, views, URL routing, admin, directory template, and employee tests.
-- Employee 201 foundation: models, migration, tenant-scoped APIs, HR dossier page, directory link, admin registration, and initial access/validation tests added. Inline edit UI, directory filters, and test execution remain outstanding.
+- Employee 201 foundation: models, migration, tenant-scoped APIs, HR dossier page, create/edit/archive controls, directory link, admin registration, and initial access/validation tests added. Directory filters and final test execution remain outstanding.
 - Automated tests for this new module: added to the branch but not yet executed or verified.
 - Staging deployment and database migrations: not performed.
