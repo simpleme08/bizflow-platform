@@ -75,7 +75,7 @@ def employee_relations_api(request):
         cases = EmployeeRelationsCase.objects.filter(organization=org).filter(
             Q(opened_by=request.user) | Q(case_owner=request.user) |
             Q(access_grants__user=request.user)
-        ).distinct().select_related('employee', 'opened_by', 'case_owner').prefetch_related('notes__author', 'access_grants__user')
+        ).distinct().select_related('employee', 'opened_by', 'case_owner').prefetch_related('notes__author', 'access_grants__user') if membership.has_permission('manage_employee_relations') else EmployeeRelationsCase.objects.none()
         my_reports = EmployeeRelationsIntake.objects.filter(
             employee__user=request.user, organization=org
         ) if membership.has_permission('report_employee_relations') else EmployeeRelationsIntake.objects.none()
@@ -135,7 +135,7 @@ def employee_relations_api(request):
                              details={'category': intake.category})
             return JsonResponse({'id': str(intake.id), 'status': intake.status}, status=201)
 
-        if kind in {'acknowledge_intake', 'convert_intake', 'create'} and not membership.has_permission('manage_employee_relations'):
+        if kind in {'acknowledge_intake', 'convert_intake', 'create', 'grant_access', 'note', 'status'} and not membership.has_permission('manage_employee_relations'):
             return JsonResponse({'detail': 'Employee relations administrator access is required.'}, status=403)
 
         if kind == 'acknowledge_intake':
