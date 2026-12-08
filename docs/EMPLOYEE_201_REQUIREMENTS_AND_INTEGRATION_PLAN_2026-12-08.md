@@ -1,7 +1,7 @@
 # BizFlow staging integration and Employee 201 plan
 
 **Date:** 2026-12-08  
-**Status:** Draft integration plan; implementation and verification remain in progress.  
+**Status:** Draft integration; Employee 201 foundation implemented, with UI editing and full verification still outstanding.  
 **Target:** `audit/leave-authorization-hardening-2026-11-24` (staging integration only).  
 **Explicit exclusions:** No merge to `main`; no production deployment; no production data or secret changes.
 
@@ -58,13 +58,13 @@ Create a dedicated HR-facing Employee 201 dossier, reachable from the employee d
 
 ## 4. Proposed implementation sequence
 
-1. Add structured Employee 201 models for family/dependent records, education, previous employment, and qualifications, each linked to the existing Employee record.
-2. Add migration(s) with appropriate indexes, constraints, date validation, and safe nullable defaults. Do not alter or rewrite existing employee history.
-3. Add tenant-scoped read/write APIs with explicit `manage_employees` authorization for HR maintenance and narrowly scoped self-service reads.
-4. Add an HR Employee 201 dossier page with sections, record tables, clear empty/loading/error/permission-denied states, and responsive behavior.
-5. Link directory rows to the dossier and add search/filter for employee number, name, department, position, and status.
+1. [x] Add structured Employee 201 models for family/dependent records, education, previous employment, and qualifications, each linked to the existing Employee record.
+2. [x] Add a new migration with employee indexes, date validation in model clean methods, and nullable defaults where appropriate. Do not alter or rewrite existing employee history.
+3. [x] Add tenant-scoped HR-only read/create/update/archive APIs guarded by `manage_employees`; self-service and general directory viewers are denied.
+4. [x] Add an HR Employee 201 dossier page with family, education, previous employment, and qualifications sections, create forms, archive controls, and loading/error/empty states. Inline editing remains to be added.
+5. [x] Link directory rows to the Employee 201 dossier using safe DOM text rendering. Directory search/filter remains outstanding.
 6. Extend admin registration only where it is useful; keep sensitive sections out of broad list displays and search indexes.
-7. Add tests for HR CRUD, employee self-read, manager/SME denial, cross-tenant denial, malformed inputs, invalid date ranges, audit rollback, and private-document authorization.
+7. [ ] Add and execute tests for HR CRUD, employee self-read, manager/SME denial, cross-tenant denial, malformed inputs, invalid date ranges, audit rollback, and private-document authorization. Initial Employee 201 regression tests have been added; CI result is pending.
 8. Add privacy/data-retention guidance and document export only after export authorization and redaction rules are tested.
 
 ## 5. Acceptance criteria
@@ -91,6 +91,6 @@ Create a dedicated HR-facing Employee 201 dossier, reachable from the employee d
 
 - Branch creation from the staging audit branch: completed.
 - Repository baseline inspection: completed for employee models, views, URL routing, admin, directory template, and employee tests.
-- Employee 201 implementation: not yet complete.
-- Automated tests for this new module: not yet run.
+- Employee 201 foundation: models, migration, tenant-scoped APIs, HR dossier page, directory link, admin registration, and initial access/validation tests added. Inline edit UI, directory filters, and test execution remain outstanding.
+- Automated tests for this new module: added to the branch but not yet executed or verified.
 - Staging deployment and database migrations: not performed.
