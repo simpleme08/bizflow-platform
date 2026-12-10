@@ -51,7 +51,7 @@ else:
         def _save(self, name, content):
             started = perf_counter()
             size = getattr(content, 'size', None)
-            saved_name = super()._save(name, content)
+            saved_name = super()._save(_unique_proof_name(name), content)
             logger.info(
                 'attendance_proof_storage_performance backend=filesystem outcome=success bytes=%s duration_ms=%.1f',
                 size,
