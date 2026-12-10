@@ -27,8 +27,8 @@ class Command(BaseCommand):
         host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
         password = os.environ.get("BIZFLOW_DEMO_PASSWORD", "")
         if (
-            getattr(settings, "ENVIRONMENT", "").lower() != "production"
-            or os.environ.get("DJANGO_ENV", "").lower() != "production"
+            getattr(settings, "ENVIRONMENT", "").lower() not in {"staging", "production"}
+            or os.environ.get("DJANGO_ENV", "").lower() not in {"staging", "production"}
             or host != "bizflow-hris-staging.onrender.com"
         ):
             raise CommandError("Account provisioning is restricted to the exact BizFlow staging service.")
