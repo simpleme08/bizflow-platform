@@ -38,8 +38,8 @@ class Command(BaseCommand):
         allowed_hosts = set(getattr(settings, "ALLOWED_HOSTS", ()))
 
         if (
-            getattr(settings, "ENVIRONMENT", "") != "production"
-            or os.environ.get("DJANGO_ENV", "").lower() != "production"
+            getattr(settings, "ENVIRONMENT", "").lower() not in {"staging", "production"}
+            or os.environ.get("DJANGO_ENV", "").lower() not in {"staging", "production"}
             or external_host != self.STAGING_HOST
             or self.STAGING_HOST not in allowed_hosts
         ):
