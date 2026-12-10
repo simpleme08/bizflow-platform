@@ -72,6 +72,9 @@ class StagingDemoPasswordResetTests(TestCase):
     DEMO_PASSWORD = "StagingDemo!2026"
     OLD_PASSWORD = "PreviousDemo!2026"
 
+    def setUp(self):
+        Organization.objects.create(name="Default Organization", slug="default")
+
     def _run_command(self, host=None, password=DEMO_PASSWORD):
         import os
         from unittest.mock import patch
@@ -106,6 +109,26 @@ class StagingDemoPasswordResetTests(TestCase):
         self.assertFalse(inactive.check_password(self.DEMO_PASSWORD))
         self.assertTrue(inactive.check_password(self.OLD_PASSWORD))
         self.assertTrue(unrelated.check_password(self.OLD_PASSWORD))
+
+    def test_password_reset_is_not_repeated_after_a_worker_restart(self):
+        from apps.core.models import AuditEvent
+
+        user = get_user_model().objects.create_user(
+            username="demo_hr", password=self.OLD_PASSWORD
+        )
+        self._run_command()
+        self._run_command(password="DifferentDemo!2026")
+
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(self.DEMO_PASSWORD))
+        self.assertFalse(user.check_password("DifferentDemo!2026"))
+        self.assertEqual(
+            AuditEvent.objects.filter(
+                action="staging.demo_passwords.reset",
+                entity_id="demo-account-password-reset-v1",
+            ).count(),
+            1,
+        )
 
     def test_refuses_to_run_outside_exact_staging_hostname(self):
         from django.core.management.base import CommandError
