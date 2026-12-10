@@ -23,8 +23,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
         if (
-            getattr(settings, "ENVIRONMENT", "") != "production"
-            or os.environ.get("DJANGO_ENV", "").lower() != "production"
+            getattr(settings, "ENVIRONMENT", "").lower() not in {"staging", "production"}
+            or os.environ.get("DJANGO_ENV", "").lower() not in {"staging", "production"}
             or host != "bizflow-hris-staging.onrender.com"
         ):
             raise CommandError("This audit is restricted to the BizFlow staging service.")
