@@ -75,19 +75,19 @@ class StagingDemoPasswordResetTests(TestCase):
     def setUp(self):
         Organization.objects.create(name="Default Organization", slug="default")
 
-    def _run_command(self, host=None, password=DEMO_PASSWORD):
+    def _run_command(self, host=None, password=DEMO_PASSWORD, environment="production"):
         import os
         from unittest.mock import patch
         from django.test import override_settings
         from django.core.management import call_command
 
         with patch.dict(os.environ, {
-            "DJANGO_ENV": "production",
+            "DJANGO_ENV": environment,
             "RENDER_EXTERNAL_URL": f"https://{host or self.STAGING_HOST}",
             "BIZFLOW_DEMO_PASSWORD": password,
         }, clear=False):
             with override_settings(
-                ENVIRONMENT="production",
+                ENVIRONMENT=environment,
                 ALLOWED_HOSTS=[self.STAGING_HOST],
             ):
                 call_command("reset_staging_demo_passwords")
@@ -140,6 +140,14 @@ class StagingDemoPasswordResetTests(TestCase):
             self._run_command(host="not-bizflow-staging.onrender.com")
         user.refresh_from_db()
         self.assertTrue(user.check_password(self.OLD_PASSWORD))
+
+    def test_staging_environment_is_accepted_for_the_exact_staging_service(self):
+        user = get_user_model().objects.create_user(
+            username="demo_hr", password=self.OLD_PASSWORD
+        )
+        self._run_command(environment="staging")
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(self.DEMO_PASSWORD))
 
     def test_requires_strong_configured_demo_password(self):
         from django.core.management.base import CommandError
