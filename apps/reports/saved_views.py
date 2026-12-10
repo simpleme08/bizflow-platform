@@ -60,6 +60,8 @@ def _can_view_definition(definition, user, membership):
         return False
     if definition.dataset == SavedReportDefinition.Dataset.PAYROLL and not membership.has_permission('view_payroll'):
         return False
+    if definition.dataset == SavedReportDefinition.Dataset.LEAVE and not membership.has_permission('approve_leave'):
+        return False
     return True
 
 
@@ -77,6 +79,8 @@ def saved_reports_api(request):
         ).select_related('created_by')
         if not membership.has_permission('view_payroll'):
             reports = reports.exclude(dataset=SavedReportDefinition.Dataset.PAYROLL)
+        if not membership.has_permission('approve_leave'):
+            reports = reports.exclude(dataset=SavedReportDefinition.Dataset.LEAVE)
         return JsonResponse({
             'available_columns': {
                 key: sorted(value) for key, value in SavedReportDefinition.COLUMNS.items()
@@ -95,6 +99,8 @@ def saved_reports_api(request):
             raise ValueError('Invalid dataset.')
         if dataset == SavedReportDefinition.Dataset.PAYROLL and not membership.has_permission('view_payroll'):
             return JsonResponse({'detail': 'Payroll report access is required.'}, status=403)
+        if dataset == SavedReportDefinition.Dataset.LEAVE and not membership.has_permission('approve_leave'):
+            return JsonResponse({'detail': 'Leave report access is required.'}, status=403)
         if not isinstance(payload.get('is_shared', False), bool):
             raise ValueError('is_shared must be a boolean.')
         filters = _filters(payload.get('filters', {}))
