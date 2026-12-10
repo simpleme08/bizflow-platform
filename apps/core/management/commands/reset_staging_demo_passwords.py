@@ -84,6 +84,8 @@ class Command(BaseCommand):
 
             active_users = [user for user in users if user.is_active]
             inactive_users = [user.username for user in users if not user.is_active]
+            if not active_users:
+                raise CommandError("No active demo accounts were found; no passwords were changed.")
             missing_users = sorted(set(self.DEMO_USERNAMES) - {user.username for user in users})
 
             for user in active_users:
