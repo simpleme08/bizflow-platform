@@ -18,9 +18,11 @@ class SavedReportWorkflowTests(TestCase):
         self.hr = User.objects.create_user(username='reports-hr', password='password')
         self.employee_user = User.objects.create_user(username='reports-employee', password='password')
         self.admin = User.objects.create_user(username='reports-admin', password='password')
+        self.sme = User.objects.create_user(username='reports-sme', password='password')
         OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
         OrganizationMembership.objects.create(organization=self.org, user=self.employee_user, role='EMPLOYEE')
         OrganizationMembership.objects.create(organization=self.org, user=self.admin, role='ADMIN')
+        OrganizationMembership.objects.create(organization=self.org, user=self.sme, role='SME')
         self.employee = Employee.objects.create(organization=self.org, user=self.employee_user, employee_number='RPT-001', first_name='Report', last_name='Employee')
         AttendanceRecord.objects.create(employee=self.employee, attendance_date=date(2026, 12, 1), clock_in_mode=AttendanceRecord.ClockInMode.UNSCHEDULED, late_minutes=7, overtime_minutes=12)
 
@@ -50,6 +52,32 @@ class SavedReportWorkflowTests(TestCase):
         self.client.login(username='reports-admin', password='password')
         response = self.client.post('/api/reports/export/', data=json.dumps({'saved_report_id': str(report.id)}), content_type='application/json')
         self.assertEqual(response.status_code, 404)
+
+
+    def test_sme_cannot_create_list_or_export_leave_reports(self):
+        leave_report = SavedReportDefinition.objects.create(
+            organization=self.org, created_by=self.hr, name='Shared leave detail',
+            dataset=SavedReportDefinition.Dataset.LEAVE,
+            columns=['employee_number', 'employee_name', 'leave_type', 'start_date', 'end_date', 'total_days', 'status'],
+            filters={}, is_shared=True,
+        )
+        self.client.login(username='reports-sme', password='password')
+
+        listing = self.client.get('/api/reports/saved/')
+        self.assertEqual(listing.status_code, 200)
+        self.assertNotIn('Shared leave detail', str(listing.json()['reports']))
+
+        creation = self.client.post('/api/reports/saved/', data=json.dumps({
+            'name': 'SME leave export', 'dataset': 'LEAVE',
+            'columns': ['employee_number', 'employee_name'], 'filters': {},
+        }), content_type='application/json')
+        self.assertEqual(creation.status_code, 403)
+        self.assertFalse(SavedReportDefinition.objects.filter(name='SME leave export').exists())
+
+        export = self.client.post('/api/reports/export/', data=json.dumps({
+            'saved_report_id': str(leave_report.id),
+        }), content_type='application/json')
+        self.assertEqual(export.status_code, 404)
 
     def test_employee_cannot_access_report_builder(self):
         self.client.login(username='reports-employee', password='password')
