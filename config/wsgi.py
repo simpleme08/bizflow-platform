@@ -12,7 +12,7 @@ application = get_wsgi_application()
 if os.environ.get("BIZFLOW_STAGING_DEMO_PASSWORD_RESET_ON_START", "false").lower() == "true":
     staging_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
     if (
-        os.environ.get("DJANGO_ENV", "").lower() == "production"
+        os.environ.get("DJANGO_ENV", "").lower() in {"staging", "production"}
         and staging_host == "bizflow-hris-staging.onrender.com"
     ):
         from django.core.management import call_command
@@ -50,7 +50,7 @@ if (
 if os.environ.get("BIZFLOW_STAGING_DEMO_PROVISION_ON_START", "false").lower() == "true":
     staging_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
     if (
-        os.environ.get("DJANGO_ENV", "").lower() == "production"
+        os.environ.get("DJANGO_ENV", "").lower() in {"staging", "production"}
         and staging_host == "bizflow-hris-staging.onrender.com"
     ):
         from django.core.management import call_command
@@ -65,7 +65,7 @@ if os.environ.get("BIZFLOW_STAGING_DEMO_PROVISION_ON_START", "false").lower() ==
 if os.environ.get("BIZFLOW_STAGING_DEMO_DATA_SEED_ON_START", "false").lower() == "true":
     staging_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
     if (
-        os.environ.get("DJANGO_ENV", "").lower() == "production"
+        os.environ.get("DJANGO_ENV", "").lower() in {"staging", "production"}
         and staging_host == "bizflow-hris-staging.onrender.com"
     ):
         from django.core.management import call_command

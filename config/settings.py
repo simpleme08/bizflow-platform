@@ -14,6 +14,8 @@ DJANGO_ENVIRONMENT = os.getenv('DJANGO_ENV', '').strip()
 if os.getenv('RENDER_EXTERNAL_URL') and not DJANGO_ENVIRONMENT:
     raise RuntimeError('DJANGO_ENV must be explicitly set to staging or production on Render-hosted services')
 ENVIRONMENT = (DJANGO_ENVIRONMENT or 'development').lower()
+if ENVIRONMENT not in {'development', 'staging', 'production'}:
+    raise RuntimeError('DJANGO_ENV must be one of: development, staging, production')
 IS_SECURE_ENVIRONMENT = ENVIRONMENT in SECURE_ENVIRONMENTS
 ENV_SECURITY = security_defaults(ENVIRONMENT)
 DEBUG = os.getenv('DJANGO_DEBUG', 'True' if ENV_SECURITY['debug_default'] else 'False').lower() in ('1', 'true', 'yes')

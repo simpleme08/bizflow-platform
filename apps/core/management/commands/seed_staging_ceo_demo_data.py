@@ -26,8 +26,8 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
         if (
-            getattr(settings, "ENVIRONMENT", "").lower() != "production"
-            or os.environ.get("DJANGO_ENV", "").lower() != "production"
+            getattr(settings, "ENVIRONMENT", "").lower() not in {"staging", "production"}
+            or os.environ.get("DJANGO_ENV", "").lower() not in {"staging", "production"}
             or host != "bizflow-hris-staging.onrender.com"
             or os.environ.get("BIZFLOW_STAGING_DEMO_DATA_SEED_ON_START", "").lower() != "true"
         ):

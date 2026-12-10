@@ -1,5 +1,6 @@
 from datetime import date, datetime, time, timedelta
 from io import BytesIO
+from tempfile import TemporaryDirectory
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
@@ -11,11 +12,32 @@ from django.utils import timezone
 from PIL import Image
 
 from apps.attendance.models import AttendanceRecord
+from apps.attendance.storage import AttendanceProofStorage
 from apps.attendance.services import AttendanceCalculator
 from apps.attendance.views import _validate_clock_photo
 from apps.employees.models import Employee, EmployeeAssignment
 from apps.organization.models import Organization, OrganizationMembership
 from apps.workforce.models import ShiftTemplate
+
+
+class AttendanceProofStorageCollisionTests(TestCase):
+    def test_same_original_filename_is_saved_as_two_distinct_objects(self):
+        with TemporaryDirectory() as directory:
+            storage = AttendanceProofStorage(location=directory)
+            first_content = b'first clock proof'
+            second_content = b'second clock proof'
+            first_name = storage.save(
+                'clock-proof.jpg', SimpleUploadedFile('clock-proof.jpg', first_content)
+            )
+            second_name = storage.save(
+                'clock-proof.jpg', SimpleUploadedFile('clock-proof.jpg', second_content)
+            )
+
+            self.assertNotEqual(first_name, second_name)
+            with storage.open(first_name, 'rb') as first_file:
+                self.assertEqual(first_file.read(), first_content)
+            with storage.open(second_name, 'rb') as second_file:
+                self.assertEqual(second_file.read(), second_content)
 
 
 class AttendanceCalculatorTests(TestCase):
