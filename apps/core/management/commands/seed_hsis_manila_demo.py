@@ -196,11 +196,15 @@ class Command(BaseCommand):
         if owner_created:
             owner.set_password(password)
             owner.save(update_fields=["password"])
-        OrganizationMembership.objects.update_or_create(
+        if owner.organization_memberships.exclude(organization=organization).exists():
+            raise CommandError("The HSIS owner username is already linked to another organization.")
+        owner_membership, _ = OrganizationMembership.objects.get_or_create(
             organization=organization,
             user=owner,
             defaults={"role": OrganizationMembership.Role.OWNER, "is_active": True},
         )
+        if owner_membership.role != OrganizationMembership.Role.OWNER or not owner_membership.is_active:
+            raise CommandError("The existing HSIS owner membership has a conflicting role or inactive status.")
 
         employees = {}
         for person in PEOPLE:
@@ -217,6 +221,14 @@ class Command(BaseCommand):
             if existing_profile and existing_profile.organization_id != organization.id:
                 raise CommandError(
                     f"User {username} already has an employee profile in another organization."
+                )
+            if existing_profile and existing_profile.employee_number != number:
+                raise CommandError(
+                    f"User {username} already has a different employee number; refusing to reuse the profile."
+                )
+            if user.organization_memberships.exclude(organization=organization).exists():
+                raise CommandError(
+                    f"User {username} is already linked to another organization; refusing cross-organization reuse."
                 )
             employee, employee_created = Employee.objects.get_or_create(
                 employee_number=number,
@@ -237,11 +249,15 @@ class Command(BaseCommand):
                 raise CommandError(
                     f"Employee number {number} is already attached to a different account or organization."
                 )
-            OrganizationMembership.objects.update_or_create(
+            membership, _ = OrganizationMembership.objects.get_or_create(
                 organization=organization,
                 user=user,
                 defaults={"role": role, "is_active": True},
             )
+            if membership.role != role or not membership.is_active:
+                raise CommandError(
+                    f"Existing membership for {username} has a conflicting role or inactive status."
+                )
             client_code = CLIENT_SPECS[client_index][0]
             assignment_start = workday_before_or_after(timezone.localdate(), -90)
             assignment, _ = EmployeeAssignment.objects.get_or_create(
