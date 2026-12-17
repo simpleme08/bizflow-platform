@@ -1,7 +1,7 @@
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
-from django.core.management import call_command
+from django.core.management import call_command, CommandError
 from django.test import TestCase
 from django.utils import timezone
 
@@ -104,5 +104,25 @@ class SeedHsisManilaDemoTests(TestCase):
                 attendance_date=timezone.localdate(),
             ).exists()
         )
+
+    def test_refuses_to_reuse_an_owner_account_linked_to_another_organization(self):
+        other_org = Organization.objects.create(name="Existing Tenant", slug="existing-tenant")
+        owner = get_user_model().objects.create_user(username="hsi_manila_owner", password="Existing-Password-2026!")
+        membership = OrganizationMembership.objects.create(
+            organization=other_org,
+            user=owner,
+            role=OrganizationMembership.Role.EMPLOYEE,
+            is_active=True,
+        )
+
+        with self.assertRaises(CommandError):
+            self.seed()
+
+        self.assertFalse(
+            Organization.objects.filter(slug="high-speed-internet-support").exists()
+        )
+        membership.refresh_from_db()
+        self.assertEqual(membership.organization_id, other_org.id)
+        self.assertEqual(membership.role, OrganizationMembership.Role.EMPLOYEE)
 
 # CI validation branch trigger; no behavioral change.
