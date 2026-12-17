@@ -339,7 +339,8 @@ class Command(BaseCommand):
 
     def _seed_attendance(self, employees, shifts, today):
         workdays = []
-        cursor = today
+        # Do not pre-populate a full shift for today; only seed completed workdays.
+        cursor = today - timedelta(days=1)
         while len(workdays) < 10:
             if cursor.weekday() < 5:
                 workdays.append(cursor)
