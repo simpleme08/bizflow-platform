@@ -206,7 +206,7 @@ def leave_decision(request, application_id):
     try:
         with transaction.atomic():
             application = (
-                LeaveApplication.objects.select_for_update()
+                LeaveApplication.objects.select_for_update(of=('self',))
                 .select_related('employee', 'employee__manager', 'leave_type')
                 .get(id=application_id, employee__organization=membership.organization)
             )
