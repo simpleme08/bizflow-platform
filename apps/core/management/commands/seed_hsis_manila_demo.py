@@ -2,6 +2,7 @@ import os
 from datetime import datetime, time, timedelta
 from decimal import Decimal
 
+from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -82,6 +83,9 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
+        if getattr(settings, "ENVIRONMENT", "").lower() == "production":
+            raise CommandError("HSIS demo seeding is disabled in production.")
+
         password = os.environ.get("BIZFLOW_HSIS_DEMO_PASSWORD", "")
         if len(password) < 12:
             raise CommandError(
