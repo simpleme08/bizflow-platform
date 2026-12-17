@@ -94,3 +94,13 @@ class SeedHsisManilaDemoTests(TestCase):
         default_org.refresh_from_db()
         self.assertEqual(default_org.name, "Default Organization")
         self.assertEqual(default_org.employees.count(), original_employee_count)
+
+    def test_attendance_seed_contains_only_completed_workdays(self):
+        self.seed()
+        org = Organization.objects.get(slug="high-speed-internet-support")
+        self.assertFalse(
+            AttendanceRecord.objects.filter(
+                employee__organization=org,
+                attendance_date=timezone.localdate(),
+            ).exists()
+        )
