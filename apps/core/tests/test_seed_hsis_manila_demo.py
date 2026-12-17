@@ -124,3 +124,5 @@ class SeedHsisManilaDemoTests(TestCase):
         membership.refresh_from_db()
         self.assertEqual(membership.organization_id, other_org.id)
         self.assertEqual(membership.role, OrganizationMembership.Role.EMPLOYEE)
+
+# Trigger CI for final tenant-isolation implementation.
