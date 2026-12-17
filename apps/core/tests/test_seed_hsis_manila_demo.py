@@ -1,4 +1,3 @@
-from datetime import timedelta
 from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
@@ -76,6 +75,15 @@ class SeedHsisManilaDemoTests(TestCase):
         }
         self.assertEqual(after, before)
         self.assertTrue(user.check_password("ManuallyChanged-Password-2026!"))
+
+    def test_dry_run_rolls_back_all_created_records(self):
+        call_command("seed_hsis_manila_demo", dry_run=True, verbosity=0)
+        self.assertFalse(
+            Organization.objects.filter(slug="high-speed-internet-support").exists()
+        )
+        self.assertFalse(
+            get_user_model().objects.filter(username="hsi_manila_owner").exists()
+        )
 
     def test_does_not_modify_default_organization(self):
         default_org = Organization.objects.create(name="Default Organization", slug="default")
