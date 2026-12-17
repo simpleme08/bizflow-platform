@@ -104,3 +104,5 @@ class SeedHsisManilaDemoTests(TestCase):
                 attendance_date=timezone.localdate(),
             ).exists()
         )
+
+# CI validation branch trigger; no behavioral change.
