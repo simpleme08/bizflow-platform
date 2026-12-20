@@ -142,7 +142,7 @@ class EmployeeDocumentDownloadTests(TestCase):
             SimpleUploadedFile('identity.txt', b'private employee document'),
             save=True,
         )
-        self.addCleanup(self.document.file.delete)
+        self.addCleanup(lambda: self.document.file.delete(save=False))
 
     def document_url(self, document=None, employee=None):
         document = document or self.document
