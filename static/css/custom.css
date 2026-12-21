@@ -741,3 +741,114 @@ body.clock-page .camera-button{background:#eaf6ff!important;border-color:#b9def4
 @media(max-width:1024px){.training-admin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:700px){.training-page .training-hero{display:block}.training-access{margin-top:.9rem}.training-admin-grid{grid-template-columns:1fr}.training-nomination{align-items:stretch;flex-direction:column}.training-nomination select{max-width:none}.training-form-row{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:reduce){.training-table tbody tr{transition:none}}
+
+
+/* ================================================================
+   BIZFLOW GLASS SYSTEM — accessible, restrained enterprise glass
+   Shared foundation for all modules. Keep data surfaces readable;
+   reserve backdrop blur for the fixed navigation layer.
+   ================================================================ */
+:root{
+  --biz-bg:#edf3fb;
+  --biz-surface:rgba(255,255,255,.78);
+  --biz-surface-strong:rgba(255,255,255,.94);
+  --biz-glass-border:rgba(255,255,255,.82);
+  --biz-glass-edge:rgba(119,153,195,.22);
+  --biz-glass-shadow:0 18px 48px rgba(28,57,96,.09),0 2px 8px rgba(28,57,96,.04);
+  --biz-glass-shadow-hover:0 24px 58px rgba(28,57,96,.14),0 4px 12px rgba(28,57,96,.06);
+  --biz-accent:#176fc1;
+  --biz-accent-strong:#145da4;
+  --biz-purple:#7562d9;
+  --biz-accent-soft:#e8f2ff;
+  --biz-ink:#14243a;
+  --biz-muted:#61738d;
+  --biz-line:rgba(121,149,184,.24);
+  --biz-radius:18px;
+}
+html{background:var(--biz-bg)}
+body{
+  background:
+    radial-gradient(ellipse at 8% 0%,rgba(90,160,235,.16),transparent 34%),
+    radial-gradient(ellipse at 92% 12%,rgba(126,111,220,.12),transparent 30%),
+    linear-gradient(145deg,#f4f7fc 0%,#eaf1fa 54%,#f4f7fc 100%)!important;
+  background-attachment:fixed!important;
+  color:var(--biz-ink)!important;
+}
+.biz-app-header{
+  background:rgba(8,20,39,.88)!important;
+  border:1px solid rgba(255,255,255,.12)!important;
+  box-shadow:0 12px 34px rgba(7,19,38,.18)!important;
+  -webkit-backdrop-filter:blur(18px) saturate(145%);
+  backdrop-filter:blur(18px) saturate(145%);
+}
+.floot-shell,.page-shell,.shell,.main{position:relative}
+.floot-hero,.hero,.welcome{margin-bottom:1.35rem}
+.floot-hero h1,.hero h1,.welcome h1{color:#14243a!important;letter-spacing:-.045em!important}
+.floot-eyebrow,.section-label,.stat-label{color:#55749b!important}
+:where(.floot-panel,.floot-stat,.card,.panel,.module-card,.dashboard-card,.stat-card,.att-panel,.schedule-card,.filters,.small-box,.info-box){
+  background:linear-gradient(145deg,rgba(255,255,255,.91),rgba(246,250,255,.72))!important;
+  border:1px solid var(--biz-glass-border)!important;
+  outline:1px solid var(--biz-glass-edge);
+  border-radius:var(--biz-radius)!important;
+  box-shadow:var(--biz-glass-shadow)!important;
+}
+:where(.floot-panel,.card,.panel,.module-card,.dashboard-card,.stat-card,.att-panel,.schedule-card){
+  position:relative;
+}
+:where(.floot-panel,.card,.panel,.module-card,.dashboard-card,.stat-card,.att-panel,.schedule-card)::before{
+  content:"";position:absolute;inset:0 0 auto;height:1px;pointer-events:none;
+  background:linear-gradient(90deg,transparent,rgba(255,255,255,.98),transparent);
+}
+:where(.floot-panel,.card,.panel,.module-card,.dashboard-card,.stat-card,.att-panel,.schedule-card):hover{
+  box-shadow:var(--biz-glass-shadow-hover)!important;
+  border-color:rgba(255,255,255,.98)!important;
+}
+:where(.card-header,.panel-head,.floot-panel-head,.panel-heading){
+  background:linear-gradient(135deg,rgba(232,242,255,.82),rgba(255,255,255,.76))!important;
+  border-bottom:1px solid var(--biz-line)!important;
+}
+:where(.card-footer,.floot-panel-footer){
+  background:rgba(242,247,253,.72)!important;border-top:1px solid var(--biz-line)!important;
+}
+:where(.table,.training-table){background:transparent!important}
+:where(.table thead th,.training-table th,th){
+  background:rgba(228,237,249,.78)!important;color:#344d6b!important;
+  border-color:var(--biz-line)!important;
+}
+:where(.table td,.table th,.training-table td,.training-table th){border-color:var(--biz-line)!important}
+:where(.table-hover tbody tr:hover,.training-table tbody tr:hover){background:rgba(226,239,255,.48)!important}
+:where(input:not([type=checkbox]):not([type=radio]),select,textarea,.form-control){
+  background:rgba(255,255,255,.88)!important;border:1px solid rgba(133,158,190,.42)!important;
+  border-radius:11px!important;color:#172b45!important;
+  box-shadow:inset 0 1px 2px rgba(24,50,82,.025);
+}
+:where(input,select,textarea,.form-control):focus{
+  background:#fff!important;border-color:#6ca8e4!important;
+  box-shadow:0 0 0 3px rgba(62,139,213,.15)!important;
+}
+:where(label,.form-label){color:#344d6b!important}
+:where(.btn-primary,.button-primary,.btn-info){
+  background:linear-gradient(120deg,#176fc1,#527ed4)!important;
+  border:1px solid rgba(255,255,255,.32)!important;
+  box-shadow:0 7px 18px rgba(23,111,193,.2)!important;
+}
+:where(.btn-light,.btn-secondary,.btn-outline-primary){
+  background:rgba(255,255,255,.68)!important;border-color:rgba(126,153,188,.35)!important;
+}
+:where(.floot-status,.badge-primary,.bg-primary){background:#e6f1ff!important;color:#155fa8!important}
+:where(.floot-status.success,.badge-success,.bg-success){background:#e6f6ee!important;color:#176b45!important}
+:where(.floot-status.warning,.badge-warning){background:#fff4dc!important;color:#805511!important}
+:where(.floot-status.danger,.badge-danger){background:#ffebee!important;color:#9f1239!important}
+:where(.empty,.floot-empty,.notice){background:rgba(247,250,255,.78)!important;border:1px dashed rgba(128,155,190,.42)!important;border-radius:14px}
+.biz-nav-more-menu{background:rgba(10,27,50,.96)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.biz-mobile-nav{background:rgba(10,27,50,.96)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+@media(prefers-reduced-transparency:reduce){
+  body{background:#edf3fb!important}
+  :where(.floot-panel,.floot-stat,.card,.panel,.module-card,.dashboard-card,.stat-card,.att-panel,.schedule-card,.filters,.small-box,.info-box){
+    background:#fff!important;outline:none!important;box-shadow:0 8px 24px rgba(28,57,96,.07)!important;
+  }
+  .biz-app-header,.biz-nav-more-menu,.biz-mobile-nav{backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+}
+@media(max-width:700px){
+  :where(.floot-panel,.card,.panel,.module-card,.dashboard-card,.stat-card,.att-panel,.schedule-card){border-radius:14px!important}
+}
