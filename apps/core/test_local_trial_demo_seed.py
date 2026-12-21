@@ -6,6 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
 from django.test import TransactionTestCase, override_settings
+from django.utils import timezone
 
 from apps.attendance.models import AttendanceRecord
 from apps.employees.models import Employee
@@ -113,6 +114,17 @@ class LocalTrialDemoSeedTests(TransactionTestCase):
         ).count()
         manager_employee = Employee.objects.get(employee_number="DEMO-MANAGER")
         self.assertEqual(manager_employee.direct_reports.count(), 3)
+        clock_employee = Employee.objects.get(employee_number="DEMO-EMPLOYEE")
+        self.assertTrue(
+            clock_employee.assignments.filter(
+                start_date__lte=timezone.localdate(), end_date__isnull=True
+            ).exists()
+        )
+        self.assertFalse(
+            AttendanceRecord.objects.filter(
+                employee=clock_employee, attendance_date=timezone.localdate()
+            ).exists()
+        )
         self.assertEqual(
             manager_employee.user.organization_memberships.get(organization=organization).role,
             "MANAGER",
