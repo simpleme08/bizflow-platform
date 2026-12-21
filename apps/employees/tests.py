@@ -142,7 +142,7 @@ class EmployeeDocumentDownloadTests(TestCase):
             SimpleUploadedFile('identity.txt', b'private employee document'),
             save=True,
         )
-        self.addCleanup(self.document.file.delete)
+        self.addCleanup(lambda: self.document.file.delete(save=False))
 
     def document_url(self, document=None, employee=None):
         document = document or self.document
@@ -163,6 +163,7 @@ class EmployeeDocumentDownloadTests(TestCase):
         self.client.login(username='document-hr', password='password')
         response = self.client.get(self.document_url())
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(b''.join(response.streaming_content), b'private employee document')
 
     def test_manager_cannot_download_employee_document(self):
         self.client.login(username='document-manager', password='password')
