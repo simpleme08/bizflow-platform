@@ -20,11 +20,13 @@ From the repository root in PowerShell, run the checked-in setup script:
 
 It creates a virtual environment if needed, creates `.env` only when it does not already exist, installs dependencies, runs Django checks, backs up an existing `db.sqlite3` before migrations, applies migrations, and runs the automated test suite. It does **not** seed demo users or overwrite passwords.
 
-To start the local server after the checks and tests pass:
+To start the server later without repeating setup:
 
 ```powershell
-.\scripts\setup_local.ps1 -StartServer
+.\\scripts\\run_local.ps1
 ```
+
+You can also combine setup and server startup with `.\\scripts\\setup_local.ps1 -StartServer`.
 
 Open `http://127.0.0.1:8000/`. The script explicitly selects development mode, SQLite, local filesystem uploads, local-memory cache, and console email for that PowerShell process. It ignores an inherited hosted `DATABASE_URL` when SQLite is explicitly selected. Render, Supabase, and production settings are not changed.
 
