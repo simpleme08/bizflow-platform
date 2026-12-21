@@ -268,6 +268,53 @@ class TrainingWorkflowTests(TestCase):
         self.assertEqual(invalid_title.status_code, 400)
         self.assertEqual(invalid_boolean.status_code, 400)
 
+    def test_employee_cannot_enroll_after_session_has_started(self):
+        self.session.starts_at = timezone.now() - timedelta(hours=3)
+        self.session.ends_at = timezone.now() - timedelta(hours=1)
+        self.session.save(update_fields=("starts_at", "ends_at"))
+        self.client.login(username="training-employee", password="password")
+        response = self.client.post(
+            "/api/training/",
+            data=json.dumps({"kind": "enroll", "session_id": str(self.session.id)}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 409)
+
+    def test_manager_nomination_cannot_be_approved_after_session_starts(self):
+        manager = get_user_model().objects.create_user(username="training-late-manager", password="password")
+        OrganizationMembership.objects.create(
+            organization=self.org, user=manager, role=OrganizationMembership.Role.MANAGER
+        )
+        manager_profile = Employee.objects.create(
+            organization=self.org, user=manager, employee_number="TR-LATE-M",
+            first_name="Late", last_name="Manager",
+        )
+        self.employee.manager = manager_profile
+        self.employee.save(update_fields=("manager",))
+        self.client.login(username="training-late-manager", password="password")
+        nomination = self.client.post(
+            "/api/training/",
+            data=json.dumps({
+                "kind": "nominate",
+                "session_id": str(self.session.id),
+                "employee_id": str(self.employee.id),
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(nomination.status_code, 201)
+
+        self.session.starts_at = timezone.now() - timedelta(hours=3)
+        self.session.ends_at = timezone.now() - timedelta(hours=1)
+        self.session.save(update_fields=("starts_at", "ends_at"))
+        self.client.logout()
+        self.client.login(username="training-hr", password="password")
+        response = self.client.post(
+            "/api/training/",
+            data=json.dumps({"kind": "approve", "enrollment_id": nomination.json()["id"]}),
+            content_type="application/json",
+        )
+        self.assertEqual(response.status_code, 409)
+
     def test_archived_course_nomination_cannot_be_approved(self):
         manager = get_user_model().objects.create_user(username="training-archive-manager", password="password")
         OrganizationMembership.objects.create(organization=self.org, user=manager, role="MANAGER")
