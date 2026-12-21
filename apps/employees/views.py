@@ -180,7 +180,8 @@ def employee_directory(request):
             role = str(payload.get('role', OrganizationMembership.Role.EMPLOYEE)).upper()
             if role not in _assignable_employee_roles():
                 raise ValidationError({'role': 'Select an employee role that your HR account is allowed to assign.'})
-            values = _employee_form_values(payload, membership.organization)
+            employee_payload = {key: value for key, value in payload.items() if key != 'role'}
+            values = _employee_form_values(employee_payload, membership.organization)
             if Employee.objects.filter(employee_number=values['employee_number']).exists():
                 raise ValidationError({'employee_number': 'This employee number is already in use.'})
             if not values['employee_number'] or not values['first_name'] or not values['last_name']:
