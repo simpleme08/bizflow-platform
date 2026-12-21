@@ -111,7 +111,31 @@ def _employee_form_values(payload, organization, *, partial=False, employee=None
     return values
 
 
-def _create_employee_account(employee_values, organization):
+def _assignable_employee_roles():
+    return {
+        OrganizationMembership.Role.EMPLOYEE,
+        OrganizationMembership.Role.MANAGER,
+        OrganizationMembership.Role.TEAM_LEADER,
+        OrganizationMembership.Role.SME,
+    }
+
+
+def _employee_role_options():
+    labels = dict(OrganizationMembership.Role.choices)
+    return [
+        {
+            'value': role,
+            'label': labels[role],
+            'permissions': sorted(
+                permission.replace('_', ' ').capitalize()
+                for permission in OrganizationMembership.ROLE_PERMISSIONS.get(role, set())
+            ),
+        }
+        for role in sorted(_assignable_employee_roles())
+    ]
+
+
+def _create_employee_account(employee_values, organization, role=OrganizationMembership.Role.EMPLOYEE):
     User = get_user_model()
     username_field = User.USERNAME_FIELD
     username_base = slugify(employee_values['employee_number'])[:120] or 'employee'
@@ -133,7 +157,7 @@ def _create_employee_account(employee_values, organization):
     OrganizationMembership.objects.create(
         organization=organization,
         user=user,
-        role=OrganizationMembership.Role.EMPLOYEE,
+        role=role,
         is_active=True,
     )
     return user
@@ -150,6 +174,9 @@ def employee_directory(request):
             return JsonResponse({'detail': 'Permission denied.'}, status=403)
         try:
             payload = _json_payload(request)
+            role = str(payload.get('role', OrganizationMembership.Role.EMPLOYEE)).upper()
+            if role not in _assignable_employee_roles():
+                raise ValidationError({'role': 'Select an employee role that your HR account is allowed to assign.'})
             values = _employee_form_values(payload, membership.organization)
             if Employee.objects.filter(employee_number=values['employee_number']).exists():
                 raise ValidationError({'employee_number': 'This employee number is already in use.'})
@@ -164,7 +191,7 @@ def employee_directory(request):
             if not activation_allowed(membership.organization):
                 raise ValidationError('Your organization cannot add another active employee under its current plan or subscription.')
             with transaction.atomic():
-                user = _create_employee_account(values, membership.organization)
+                user = _create_employee_account(values, membership.organization, role=role)
                 employee = Employee(user=user, organization=membership.organization, **values)
                 employee.is_active = employee.status in {Employee.Status.ONBOARDING, Employee.Status.PROBATIONARY, Employee.Status.REGULAR}
                 employee.full_clean()
@@ -197,6 +224,7 @@ def employee_directory(request):
                 {'id': str(item.id), 'name': f'{item.first_name} {item.last_name}'}
                 for item in Employee.objects.filter(organization=organization, is_active=True).order_by('last_name', 'first_name')
             ],
+            'roles': _employee_role_options(),
         }
     return JsonResponse(data)
 
