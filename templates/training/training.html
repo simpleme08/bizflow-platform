@@ -237,11 +237,9 @@
       data.courses.map(course => ({value: course.id, label: course.title})),
       'Choose a course'
     );
-    fillSelect(
-      document.getElementById('courseCompetencies'),
-      data.competencies.map(item => ({value: item.id, label: item.name})),
-      'Choose competencies'
-    );
+    const competencySelect = document.getElementById('courseCompetencies');
+    competencySelect.replaceChildren();
+    data.competencies.forEach(item => competencySelect.add(new Option(item.name, item.id)));
     fillSelect(
       document.getElementById('nominationEmployeeId'),
       (data.direct_reports || []).map(item => ({value: item.id, label: item.employee_number + ' — ' + item.name})),
