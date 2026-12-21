@@ -111,6 +111,12 @@ class LocalTrialDemoSeedTests(TestCase):
         employee_count = Employee.objects.filter(
             organization=organization, is_active=True
         ).count()
+        manager_employee = Employee.objects.get(employee_number="DEMO-MANAGER")
+        self.assertEqual(manager_employee.direct_reports.count(), 3)
+        self.assertEqual(
+            manager_employee.user.organization_memberships.get(organization=organization).role,
+            "MANAGER",
+        )
         self.assertEqual(
             PayrollRecord.objects.filter(
                 payroll_period=approved_period, status=PayrollRecord.Status.APPROVED
