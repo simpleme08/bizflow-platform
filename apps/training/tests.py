@@ -103,6 +103,8 @@ class TrainingWorkflowTests(TestCase):
     def test_completion_issues_certificate_and_awards_course_competencies(self):
         competency = TrainingCompetency.objects.create(organization=self.org, name='Workplace Safety')
         self.course.competencies.add(competency)
+        self.course.certificate_valid_days = 365
+        self.course.save(update_fields=('certificate_valid_days',))
         enrollment = TrainingEnrollment.objects.create(session=self.session, employee=self.employee, status='ENROLLED')
         self.session.status = 'COMPLETED'
         self.session.save(update_fields=('status',))
