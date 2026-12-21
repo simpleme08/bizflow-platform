@@ -294,7 +294,8 @@
         if (permissions.manage && enrollment.status === 'NOMINATED') {
           actions.appendChild(actionButton('Approve / waitlist', () => act({kind: 'approve', enrollment_id: enrollment.id}, 'Nomination decision saved.')));
         }
-        if (permissions.manage && enrollment.status === 'ENROLLED') {
+        if (permissions.manage && enrollment.status === 'ENROLLED' &&
+            (enrollment.session_status === 'COMPLETED' || enrollment.delivery_mode === 'SELF_PACED')) {
           actions.appendChild(actionButton('Record completion', () => act({kind: 'complete', enrollment_id: enrollment.id}, 'Training completion recorded.')));
         }
         if ((permissions.manage || permissions.self_enroll) && ['ENROLLED', 'WAITLISTED', 'NOMINATED'].includes(enrollment.status)) {
