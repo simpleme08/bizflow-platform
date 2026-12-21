@@ -75,11 +75,23 @@ Employee Number | Attendance Date | Time In | Time Out | Status | Remarks
 8. Generate payslips and reporting/remittance exports.
 9. Perform the organization's statutory filing/payment process as applicable.
 
-## 6. Employee self-service
+## 6. Learning & Development
+
+1. HR or an SME creates competencies and courses for the active organization. The creator is recorded as the default instructor.
+2. HR or an SME publishes the course and schedules one or more sessions with dates, delivery mode and optional capacity.
+3. Employees browse published courses and self-enrol. When a session reaches capacity, additional enrolments are waitlisted.
+4. Managers and Team Leaders can nominate only their active direct reports. The nomination remains pending until HR or an authorized training lead approves it; capacity rules may place the employee on the waitlist.
+5. HR or an SME marks a session complete after its scheduled end (self-paced sessions may be completed without a live end time).
+6. HR or an SME records employee completion. The application stores attendance/assessment details, issues certificate metadata, and awards linked competencies.
+7. Cancelling an active enrolment promotes the oldest waitlisted enrolment when a seat opens. Cancelling a session cancels its active enrolments.
+
+Training records are organization-scoped. Employees see only their own enrolments and competency achievements; managers see only their own nominations and direct-report selection options; HR/SME training administrators manage the organization's learning records.
+
+## 7. Employee self-service
 
 Employees can use ESS/Employee Hub for their own supported information and requests. Self-service never grants access to another employee's payroll, leave, attendance, profile or billing data.
 
-## 7. HR Operations
+## 8. HR Operations
 
 ### Policies
 
@@ -97,7 +109,7 @@ Employee profile-change requests remain pending until authorized HR review. Comp
 
 Employees submit project/date/hours entries. HR reviews and approves/rejects them. Approved timesheets should not feed payroll or billing externally until a formal integration and business rule is implemented.
 
-## 8. Billing
+## 9. Billing
 
 1. Organization administrator selects a plan.
 2. Application starts the PayMongo subscription flow.
@@ -108,6 +120,6 @@ Employees submit project/date/hours entries. HR reviews and approves/rejects the
 
 Do not mark an organization paid based solely on browser redirect success.
 
-## 9. Reporting and audit
+## 10. Reporting and audit
 
 Review attendance, leave and payroll reports before payroll approval. Use AuditEvent records for investigation and access/compliance reviews. Export/archive information according to the organization's approved retention policy.

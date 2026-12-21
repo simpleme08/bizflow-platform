@@ -14,6 +14,7 @@ BizFlow is a Django-based, Philippine-focused HRIS for small and mid-sized organ
 - Payroll periods, salary/wage data, adjustments, loans and final pay
 - PDF payslips and statutory/remittance reporting exports
 - Employee self-service and HR Hub
+- Learning & Development: courses, sessions, enrolments, manager nominations, waitlists, competencies and certificate metadata
 - Recruiting, onboarding, performance, benefits and offboarding
 - HR Operations: policies, acknowledgements, announcements, approvals, profile changes, compensation, projects/timesheets and connector metadata
 - SaaS plans, employee limits and PayMongo recurring billing integration
@@ -76,7 +77,7 @@ For a disposable local database, set `BIZFLOW_DEMO_PASSWORD` in the local `.env`
 .\scripts\seed_local_trial_demo.ps1
 ```
 
-This local-only command builds on `seed_demo`, adds a manager employee profile with three direct reports, and prepares the September 2026 walkthrough: September 1–15 payroll is approved, September 16–30 payroll remains open/draft with weekday attendance, and pending leave requests are included. The `demo_employee` account has an active shift assignment and no current-day attendance record for live clock-in/out testing. The PowerShell wrapper forces local-only settings, creates a consistent pre-seed SQLite backup, and resets only the verified demo accounts to the password configured in `.env` so sign-in is predictable. Non-demo accounts are not changed. It refuses production mode, remote database hosts, and a default organization containing non-demo employee data. The seed runs in one transaction.
+This local-only command builds on `seed_demo`, adds a manager employee profile with three direct reports, and prepares the September 2026 walkthrough: September 1–15 payroll is approved, September 16–30 payroll remains open/draft with weekday attendance, and pending leave requests are included. The `demo_employee` account has an active shift assignment and no current-day attendance record for live clock-in/out testing. The training demo includes a completed certificate/competency record, a capacity-limited session, and an open session for employee self-enrolment. The PowerShell wrapper forces local-only settings, creates a consistent pre-seed SQLite backup, and resets only the verified demo accounts to the password configured in `.env` so sign-in is predictable. Non-demo accounts are not changed. It refuses production mode, remote database hosts, and a default organization containing non-demo employee data. The seed runs in one transaction.
 
 Use only a disposable local database. The setup script backs up an existing SQLite database before migrations, but a backup does not make it safe to seed a database containing real HR records.
 
