@@ -48,7 +48,6 @@
         <label>Work email<input name="work_email" type="email" maxlength="254" autocomplete="email"></label>
         <label>Personal email<input name="personal_email" type="email" maxlength="254" autocomplete="email"></label>
         <label>Mobile number<input name="mobile_number" maxlength="30" autocomplete="tel"></label>
-        <label>Employment status<select name="status"><option value="ONBOARDING">Onboarding</option><option value="PROBATIONARY">Probationary</option><option value="REGULAR">Regular</option><option value="SUSPENDED">Suspended</option><option value="RESIGNED">Resigned</option><option value="TERMINATED">Terminated</option><option value="SEPARATED">Separated</option></select></label>
       </div><p class="people-form-hint">Provide at least one email address. New employee accounts are created without a password; the employee must use the password-reset process to set one.</p></div>
       <div class="people-form-section"><h3>Organization assignment</h3><div class="people-form-grid">
         <label>Department<select name="department_id" id="departmentSelect"><option value="">Not assigned</option></select></label>
@@ -125,7 +124,7 @@
     };
     form.addEventListener('submit',async function(event){
       event.preventDefault();errorBox.hidden=true;save.disabled=true;save.textContent='Saving…';
-      const payload={};new FormData(form).forEach(function(value,key){payload[key]=value;});
+      const payload={};new FormData(form).forEach(function(value,key){if(key!=='csrfmiddlewaretoken')payload[key]=value;});
       ['department_id','position_id','employment_type_id','manager_id'].forEach(function(key){payload[key]=payload[key]||null;});
       try{
         const response=await fetch(editingId?endpoint+editingId+'/manage/':endpoint,{method:editingId?'PATCH':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRFToken':cookie('csrftoken')},body:JSON.stringify(payload)});
