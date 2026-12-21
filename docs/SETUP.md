@@ -103,6 +103,7 @@ The wrapper forces local-only settings, creates a consistent SQLite backup in `b
 - September 1–15: approved payroll period and approved payroll records.
 - September 16–30: open payroll period and draft payroll records, with complete weekday attendance.
 - Pending leave requests for the demo employee set.
+- `demo_employee` has an active shift assignment and no current-day attendance record, so it is the designated account for live clock-in/out and photo-proof testing.
 - Existing demo-account passwords are preserved by default; set the reset flag to `True` only when deliberately rotating disposable demo accounts.
 
 Do not run this command against real employee data or a remote database. It does not deploy or change Render, Supabase, or production.
