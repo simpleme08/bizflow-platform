@@ -4,6 +4,7 @@ from io import BytesIO
 from django.contrib.auth import get_user_model
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import TestCase
+from django.utils import timezone
 from PIL import Image
 
 from apps.employees.models import Employee, EmployeeAssignment
@@ -58,7 +59,7 @@ class ClockFlowTests(TestCase):
         self.assertTrue(clock_in.json()["can_clock_out"])
 
         self.employee.refresh_from_db()
-        record = self.employee.attendance_records.get(attendance_date=date.today())
+        record = self.employee.attendance_records.get(attendance_date=timezone.localdate())
         self.assertTrue(record.clock_in_photo.name)
         self.assertIsNotNone(record.time_in)
 
