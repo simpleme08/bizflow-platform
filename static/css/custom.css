@@ -700,3 +700,5 @@ body.clock-page .camera-button{background:#eaf6ff!important;border-color:#b9def4
 .biz-mobile-nav .biz-nav-more-menu a{white-space:normal}
 @media(max-width:980px){.biz-desktop-nav .biz-nav-more-menu{right:auto;left:0}}
 @media(max-width:620px){.biz-mobile-nav .biz-nav-more-menu{grid-template-columns:1fr 1fr}}
+
+.biz-mobile-nav .biz-nav-more[hidden]{display:none!important}
