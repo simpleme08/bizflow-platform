@@ -9,12 +9,12 @@ BizFlow uses organization membership plus role-based permissions. A user should 
 | Role | Typical capabilities |
 | --- | --- |
 | Owner / Super User | Full organization administration, users, employees, workforce, payroll, reports, talent and operations |
-| HR | Employees, users, attendance/imports, leave approvals, payroll, reports, talent and HR Operations |
+| HR | Employees, users, attendance/imports, leave approvals, payroll, Learning & Development, reports, talent and HR Operations |
 | Administrator | Administrative employee/attendance/leave/report/talent/operations functions according to configured permissions |
 | CEO | Employee/attendance visibility, leave approval, payroll visibility and reports |
-| Manager / Team Leader | Team employee/attendance visibility, scheduling, attendance actions and leave approvals |
-| SME | Employee/attendance visibility, attendance actions and reports |
-| Employee | Own ESS, leave requests, approved/paid payroll/payslips, HR Hub and time clock |
+| Manager / Team Leader | Team employee/attendance visibility, scheduling, attendance actions, leave approvals and training nominations for direct reports |
+| SME | Employee/attendance visibility, scheduling, reports, and Learning & Development course/session delivery and completion; no leave approval or payroll access |
+| Employee | Own ESS, leave requests, approved/paid payroll/payslips, HR Hub, time clock and published training self-enrolment/records |
 
 The exact permission mapping in code is authoritative if this table and implementation ever differ.
 
@@ -26,6 +26,8 @@ Give each person the lowest role that supports their job. In particular:
 - employee data should be limited to HR/authorized managers
 - organization/billing configuration should be limited to designated administrators
 - employees should only access their own self-service data
+- SME training authority must not grant leave approval, payroll visibility, payroll management, payroll approval or payment authority
+- managers/team leaders may nominate only their own direct reports for training
 
 ## Administration sequence
 
