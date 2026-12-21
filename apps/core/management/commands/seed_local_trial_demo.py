@@ -259,7 +259,7 @@ class Command(BaseCommand):
         completed_enrollment = TrainingEnrollment.objects.filter(
             session=completed_session, employee=juan
         ).first()
-        if completed_enrollment is None:
+        if completed_enrollment is None and completed_session.status == TrainingSession.Status.COMPLETED:
             completed_enrollment = TrainingEnrollment(
                 session=completed_session,
                 employee=juan,
@@ -303,9 +303,10 @@ class Command(BaseCommand):
                 award.save()
 
         maria = organization.employees.get(employee_number="EMP-000002")
-        if not TrainingEnrollment.objects.filter(
-            session=limited_session, employee=maria
-        ).exists():
+        if (
+            limited_session.status == TrainingSession.Status.SCHEDULED
+            and not TrainingEnrollment.objects.filter(session=limited_session, employee=maria).exists()
+        ):
             enrollment = TrainingEnrollment(
                 session=limited_session,
                 employee=maria,
