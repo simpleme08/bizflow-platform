@@ -4,7 +4,7 @@ This document separates automated code readiness from the manual work-PC checks 
 
 ## Current status
 
-**Code preparation:** local Windows setup, time-clock login CSRF handling, and the repeatable local demo-seed workflow are being validated through GitHub Actions.
+**Code preparation:** local Windows setup, time-clock login CSRF handling, repeatable demo data, and the Learning & Development module are being validated through GitHub Actions.
 
 **Work-PC runtime:** not yet verified. No claim is made that the application has been started or browser-tested on the work PC.
 
@@ -16,7 +16,7 @@ On a disposable local database, run `.\scripts\seed_local_trial_demo.ps1` after 
 
 The intended data includes:
 
-- Eight named demo employees, a manager employee profile with three direct reports, and the demo ESS employee.
+- Eight named demo employees, a manager employee profile with three direct reports, and the demo ESS employee (10 employee profiles total).
 - HR, SME, Manager, Employee and Super User role accounts.
 - September 1–15, 2026: approved payroll period and approved payroll records.
 - September 16–30, 2026: open payroll period and draft payroll records.
