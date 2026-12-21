@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 
 from apps.organization.models import Organization, OrganizationMembership
+from apps.core.models import AuditEvent
 from apps.workforce.models import ShiftTemplate
 
 from .models import Employee, EmployeeAssignment, EmployeeDocument, EmploymentHistory
