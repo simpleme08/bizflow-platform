@@ -45,6 +45,7 @@
       <div class="biz-nav-more-menu">
         <a href="/scheduling/" data-permission="manage_scheduling" {% if active_page == "scheduling" %}aria-current="page" class="active"{% endif %}>Scheduling</a>
         <a href="/onboarding/" data-permission="manage_employees" {% if active_page == "onboarding" %}aria-current="page" class="active"{% endif %}>Onboarding</a>
+        <a href="/training/" data-permission="manage_training,view_self_training,nominate_training" {% if active_page == "training" %}aria-current="page" class="active"{% endif %}>Learning</a>
         <a href="/talent/" data-permission="manage_employees" {% if active_page == "talent" %}aria-current="page" class="active"{% endif %}>Talent</a>
         <a href="/operations/" data-permission="manage_employees" {% if active_page == "operations" %}aria-current="page" class="active"{% endif %}>HR Operations</a>
         <a href="/employee-hub/" data-permission="view_self" {% if active_page == "employee-hub" %}aria-current="page" class="active"{% endif %}>Employee Hub</a>
