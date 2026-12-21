@@ -202,6 +202,8 @@ def training_api(request):
                     id=session_id, course__organization=org, status=TrainingSession.Status.SCHEDULED,
                     course__status=TrainingCourse.Status.PUBLISHED,
                 )
+                if session.starts_at <= timezone.now():
+                    return JsonResponse({'detail': 'This session has already started; new enrolments and nominations are closed.'}, status=409)
                 if TrainingEnrollment.objects.filter(session=session, employee=employee).exists():
                     return JsonResponse({'detail': 'This employee already has an enrollment for the session.'}, status=409)
                 occupied = session.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count()
