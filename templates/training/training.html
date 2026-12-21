@@ -261,7 +261,9 @@
         [session.course, new Date(session.starts_at).toLocaleString(), capacity, session.delivery_mode, session.location, session.status].forEach(value => row.appendChild(cell(value)));
         const actions = document.createElement('td');
         if (permissions.manage && session.status === 'SCHEDULED') {
-          actions.appendChild(actionButton('Mark complete', () => act({kind: 'session_status', session_id: session.id, status: 'COMPLETED'}, 'Session marked complete.')));
+          if (new Date(session.ends_at).getTime() <= Date.now()) {
+            actions.appendChild(actionButton('Mark complete', () => act({kind: 'session_status', session_id: session.id, status: 'COMPLETED'}, 'Session marked complete.')));
+          }
           actions.appendChild(actionButton('Cancel session', () => act({kind: 'session_status', session_id: session.id, status: 'CANCELLED'}, 'Session cancelled.'), true));
         }
         if (permissions.self_enroll && session.status === 'SCHEDULED') {
