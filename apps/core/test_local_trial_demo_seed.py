@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import CommandError
-from django.test import TestCase, override_settings
+from django.test import TransactionTestCase, override_settings
 
 from apps.attendance.models import AttendanceRecord
 from apps.employees.models import Employee
@@ -14,7 +14,7 @@ from apps.organization.models import Organization
 from apps.payroll.models import PayrollPeriod, PayrollRecord
 
 
-class LocalTrialDemoSeedTests(TestCase):
+class LocalTrialDemoSeedTests(TransactionTestCase):
     def run_seed(self):
         with override_settings(ENVIRONMENT="development"):
             with patch.dict(
