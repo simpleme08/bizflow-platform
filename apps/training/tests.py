@@ -210,3 +210,49 @@ class TrainingWorkflowTests(TestCase):
 
         self.assertEqual(self.client.get("/payroll/").status_code, 403)
         self.assertEqual(self.client.get("/leave/").status_code, 403)
+
+    def test_manager_feed_exposes_only_active_direct_reports_for_nominations(self):
+        manager = get_user_model().objects.create_user(username="training-direct-manager", password="password")
+        OrganizationMembership.objects.create(
+            organization=self.org, user=manager, role=OrganizationMembership.Role.MANAGER
+        )
+        manager_profile = Employee.objects.create(
+            organization=self.org, user=manager, employee_number="TR-DM",
+            first_name="Direct", last_name="Manager",
+        )
+        self.employee.manager = manager_profile
+        self.employee.save(update_fields=("manager",))
+
+        other_user = get_user_model().objects.create_user(username="training-unrelated", password="password")
+        OrganizationMembership.objects.create(
+            organization=self.org, user=other_user, role=OrganizationMembership.Role.EMPLOYEE
+        )
+        Employee.objects.create(
+            organization=self.org, user=other_user, employee_number="TR-OTHER",
+            first_name="Unrelated", last_name="Employee",
+        )
+
+        self.client.login(username="training-direct-manager", password="password")
+        response = self.client.get("/api/training/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [item["id"] for item in response.json()["direct_reports"]],
+            [str(self.employee.id)],
+        )
+
+    def test_invalid_course_payload_types_return_a_client_error(self):
+        self.client.login(username="training-hr", password="password")
+        invalid_title = self.client.post(
+            "/api/training/",
+            data=json.dumps({"kind": "course", "title": ["not", "text"]}),
+            content_type="application/json",
+        )
+        invalid_boolean = self.client.post(
+            "/api/training/",
+            data=json.dumps({"kind": "course", "title": "Safe Handling", "mandatory": "false"}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(invalid_title.status_code, 400)
+        self.assertEqual(invalid_boolean.status_code, 400)
