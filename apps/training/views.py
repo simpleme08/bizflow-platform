@@ -224,8 +224,12 @@ def training_api(request):
                 session, item = _lock_enrollment_and_session(payload['enrollment_id'], org)
                 if item.status != TrainingEnrollment.Status.NOMINATED:
                     return JsonResponse({'detail': 'This nomination is no longer pending.'}, status=409)
-                if session.status != TrainingSession.Status.SCHEDULED or session.course.status != TrainingCourse.Status.PUBLISHED:
-                    return JsonResponse({'detail': 'Only scheduled sessions for published courses can be approved.'}, status=409)
+                if (
+                    session.status != TrainingSession.Status.SCHEDULED
+                    or session.course.status != TrainingCourse.Status.PUBLISHED
+                    or session.starts_at <= timezone.now()
+                ):
+                    return JsonResponse({'detail': 'Only upcoming sessions for published courses can be approved.'}, status=409)
                 occupied = session.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count()
                 item.status = TrainingEnrollment.Status.WAITLISTED if session.capacity and occupied >= session.capacity else TrainingEnrollment.Status.ENROLLED
                 item.enrolled_at = timezone.now() if item.status == TrainingEnrollment.Status.ENROLLED else None
