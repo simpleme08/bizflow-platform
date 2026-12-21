@@ -176,7 +176,19 @@ def employee_directory(request):
     if request.method != 'GET':
         return JsonResponse({'detail': 'Method not allowed.'}, status=405)
     employees = Employee.objects.filter(organization=membership.organization, is_active=True).select_related('department', 'position', 'employment_type', 'manager').prefetch_related('assignments__shift_template', 'assignments__client', 'assignments__client_site')
-    return JsonResponse({'employees': [_employee_payload(employee) for employee in employees]})
+    data = {'employees': [_employee_payload(employee) for employee in employees]}
+    if membership.has_permission('manage_employees'):
+        organization = membership.organization
+        data['options'] = {
+            'departments': list(Department.objects.filter(organization=organization).order_by('name').values('id', 'name')),
+            'positions': list(Position.objects.filter(organization=organization).order_by('title').values('id', 'title')),
+            'employment_types': list(EmploymentType.objects.filter(organization=organization).order_by('name').values('id', 'name')),
+            'managers': [
+                {'id': str(item.id), 'name': f'{item.first_name} {item.last_name}'}
+                for item in Employee.objects.filter(organization=organization, is_active=True).order_by('last_name', 'first_name')
+            ],
+        }
+    return JsonResponse(data)
 
 
 def employee_manage_api(request, employee_id):
@@ -306,4 +318,4 @@ def employee_directory_page(request):
         from apps.accounts.views import workspace_url_for_user
         return redirect(workspace_url_for_user(request.user))
     from apps.accounts.views import workspace_url_for_user
-    return render(request, 'employees/directory.html', {'workspace_url': workspace_url_for_user(request.user)})
+    return render(request, 'employees/directory.html', {'workspace_url': workspace_url_for_user(request.user), 'can_manage_employees': membership.has_permission('manage_employees')})
