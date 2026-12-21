@@ -117,6 +117,7 @@ class OrganizationMembershipTests(TestCase):
 
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.json()['role'], 'TEAM_LEADER')
+		self.assertEqual(response.json()['full_name'], 'Paul Cruz')
 		self.assertFalse(response.json()['is_maintenance_user'])
 		self.assertIn('manage_attendance', response.json()['permissions'])
 
