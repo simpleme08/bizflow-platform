@@ -71,13 +71,15 @@ The local setup script does not modify Render, Supabase, or production configura
 
 ## Demo data
 
-For a disposable local/demo database:
+For a disposable local database, set `BIZFLOW_DEMO_PASSWORD` in the local `.env` file (never commit it), then run:
 
 ```powershell
-python manage.py seed_demo
+python manage.py seed_local_trial_demo
 ```
 
-The seed is intended for demonstrations and creates representative organizations, users, employees, role accounts (including SME) and module data. **Do not run it against a real production HR database.** Demo seeding is explicitly disabled in production and requires a password supplied through an environment variable.
+This local-only command builds on `seed_demo`, adds a manager employee profile with three direct reports, and prepares the September 2026 walkthrough: September 1–15 payroll is approved, September 16–30 payroll remains open/draft with weekday attendance, and pending leave requests are included. It preserves existing demo passwords unless the separate reset flag is deliberately enabled. It refuses production mode, remote database hosts, and a default organization containing non-demo employee data. The seed runs in one transaction.
+
+Use only a disposable local database. The setup script backs up an existing SQLite database before migrations, but a backup does not make it safe to seed a database containing real HR records.
 
 ## Timekeeping import
 
