@@ -50,6 +50,9 @@ class Command(BaseCommand):
         checker = User.objects.get(username="demo_superuser")
 
         self._seed_manager(organization, User.objects.get(username="demo_manager"))
+        # Re-run the idempotent base seed after adding the manager profile so its
+        # first-run attendance and base-period payroll include the manager too.
+        call_command("seed_demo")
         self._seed_payroll(organization, hr_user, checker)
         self._seed_attendance(organization)
         self._seed_leave(organization)
