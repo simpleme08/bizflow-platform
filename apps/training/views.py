@@ -113,7 +113,19 @@ def training_api(request):
             'competencies': [{'id': str(c.id), 'name': c.name, 'description': c.description} for c in TrainingCompetency.objects.filter(organization=org)],
             'competency_awards': [{'employee': str(a.employee) if can_manage else None, 'competency': a.competency.name, 'proficiency': a.get_proficiency_display(), 'verified_at': a.verified_at.isoformat() if a.verified_at else None, 'verified_by': a.verified_by.get_username() if a.verified_by and can_manage else None} for a in competency_awards],
             'nominations': [{'id': str(e.id), 'employee': str(e.employee), 'course': e.session.course.title, 'status': e.status, 'session_id': str(e.session_id)} for e in nominations],
-            'my_enrollments': [{'id': str(e.id), 'session_id': str(e.session_id), 'employee': str(e.employee), 'course': e.session.course.title, 'status': e.status, 'completed_at': e.completed_at.isoformat() if e.completed_at else None, 'assessment_score': str(e.assessment_score) if e.assessment_score is not None else None, 'certificate_number': e.certificate.certificate_number if hasattr(e, 'certificate') else None} for e in enrollments],
+            'my_enrollments': [{
+                'id': str(e.id),
+                'session_id': str(e.session_id),
+                'employee': str(e.employee),
+                'course': e.session.course.title,
+                'status': e.status,
+                'session_status': e.session.status,
+                'delivery_mode': e.session.delivery_mode,
+                'completed_at': e.completed_at.isoformat() if e.completed_at else None,
+                'assessment_score': str(e.assessment_score) if e.assessment_score is not None else None,
+                'certificate_number': e.certificate.certificate_number if hasattr(e, 'certificate') else None,
+                'certificate_expires_at': e.certificate.expires_at.isoformat() if hasattr(e, 'certificate') and e.certificate.expires_at else None,
+            } for e in enrollments],
         })
 
     try:
