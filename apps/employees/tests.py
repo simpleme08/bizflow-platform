@@ -199,3 +199,85 @@ class EmployeeDocumentDownloadTests(TestCase):
     def test_unauthenticated_user_cannot_download_document(self):
         response = self.client.get(self.document_url())
         self.assertEqual(response.status_code, 401)
+
+
+class EmployeeManagementApiTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.hr = User.objects.create_user(username='hr-manage', password='password')
+        self.manager_user = User.objects.create_user(username='manager-manage', password='password')
+        self.org = Organization.objects.create(name='Management Org', slug='management-org')
+        OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
+        OrganizationMembership.objects.create(organization=self.org, user=self.manager_user, role='MANAGER')
+        from apps.organization.models import Department, Position, EmploymentType
+        self.department = Department.objects.create(organization=self.org, code='OPS', name='Operations')
+        self.position = Position.objects.create(organization=self.org, code='OPS-1', title='Operations Associate')
+        self.employment_type = EmploymentType.objects.create(organization=self.org, code='REG', name='Regular')
+        self.payload = {
+            'employee_number': 'EMP-NEW-01',
+            'first_name': 'Alex',
+            'last_name': 'Reyes',
+            'work_email': 'alex.reyes@example.test',
+            'hire_date': '2026-12-01',
+            'department_id': str(self.department.id),
+            'position_id': str(self.position.id),
+            'employment_type_id': str(self.employment_type.id),
+        }
+
+    def test_hr_can_create_employee_and_employee_login_membership(self):
+        self.client.login(username='hr-manage', password='password')
+        response = self.client.post('/api/employees/', data=__import__('json').dumps(self.payload), content_type='application/json')
+        self.assertEqual(response.status_code, 201, response.content)
+        employee = Employee.objects.get(employee_number='EMP-NEW-01')
+        self.assertEqual(employee.organization, self.org)
+        self.assertEqual(employee.department, self.department)
+        self.assertTrue(employee.user.has_usable_password() is False)
+        self.assertTrue(employee.user.is_active)
+        self.assertTrue(employee.user.organization_memberships.filter(organization=self.org, role='EMPLOYEE', is_active=True).exists())
+        self.assertTrue(AuditEvent.objects.filter(organization=self.org, actor=self.hr, action='EMPLOYEE_CREATED', entity_id=str(employee.id)).exists())
+
+    def test_manager_cannot_create_or_edit_employee(self):
+        self.client.login(username='manager-manage', password='password')
+        create = self.client.post('/api/employees/', data=__import__('json').dumps(self.payload), content_type='application/json')
+        self.assertEqual(create.status_code, 403)
+        employee_user = get_user_model().objects.create_user(username='existing-employee')
+        employee = Employee.objects.create(employee_number='EMP-EXIST-01', user=employee_user, organization=self.org, first_name='Existing', last_name='Person')
+        update = self.client.patch(f'/api/employees/{employee.id}/manage/', data='{"first_name":"Changed"}', content_type='application/json')
+        self.assertEqual(update.status_code, 403)
+
+    def test_duplicate_employee_number_is_rejected_without_creating_account(self):
+        existing_user = get_user_model().objects.create_user(username='existing-number')
+        Employee.objects.create(employee_number='EMP-NEW-01', user=existing_user, organization=self.org, first_name='Existing', last_name='Person')
+        before = get_user_model().objects.count()
+        self.client.login(username='hr-manage', password='password')
+        response = self.client.post('/api/employees/', data=__import__('json').dumps(self.payload), content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(get_user_model().objects.count(), before)
+
+    def test_cross_organization_department_is_rejected(self):
+        from apps.organization.models import Department
+        other = Organization.objects.create(name='Other Management Org', slug='other-management-org')
+        foreign_department = Department.objects.create(organization=other, code='FOREIGN', name='Foreign')
+        payload = {**self.payload, 'department_id': str(foreign_department.id)}
+        self.client.login(username='hr-manage', password='password')
+        response = self.client.post('/api/employees/', data=__import__('json').dumps(payload), content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Employee.objects.filter(employee_number='EMP-NEW-01').exists())
+
+    def test_hr_can_update_employee_profile_and_audit_it(self):
+        employee_user = get_user_model().objects.create_user(username='update-target')
+        employee = Employee.objects.create(employee_number='EMP-UPDATE-01', user=employee_user, organization=self.org, first_name='Before', last_name='Name')
+        self.client.login(username='hr-manage', password='password')
+        response = self.client.patch(
+            f'/api/employees/{employee.id}/manage/',
+            data='{"first_name":"After","department_id":null}',
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        employee.refresh_from_db()
+        self.assertEqual(employee.first_name, 'After')
+        self.assertTrue(AuditEvent.objects.filter(organization=self.org, actor=self.hr, action='EMPLOYEE_UPDATED', entity_id=str(employee.id)).exists())
+
+    def test_unauthenticated_user_cannot_create_employee(self):
+        response = self.client.post('/api/employees/', data=__import__('json').dumps(self.payload), content_type='application/json')
+        self.assertEqual(response.status_code, 401)
