@@ -76,7 +76,7 @@ def _organization_relation(model, value, organization, field):
 def _employee_form_values(payload, organization, *, partial=False, employee=None):
     allowed = {
         'employee_number', 'first_name', 'last_name', 'work_email', 'personal_email',
-        'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone',
+        'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone', 'sex',
         'birth_date', 'hire_date', 'department_id', 'position_id',
         'employment_type_id', 'manager_id',
     }
@@ -86,7 +86,7 @@ def _employee_form_values(payload, organization, *, partial=False, employee=None
     values = {}
     text_fields = (
         'employee_number', 'first_name', 'last_name', 'work_email', 'personal_email',
-        'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone',
+        'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone', 'sex',
     )
     for field in text_fields:
         if field in payload or not partial:
