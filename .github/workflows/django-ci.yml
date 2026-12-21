@@ -82,7 +82,7 @@ jobs:
         run: |
           $server = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/run_local.ps1") -PassThru -WindowStyle Hidden
           try {
-            $paths = @("/health/", "/ready/", "/login/", "/clock/", "/static/css/custom.css")
+            $paths = @("/health/", "/ready/", "/login/", "/clock/", "/training/", "/static/css/custom.css")
             foreach ($path in $paths) {
               $response = $null
               $lastError = $null

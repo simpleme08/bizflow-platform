@@ -4,7 +4,7 @@ This document separates automated code readiness from the manual work-PC checks 
 
 ## Current status
 
-**Code preparation:** local Windows setup, time-clock login CSRF handling, and the repeatable local demo-seed workflow are being validated through GitHub Actions.
+**Code preparation:** local Windows setup, time-clock login CSRF handling, repeatable demo data, and the Learning & Development module are being validated through GitHub Actions.
 
 **Work-PC runtime:** not yet verified. No claim is made that the application has been started or browser-tested on the work PC.
 
@@ -16,13 +16,14 @@ On a disposable local database, run `.\scripts\seed_local_trial_demo.ps1` after 
 
 The intended data includes:
 
-- Eight named demo employees, a manager employee profile with three direct reports, and the demo ESS employee.
+- Eight named demo employees, a manager employee profile with three direct reports, and the demo ESS employee (10 employee profiles total).
 - HR, SME, Manager, Employee and Super User role accounts.
 - September 1–15, 2026: approved payroll period and approved payroll records.
 - September 16–30, 2026: open payroll period and draft payroll records.
 - Weekday attendance for the September 1–30 period, including late and overtime examples.
 - Three pending leave requests and leave balances.
 - `demo_employee` has an active current shift assignment and no current-day attendance record for live clock-in/out testing.
+- Learning & Development includes a completed Workplace Safety certificate/competency record, a full session with Maria enrolled, and an open session for employee self-enrolment.
 - Existing demo passwords preserved unless `BIZFLOW_DEMO_RESET_PASSWORDS=True` is deliberately set.
 
 The command must refuse production mode, remote database hosts, and a default organization containing non-demo employee records. The seed is transactional. Payroll records already approved or paid must not be financially rewritten or downgraded.
@@ -40,8 +41,11 @@ The command must refuse production mode, remote database hosts, and a default or
 - [ ] Payroll: Sep 16–30 draft period preflight, processing, maker/checker approval, payslip access, and payment-state controls work.
 - [ ] Payroll: Sep 1–15 approved history is visible and immutable.
 - [ ] SME: can access people, attendance, scheduling and reports; cannot approve leave or manage/approve/pay payroll.
+- [ ] Manager: can nominate only active direct reports for training; HR/SME can review nominations and waitlist when capacity is full.
+- [ ] Employee: can self-enrol in published training and see only their own enrolments and competency achievements.
 - [ ] Employee ESS: can access only their own profile, leave and permitted payroll/payslip records.
 - [ ] Onboarding, Talent and HR Operations pages load and role restrictions are enforced.
+- [ ] Training: tenant isolation, duplicate-enrolment protection, capacity waitlisting, session cancellation and completion/certificate metadata work.
 - [ ] Reports and audit visibility are tenant-scoped.
 - [ ] `/health/` and `/ready/` return expected local responses.
 
@@ -55,8 +59,10 @@ The command must refuse production mode, remote database hosts, and a default or
 6. Open September 1–15 to show approved payroll history.
 7. Open Reports and show attendance, leave and payroll outputs.
 8. Sign in as the Employee role and verify self-service is limited to that employee.
-9. Sign in as SME and verify the role-limited workspace; payroll and leave approval must remain unavailable.
-10. Show Onboarding, Talent and HR Operations as additional HR platform capabilities.
+9. Sign in as SME, review the seeded Workplace Safety course and completed record, then create a short course, schedule a session and record a completion; verify payroll and leave approval remain unavailable.
+10. Sign in as Manager and nominate Carlo (a direct report) for the capacity-limited session; use HR/SME to approve the nomination and verify it is waitlisted.
+11. Sign in as Employee (`demo_employee`), self-enrol in the open session, and verify own training history only.
+12. Show Onboarding, Talent and HR Operations as additional HR platform capabilities.
 
 ## Demo boundaries
 
@@ -68,6 +74,7 @@ Do not claim these are production-ready without separate verification:
 - Production transactional email and password recovery.
 - Customer self-service signup and live billing.
 - Automated backup/restore, monitoring and incident response.
+- Downloadable private certificate files, expiry reminders and revocation UI.
 - Full production privacy, retention and legal review.
 
 See `docs/master-checklist.md`, `docs/production-launch.md`, and `docs/FIRST_CUSTOMER_ACCEPTANCE_TEST.md`.
