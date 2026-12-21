@@ -273,7 +273,7 @@ class Command(BaseCommand):
             completed_enrollment.full_clean()
             completed_enrollment.save()
 
-        if completed_enrollment.status == TrainingEnrollment.Status.COMPLETED:
+        if completed_enrollment and completed_enrollment.status == TrainingEnrollment.Status.COMPLETED:
             certificate = TrainingCertificate.objects.filter(
                 enrollment=completed_enrollment
             ).first()
