@@ -143,10 +143,10 @@ function bindPayrollActions(){
 async function boot(){
   try{
     const me=await getJSON('/api/me/');
-    $('user').textContent=me.username+' · '+me.organization.name;
+    $('user').textContent=(me.full_name || me.username)+' · '+me.organization.name;
     $('role').textContent=me.role_label;
-    const management=['HR','SUPER_USER','ADMIN','OWNER'].includes(me.role) || me.is_superuser;
-    if(management){
+    const canViewOrganizationPayroll = Array.isArray(me.permissions) && me.permissions.includes('view_payroll');
+    if(canViewOrganizationPayroll){
       $('title').textContent='Payroll management';
       $('subtitle').textContent='Review organization payroll records and payment status.';
       $('listTitle').textContent='Organization payroll';
