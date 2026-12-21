@@ -85,6 +85,16 @@ class Command(BaseCommand):
         User = get_user_model()
         usernames = set(DEMO_PEOPLE.values()) | DEMO_ROLES
         for user in User.objects.filter(username__in=usernames).prefetch_related("organization_memberships"):
+            try:
+                employee_profile = user.employee_profile
+            except Employee.DoesNotExist:
+                employee_profile = None
+            if employee_profile and (
+                organization is None or employee_profile.organization_id != organization.id
+            ):
+                raise CommandError(
+                    f"Demo account {user.username} is already linked to an employee in another organization."
+                )
             if organization and user.organization_memberships.exclude(organization=organization).exists():
                 raise CommandError(
                     f"Demo account {user.username} already belongs to another organization; refusing to reuse it."
