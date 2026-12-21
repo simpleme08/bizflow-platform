@@ -29,6 +29,7 @@ The command must refuse production mode, remote database hosts, and a default or
 ## What must pass before the work-PC trial
 
 - [ ] Latest `main` CI: Django tests and Django CI both green.
+- [ ] Windows local CI: setup script, SQLite migrations/tests, demo seed, server startup, `/health/`, `/ready/`, login, clock and custom static CSS smoke checks pass.
 - [ ] Local setup script: dependencies install, `manage.py check`, migrations, and full tests pass.
 - [ ] Login: HR, SME, Manager, Employee and Super User accounts authenticate.
 - [ ] Employee directory and profile load without missing static assets.
