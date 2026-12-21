@@ -49,10 +49,11 @@ class Command(BaseCommand):
         hr_user = User.objects.get(username="demo_hr")
         checker = User.objects.get(username="demo_superuser")
 
-        self._seed_manager(organization, User.objects.get(username="demo_manager"))
-        # Re-run the idempotent base seed after adding the manager profile so its
-        # first-run attendance and base-period payroll include the manager too.
-        call_command("seed_demo")
+        manager_created = self._seed_manager(organization, User.objects.get(username="demo_manager"))
+        # The base seed ran before the manager profile existed on the first pass.
+        # Run it once more only on that first pass to include the new manager record.
+        if manager_created:
+            call_command("seed_demo")
         self._seed_payroll(organization, hr_user, checker)
         self._seed_attendance(organization)
         self._seed_leave(organization)
@@ -115,7 +116,7 @@ class Command(BaseCommand):
                 )
 
     def _seed_manager(self, organization, manager_user):
-        manager, _ = Employee.objects.update_or_create(
+        manager, created = Employee.objects.update_or_create(
             employee_number="DEMO-MANAGER",
             defaults={
                 "user": manager_user,
@@ -146,6 +147,7 @@ class Command(BaseCommand):
                 )
             employee.manager = manager
             employee.save(update_fields=("manager", "updated_at"))
+        return created
 
     def _seed_payroll(self, organization, processor, checker):
         period_specs = (
