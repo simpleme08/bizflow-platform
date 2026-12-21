@@ -342,3 +342,52 @@ class MainlineApprovalAuditRegressionTests(TestCase):
                 content_type='application/json',
             )
         self.assertFalse(Announcement.objects.filter(title='Policy update').exists())
+
+
+class OperationsBooleanPayloadTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(username='operations-bool-owner', password='password')
+        self.organization = Organization.objects.create(name='Boolean Payload Org', slug='boolean-payload-org')
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.user,
+            role=OrganizationMembership.Role.OWNER,
+        )
+        self.client.force_login(self.user)
+
+    def post_payload(self, payload):
+        import json
+        return self.client.post('/api/operations/', data=json.dumps(payload), content_type='application/json')
+
+    def test_string_false_does_not_publish_announcement(self):
+        response = self.post_payload({
+            'kind': 'announcement',
+            'title': 'Draft announcement',
+            'message': 'This should remain unpublished.',
+            'is_published': 'false',
+        })
+        self.assertEqual(response.status_code, 201)
+        announcement = Announcement.objects.get(title='Draft announcement')
+        self.assertFalse(announcement.is_published)
+        self.assertIsNone(announcement.published_at)
+
+    def test_string_false_does_not_mark_project_billable(self):
+        response = self.post_payload({
+            'kind': 'project',
+            'code': 'NOBILL',
+            'name': 'Non-billable project',
+            'is_billable': 'false',
+        })
+        self.assertEqual(response.status_code, 201)
+        project = Project.objects.get(code='NOBILL', organization=self.organization)
+        self.assertFalse(project.is_billable)
+
+    def test_invalid_boolean_value_is_rejected(self):
+        response = self.post_payload({
+            'kind': 'announcement',
+            'title': 'Invalid boolean',
+            'message': 'Invalid input should not create this.',
+            'is_published': 'sometimes',
+        })
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(Announcement.objects.filter(title='Invalid boolean').exists())
