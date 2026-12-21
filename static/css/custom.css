@@ -1014,3 +1014,70 @@ body{
     -webkit-backdrop-filter:none!important;backdrop-filter:none!important;
   }
 }
+
+/* HR employee form dialog */
+.people-heading-actions{display:flex;align-items:center;gap:.8rem}
+.people-add-button{white-space:nowrap;min-height:42px;padding:.65rem 1rem!important;border-radius:11px!important}
+.people-dialog{width:min(760px,calc(100% - 28px));max-width:none;max-height:min(90vh,900px);padding:0;border:1px solid rgba(255,255,255,.92);border-radius:22px;background:rgba(248,251,255,.97);color:var(--biz-ink);box-shadow:0 30px 90px rgba(13,34,65,.28)}
+.people-dialog::backdrop{background:rgba(8,20,39,.52);backdrop-filter:blur(5px)}
+.people-form{display:flex;flex-direction:column;max-height:min(90vh,900px)}
+.people-form-head{display:flex;justify-content:space-between;gap:1rem;align-items:flex-start;padding:1.35rem 1.5rem;background:linear-gradient(135deg,rgba(230,241,255,.95),rgba(255,255,255,.94));border-bottom:1px solid var(--biz-line)}
+.people-form-head h2{margin:.2rem 0 .35rem;font-size:1.35rem;font-weight:800;letter-spacing:-.03em}
+.people-form-head p{margin:0;color:var(--biz-muted);font-size:.78rem}
+.people-dialog-close{width:36px;height:36px;flex:0 0 36px;border:1px solid var(--biz-line);border-radius:11px;background:rgba(255,255,255,.8);color:#52657f}
+.people-form-body{overflow:auto;padding:1.2rem 1.5rem}
+.people-form-section+ .people-form-section{margin-top:1.3rem;padding-top:1.2rem;border-top:1px solid var(--biz-line)}
+.people-form-section h3{margin:0 0 .9rem;color:#29415f;font-size:.83rem;font-weight:800}
+.people-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.85rem 1rem}
+.people-form-grid label{display:flex;flex-direction:column;gap:.35rem;margin:0;color:#435a77;font-size:.72rem;font-weight:700}
+.people-form-grid input,.people-form-grid select{width:100%;min-height:42px;padding:.55rem .7rem!important;font-size:.8rem!important}
+.people-form-grid .required{color:#c2415d}
+.people-form-hint{margin:.8rem 0 0;padding:.7rem .8rem;border-radius:10px;background:#edf4ff;color:#536b8a;font-size:.7rem;line-height:1.5}
+.people-form-alert{margin-top:1rem;padding:.75rem .85rem;border:1px solid #f2c3ca;border-radius:10px;background:#fff0f2;color:#9f2439;font-size:.76rem}
+.people-form-footer{display:flex;justify-content:flex-end;gap:.65rem;padding:1rem 1.5rem;border-top:1px solid var(--biz-line);background:rgba(242,247,253,.9)}
+.people-edit-button{min-width:58px;border-radius:8px!important}
+@media(max-width:620px){
+ .people-heading-actions{align-items:flex-start;flex-direction:column-reverse}
+ .people-heading-actions .people-heading-mark{display:none}
+ .people-form-head,.people-form-body{padding:1rem}
+ .people-form-grid{grid-template-columns:1fr}
+ .people-form-footer{padding:.85rem 1rem}
+}
+
+
+/* Employee profile form tabs */
+.people-dialog{width:min(820px,calc(100% - 28px))}
+.people-form-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem;padding:.7rem 1.35rem 0;background:rgba(239,245,253,.92);border-bottom:1px solid var(--biz-line)}
+.people-form-tab{position:relative;display:flex;align-items:center;justify-content:center;gap:.5rem;min-width:0;min-height:48px;padding:.65rem .55rem;border:0;border-radius:10px 10px 0 0;background:transparent;color:#647792;font-size:.76rem;font-weight:750;white-space:nowrap;transition:background .18s ease,color .18s ease}
+.people-form-tab span{display:grid;place-items:center;width:23px;height:23px;border-radius:8px;background:rgba(117,139,169,.13);font-size:.62rem;font-weight:850}
+.people-form-tab:hover{background:rgba(255,255,255,.65);color:#294d7a}
+.people-form-tab.is-active{background:rgba(255,255,255,.94);color:#08665f;box-shadow:0 -1px 0 rgba(255,255,255,.9),0 4px 14px rgba(35,75,125,.06)}
+.people-form-tab.is-active:after{position:absolute;right:14px;bottom:0;left:14px;height:3px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#087f78,#4f8c91);content:""}
+.people-form-tab:focus-visible{outline:3px solid rgba(8,143,135,.35);outline-offset:-3px}
+.people-form-body{min-height:310px}
+.people-form-panel[hidden]{display:none!important}
+.people-form-intro{margin:-.45rem 0 1rem;color:var(--biz-muted);font-size:.74rem;line-height:1.55}
+.people-form-grid textarea{width:100%;min-height:82px;padding:.65rem .7rem!important;border:1px solid rgba(128,151,180,.3);border-radius:9px;background:rgba(255,255,255,.82);color:var(--biz-ink);font:inherit;font-size:.8rem;resize:vertical}
+.people-form-grid textarea:focus{outline:0;border-color:#0b8f87;box-shadow:0 0 0 3px rgba(8,127,120,.13)}
+.people-form-grid label:has(textarea){grid-column:span 2}
+@media(max-width:620px){
+ .people-form-tabs{grid-template-columns:repeat(4,minmax(92px,1fr));gap:.2rem;padding:.55rem .65rem 0;overflow-x:auto}
+ .people-form-tab{gap:.3rem;padding:.6rem .35rem;font-size:.68rem}
+ .people-form-tab span{width:20px;height:20px}
+ .people-form-body{min-height:280px}
+ .people-form-grid label:has(textarea){grid-column:span 1}
+}
+@media(prefers-reduced-motion:reduce){.people-form-tab{transition:none}}
+
+
+/* Employee account access and role permission preview */
+.people-form-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.people-permission-preview{margin-top:1rem;padding:1rem 1.05rem;border:1px solid rgba(133,160,194,.25);border-radius:14px;background:linear-gradient(145deg,rgba(239,246,255,.9),rgba(255,255,255,.76));}
+.people-permission-heading{display:flex;align-items:center;gap:.55rem;color:#315f60;font-size:.77rem}
+.people-permission-heading i{color:#087f78}
+.people-permission-preview ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem .9rem;margin:.8rem 0 0;padding:0;list-style:none}
+.people-permission-preview li{position:relative;padding-left:1rem;color:#536984;font-size:.7rem;line-height:1.45}
+.people-permission-preview li:before{position:absolute;left:0;top:.1rem;color:#23845d;font-weight:900;content:"✓"}
+@media(max-width:620px){
+ .people-form-tabs{grid-template-columns:repeat(5,minmax(100px,1fr))}
+ .people-permission-preview ul{grid-template-columns:1fr
