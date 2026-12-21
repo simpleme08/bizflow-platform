@@ -130,8 +130,25 @@
   }
   if(canManage){
     const dialog=document.getElementById('employeeDialog'),form=document.getElementById('employeeForm'),errorBox=document.getElementById('employeeFormError'),save=document.getElementById('saveEmployee');
-    function openForm(title){document.getElementById('employeeDialogTitle').textContent=title;errorBox.hidden=true;dialog.showModal();form.querySelector('input[name="employee_number"]').focus();}
-    function closeForm(){dialog.close();form.reset();editingId=null;form.querySelector('[name="employee_number"]').disabled=false;save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';}
+    const tabs=Array.from(form.querySelectorAll('[role="tab"][data-tab]'));
+    const panels=Array.from(form.querySelectorAll('[role="tabpanel"][data-panel]'));
+    function activateTab(name,moveFocus){
+      tabs.forEach(function(tab){const active=tab.dataset.tab===name;tab.classList.toggle('is-active',active);tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;});
+      panels.forEach(function(panel){panel.hidden=panel.dataset.panel!==name;});
+      const activeTab=tabs.find(function(tab){return tab.dataset.tab===name;});
+      if(moveFocus&&activeTab)activeTab.focus();
+    }
+    tabs.forEach(function(tab,index){
+      tab.addEventListener('click',function(){activateTab(tab.dataset.tab,false);});
+      tab.addEventListener('keydown',function(event){
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+        event.preventDefault();
+        const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length;
+        activateTab(tabs[next].dataset.tab,true);
+      });
+    });
+    function openForm(title){document.getElementById('employeeDialogTitle').textContent=title;errorBox.hidden=true;activateTab('personal',false);dialog.showModal();form.querySelector('input[name="employee_number"]').focus();}
+    function closeForm(){dialog.close();form.reset();editingId=null;activateTab('personal',false);form.querySelector('[name="employee_number"]').disabled=false;save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';}
     function fillForm(employee){
       Object.keys(employee).forEach(function(key){const field=form.elements.namedItem(key);if(field)field.value=employee[key]||'';});
       form.elements.namedItem('department_id').value=employee.department_id||'';
