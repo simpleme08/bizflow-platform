@@ -183,6 +183,9 @@ class Command(BaseCommand):
                     elif record_status in (PayrollRecord.Status.APPROVED, PayrollRecord.Status.PAID):
                         record.status = record_status
                         record.save(update_fields=("status",))
+                elif record.status == PayrollRecord.Status.APPROVED and record_status == PayrollRecord.Status.PAID:
+                    record.status = PayrollRecord.Status.PAID
+                    record.save(update_fields=("status",))
 
     def _seed_attendance(self, organization):
         employees = organization.employees.filter(is_active=True)
