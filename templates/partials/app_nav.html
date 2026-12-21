@@ -8,19 +8,24 @@
       <span class="biz-app-brand-mark"><i class="fas fa-users" aria-hidden="true"></i></span><span>BizFlow</span>
     </a>
     <nav class="biz-desktop-nav" aria-label="Primary navigation">
-      <a href="/workspace/" {% if active_page == "workspace" %}aria-current="page" class="active"{% endif %}>Workspace</a>
+      <a href="/workspace/" {% if active_page == "workspace" %}aria-current="page" class="active"{% endif %}>Dashboard</a>
       <a href="/employees/" data-permission="view_employees,manage_employees" {% if active_page == "people" %}aria-current="page" class="active"{% endif %}>People</a>
       <a href="/attendance/" data-permission="view_attendance,manage_attendance" {% if active_page == "attendance" %}aria-current="page" class="active"{% endif %}>Attendance</a>
-      <a href="/scheduling/" data-permission="manage_scheduling" {% if active_page == "scheduling" %}aria-current="page" class="active"{% endif %}>Scheduling</a>
       <a href="/leave/" data-permission="submit_leave,approve_leave" {% if active_page == "leave" %}aria-current="page" class="active"{% endif %}>Leave</a>
       <a href="/payroll/" data-permission="view_payroll" {% if active_page == "payroll" %}aria-current="page" class="active"{% endif %}>Payroll</a>
-      <a href="/onboarding/" data-permission="manage_employees" {% if active_page == "onboarding" %}aria-current="page" class="active"{% endif %}>Onboarding</a>
-      <a href="/talent/" data-permission="manage_employees" {% if active_page == "talent" %}aria-current="page" class="active"{% endif %}>Talent</a>
-      <a href="/operations/" data-permission="manage_employees" {% if active_page == "operations" %}aria-current="page" class="active"{% endif %}>HR Ops</a>
       <a href="/reports/" data-permission="view_reports" {% if active_page == "reports" %}aria-current="page" class="active"{% endif %}>Reports</a>
-      <a href="/employee-hub/" data-permission="view_self" {% if active_page == "employee-hub" %}aria-current="page" class="active"{% endif %}>Employee Hub</a>
-      <a href="/billing/" data-permission="manage_organization" {% if active_page == "billing" %}aria-current="page" class="active"{% endif %}>Billing</a>
-    <a href="/ess/" data-permission="view_self" {% if active_page == "ess" %}aria-current="page" class="active"{% endif %}>My ESS</a>
+      <details class="biz-nav-more" {% if active_page == "scheduling" or active_page == "onboarding" or active_page == "talent" or active_page == "operations" or active_page == "employee-hub" or active_page == "billing" or active_page == "ess" %}open{% endif %}>
+        <summary {% if active_page == "scheduling" or active_page == "onboarding" or active_page == "talent" or active_page == "operations" or active_page == "employee-hub" or active_page == "billing" or active_page == "ess" %}class="active"{% endif %}>More <i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+        <div class="biz-nav-more-menu">
+          <a href="/scheduling/" data-permission="manage_scheduling" {% if active_page == "scheduling" %}aria-current="page" class="active"{% endif %}>Scheduling</a>
+          <a href="/onboarding/" data-permission="manage_employees" {% if active_page == "onboarding" %}aria-current="page" class="active"{% endif %}>Onboarding</a>
+          <a href="/talent/" data-permission="manage_employees" {% if active_page == "talent" %}aria-current="page" class="active"{% endif %}>Talent</a>
+          <a href="/operations/" data-permission="manage_employees" {% if active_page == "operations" %}aria-current="page" class="active"{% endif %}>HR Operations</a>
+          <a href="/employee-hub/" data-permission="view_self" {% if active_page == "employee-hub" %}aria-current="page" class="active"{% endif %}>Employee Hub</a>
+          <a href="/ess/" data-permission="view_self" {% if active_page == "ess" %}aria-current="page" class="active"{% endif %}>My ESS</a>
+          <a href="/billing/" data-permission="manage_organization" {% if active_page == "billing" %}aria-current="page" class="active"{% endif %}>Billing</a>
+        </div>
+      </details>
     </nav>
     <div class="biz-nav-spacer"></div>
     <div class="biz-nav-tenant"><span id="activeOrganization">Organization</span><a href="/select-organization/">Switch</a></div>
@@ -28,21 +33,25 @@
     <form class="biz-nav-signout" action="/logout/" method="post">{% csrf_token %}<button type="submit">Sign out</button></form>
   </div>
   <nav id="bizMobileNav" class="biz-mobile-nav" aria-label="Mobile navigation" hidden>
-    <a href="/workspace/" {% if active_page == "workspace" %}aria-current="page" class="active"{% endif %}>Workspace</a>
+    <a href="/workspace/" {% if active_page == "workspace" %}aria-current="page" class="active"{% endif %}>Dashboard</a>
     <a href="/employees/" data-permission="view_employees,manage_employees" {% if active_page == "people" %}aria-current="page" class="active"{% endif %}>People</a>
     <a href="/attendance/" data-permission="view_attendance,manage_attendance" {% if active_page == "attendance" %}aria-current="page" class="active"{% endif %}>Attendance</a>
-    <a href="/scheduling/" data-permission="manage_scheduling" {% if active_page == "scheduling" %}aria-current="page" class="active"{% endif %}>Scheduling</a>
     <a href="/leave/" data-permission="submit_leave,approve_leave" {% if active_page == "leave" %}aria-current="page" class="active"{% endif %}>Leave</a>
     <a href="/payroll/" data-permission="view_payroll" {% if active_page == "payroll" %}aria-current="page" class="active"{% endif %}>Payroll</a>
-    <a href="/onboarding/" data-permission="manage_employees" {% if active_page == "onboarding" %}aria-current="page" class="active"{% endif %}>Onboarding</a>
-    <a href="/talent/" data-permission="manage_employees" {% if active_page == "talent" %}aria-current="page" class="active"{% endif %}>Talent</a>
-    <a href="/operations/" data-permission="manage_employees" {% if active_page == "operations" %}aria-current="page" class="active"{% endif %}>HR Ops</a>
     <a href="/reports/" data-permission="view_reports" {% if active_page == "reports" %}aria-current="page" class="active"{% endif %}>Reports</a>
-    <a href="/employee-hub/" data-permission="view_self" {% if active_page == "employee-hub" %}aria-current="page" class="active"{% endif %}>Employee Hub</a>
-    <a href="/billing/" data-permission="manage_organization" {% if active_page == "billing" %}aria-current="page" class="active"{% endif %}>Billing</a>
-    <a href="/ess/" data-permission="view_self" {% if active_page == "ess" %}aria-current="page" class="active"{% endif %}>My ESS</a>
-  </nav>
-</header>
+    <details class="biz-nav-more" {% if active_page == "scheduling" or active_page == "onboarding" or active_page == "talent" or active_page == "operations" or active_page == "employee-hub" or active_page == "billing" or active_page == "ess" %}open{% endif %}>
+      <summary {% if active_page == "scheduling" or active_page == "onboarding" or active_page == "talent" or active_page == "operations" or active_page == "employee-hub" or active_page == "billing" or active_page == "ess" %}class="active"{% endif %}>More <i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+      <div class="biz-nav-more-menu">
+        <a href="/scheduling/" data-permission="manage_scheduling" {% if active_page == "scheduling" %}aria-current="page" class="active"{% endif %}>Scheduling</a>
+        <a href="/onboarding/" data-permission="manage_employees" {% if active_page == "onboarding" %}aria-current="page" class="active"{% endif %}>Onboarding</a>
+        <a href="/talent/" data-permission="manage_employees" {% if active_page == "talent" %}aria-current="page" class="active"{% endif %}>Talent</a>
+        <a href="/operations/" data-permission="manage_employees" {% if active_page == "operations" %}aria-current="page" class="active"{% endif %}>HR Operations</a>
+        <a href="/employee-hub/" data-permission="view_self" {% if active_page == "employee-hub" %}aria-current="page" class="active"{% endif %}>Employee Hub</a>
+        <a href="/ess/" data-permission="view_self" {% if active_page == "ess" %}aria-current="page" class="active"{% endif %}>My ESS</a>
+        <a href="/billing/" data-permission="manage_organization" {% if active_page == "billing" %}aria-current="page" class="active"{% endif %}>Billing</a>
+      </div>
+    </details>
+  </nav></header>
 <script>
 (function () {
   const userLabel = document.getElementById('user');
@@ -56,6 +65,9 @@
       document.querySelectorAll('[data-permission]').forEach(function (link) {
         const required = link.getAttribute('data-permission').split(',').map(function (item) { return item.trim(); });
         if (!required.some(function (permission) { return permissions.includes(permission); })) link.hidden = true;
+      });
+      document.querySelectorAll('.biz-nav-more').forEach(function (group) {
+        group.hidden = !Array.from(group.querySelectorAll('[data-permission]')).some(function (link) { return !link.hidden; });
       });
       userLabel.textContent = name;
       if (avatar) avatar.textContent = name.trim().charAt(0).toUpperCase() || 'B';
