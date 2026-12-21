@@ -22,6 +22,7 @@ The intended data includes:
 - September 16–30, 2026: open payroll period and draft payroll records.
 - Weekday attendance for the September 1–30 period, including late and overtime examples.
 - Three pending leave requests and leave balances.
+- `demo_employee` has an active current shift assignment and no current-day attendance record for live clock-in/out testing.
 - Existing demo passwords preserved unless `BIZFLOW_DEMO_RESET_PASSWORDS=True` is deliberately set.
 
 The command must refuse production mode, remote database hosts, and a default organization containing non-demo employee records. The seed is transactional. Payroll records already approved or paid must not be financially rewritten or downgraded.
@@ -48,7 +49,7 @@ The command must refuse production mode, remote database hosts, and a default or
 
 1. Sign in as HR and review the organization dashboard.
 2. Open Employees and inspect a complete employee profile, assignment and employment information.
-3. Open Attendance and explain the relationship between shifts, actual attendance and payroll.
+3. Open Attendance and explain the relationship between shifts, actual attendance and payroll. Use `demo_employee` for the live clock-in/out and photo-proof test; the named employee records already contain seeded attendance for the demo date.
 4. Open Leave and show pending requests, balances and the approval workflow.
 5. Open Payroll and select September 16–30. Run confidence preflight, review exceptions and process the draft period. Use a separate authorized checker account for approval. Do not mark it paid unless the payment step is actually completed.
 6. Open September 1–15 to show approved payroll history.
