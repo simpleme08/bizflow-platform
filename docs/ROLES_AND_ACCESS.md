@@ -8,9 +8,9 @@ BizFlow uses organization membership plus role-based permissions. A user should 
 
 | Role | Typical capabilities |
 | --- | --- |
-| Owner / Super User | Full organization administration, users, employees, workforce, payroll, reports, talent and operations |
+| Owner / Super User | Full organization administration, users, employees, workforce, payroll, Learning & Development, reports, talent and operations |
 | HR | Employees, users, attendance/imports, leave approvals, payroll, Learning & Development, reports, talent and HR Operations |
-| Administrator | Administrative employee/attendance/leave/report/talent/operations functions according to configured permissions |
+| Administrator | Administrative employee/attendance/leave/report/training/talent/operations functions according to configured permissions |
 | CEO | Employee/attendance visibility, leave approval, payroll visibility and reports |
 | Manager / Team Leader | Team employee/attendance visibility, scheduling, attendance actions, leave approvals and training nominations for direct reports |
 | SME | Employee/attendance visibility, scheduling, reports, and Learning & Development course/session delivery and completion; no leave approval or payroll access |
