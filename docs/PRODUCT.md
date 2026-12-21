@@ -2,7 +2,7 @@
 
 ## Purpose
 
-BizFlow is a Philippine-focused, multi-tenant Django HRIS for small and mid-sized organizations. It brings employee records, workforce operations, attendance, leave, payroll, employee self-service, HR operations, talent workflows, reporting, and SaaS subscription billing into one application.
+BizFlow is a Philippine-focused, multi-tenant Django HRIS for small and mid-sized organizations. It brings employee records, workforce operations, attendance, leave, payroll, employee self-service, HR operations, talent workflows, Learning & Development, reporting, and SaaS subscription billing into one application.
 
 ## Target customer
 
