@@ -143,6 +143,13 @@ class EmployeeCompetency(BaseModel):
         super().clean()
         if self.employee_id and self.competency_id and self.employee.organization_id != self.competency.organization_id:
             raise ValidationError('The employee and competency must belong to the same organization.')
+        if self.source_enrollment_id:
+            if self.source_enrollment.employee_id != self.employee_id:
+                raise ValidationError({'source_enrollment': 'The source enrollment must belong to this employee.'})
+            if self.source_enrollment.session.course.organization_id != self.competency.organization_id:
+                raise ValidationError({'source_enrollment': 'The source enrollment must belong to this organization.'})
+            if self.source_enrollment.status != TrainingEnrollment.Status.COMPLETED:
+                raise ValidationError({'source_enrollment': 'Competency awards require a completed enrollment.'})
 
 
 class TrainingCertificate(BaseModel):
