@@ -86,6 +86,25 @@ The scheduling API covers shift templates, clients, employee schedules, assignme
 
 Consult the application views and tests for exact request/response fields; these endpoints are not yet a separately versioned external SDK contract.
 
+## Learning & Development
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /api/training/` | List organization-visible courses/sessions plus permitted enrolments, nominations, competencies and role flags |
+| `POST /api/training/` | Create courses/competencies/sessions, enrol or nominate employees, approve nominations, cancel enrolments, change session status, and record completion |
+
+The POST body is JSON and uses a `kind` discriminator:
+
+- `course`, `competency`, `session` — requires `manage_training`.
+- `enroll` — requires `view_self_training` and enrols only the authenticated employee.
+- `nominate` — requires `nominate_training`; Managers and Team Leaders may nominate only active direct reports.
+- `approve`, `session_status`, `complete` — requires `manage_training`.
+- `cancel` — training administrators may cancel organization enrolments; employees may cancel only their own active enrolment.
+
+Training course/session/enrolment identifiers are resolved within the active organization. Duplicate enrolments return HTTP 409; inaccessible cross-organization records return HTTP 404; unauthenticated calls return HTTP 401; permission failures return HTTP 403; invalid input returns HTTP 400. Capacity limits place excess enrolments on a FIFO waitlist. Completing a course records attendance/assessment details and issues certificate metadata; downloadable certificate files are not included in this release.
+
+SME has `manage_training` access to deliver courses and sessions, record completions and manage learning records. This does not grant leave approval or payroll access.
+
 ## Billing
 
 | Endpoint | Purpose |
