@@ -154,7 +154,7 @@ body{background:#f4f7fb!important}
  const status=x=>{const s=String(x||'PENDING').toUpperCase();const cls=s==='APPROVED'?'approved':s==='REJECTED'?'rejected':'';return '<span class="ess-status '+cls+'">'+safe(s)+'</span>'};
  $('essTodayDate').textContent=new Intl.DateTimeFormat('en-PH',{weekday:'long',month:'long',day:'numeric',year:'numeric',timeZone:'Asia/Manila'}).format(new Date());
  fetch('/api/ess/',{credentials:'same-origin',headers:{Accept:'application/json'}})
- .then(r=>{if(!r.ok)throw new Error('Unable to load your employee information.');return r.json()})
+ .then(async r=>{const data=await r.json();if(!r.ok)throw new Error(data.detail||'Unable to load your employee information.');return data})
  .then(d=>{
   const a=d.attendance||[],l=d.leave||[],p=d.payroll||[],e=d.employee||{};
   document.title=(e.name||'Employee')+' · Employee Self-Service | BizFlow HRIS';
@@ -172,7 +172,7 @@ body{background:#f4f7fb!important}
   $('leaveRows').innerHTML=l.length?l.slice(0,5).map(x=>'<tr><td>'+safe(x.type)+'</td><td>'+safe(x.start_date)+' – '+safe(x.end_date)+'</td><td>'+safe(x.days)+'</td><td>'+status(x.status)+'</td></tr>').join(''):'<tr><td colspan="4" class="ess-empty">No leave applications found.</td></tr>';
   $('payrollSummary').innerHTML=p.length?'<div class="ess-payroll-content"><div><span class="ess-payroll-label">Payroll period</span><strong class="ess-payroll-value">'+safe(p[0].period)+'</strong></div><div><span class="ess-payroll-label">Net pay</span><strong class="ess-payroll-value ess-payroll-amount">'+money(p[0].net_pay)+'</strong></div><a class="ess-payroll-button" href="/api/payroll/'+encodeURIComponent(p[0].id)+'/payslip/" target="_blank" rel="noopener"><i class="fas fa-print"></i> View payslip</a></div>':'<p class="ess-footnote">No payroll records are currently available.</p>';
  })
- .catch(()=>{ $('employeeName').textContent='Profile unavailable';$('employeePosition').textContent='Please sign in again or contact HR if this continues.'; });
+ .catch(error=>{ $('employeeName').textContent='Profile unavailable';$('employeePosition').textContent='Your self-service information is not available.';$('essAccessNotice').textContent=error.message||'Your employee profile is not linked to this organization. Please contact HR.';$('essAccessNotice').hidden=false; });
 })();
 </script>
 <script>
