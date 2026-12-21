@@ -114,6 +114,14 @@ class TrainingWorkflowTests(TestCase):
         self.assertTrue(TrainingCertificate.objects.filter(enrollment=enrollment).exists())
         self.assertTrue(EmployeeCompetency.objects.filter(employee=self.employee, competency=competency).exists())
 
+        feed = self.client.get('/api/training/')
+        enrollment_data = next(
+            item for item in feed.json()['my_enrollments'] if item['id'] == str(enrollment.id)
+        )
+        self.assertEqual(enrollment_data['session_status'], TrainingSession.Status.COMPLETED)
+        self.assertEqual(enrollment_data['delivery_mode'], self.session.delivery_mode)
+        self.assertIsNotNone(enrollment_data['certificate_expires_at'])
+
 
     def test_cancelling_enrollment_promotes_oldest_waitlisted_employee(self):
         other_user = get_user_model().objects.create_user(username='training-waitlisted', password='password')
