@@ -36,12 +36,15 @@ class LocalTrialDemoSeedTests(TransactionTestCase):
                 call_command("seed_local_trial_demo", verbosity=0)
 
     def test_refuses_production_environment_before_writing_data(self):
+        organization_count = Organization.objects.count()
+        user_count = get_user_model().objects.count()
         with override_settings(ENVIRONMENT="production"):
             with patch.dict(os.environ, {"DJANGO_ENV": "production"}, clear=False):
                 with self.assertRaises(CommandError):
                     call_command("seed_local_trial_demo", verbosity=0)
 
-        self.assertFalse(Organization.objects.exists())
+        self.assertEqual(Organization.objects.count(), organization_count)
+        self.assertEqual(get_user_model().objects.count(), user_count)
 
     def test_refuses_to_reuse_an_orphaned_demo_username(self):
         get_user_model().objects.create_user(username="demo_hr", password="Unverified!2026")
