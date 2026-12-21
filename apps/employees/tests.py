@@ -241,6 +241,28 @@ class EmployeeManagementApiTests(TestCase):
         self.assertTrue(employee.user.organization_memberships.filter(organization=self.org, role='EMPLOYEE', is_active=True).exists())
         self.assertTrue(AuditEvent.objects.filter(organization=self.org, actor=self.hr, action='EMPLOYEE_CREATED', entity_id=str(employee.id)).exists())
 
+    def test_hr_can_assign_limited_role_and_role_permissions_are_applied(self):
+        payload = {**self.payload, 'role': 'SME'}
+        self.client.login(username='hr-manage', password='password')
+        response = self.client.post('/api/employees/', data=json.dumps(payload), content_type='application/json')
+        self.assertEqual(response.status_code, 201, response.content)
+        employee = Employee.objects.get(employee_number='EMP-NEW-01')
+        membership = employee.user.organization_memberships.get(organization=self.org)
+        self.assertEqual(membership.role, 'SME')
+        self.assertTrue(membership.has_permission('manage_scheduling'))
+        self.assertTrue(membership.has_permission('manage_training'))
+        self.assertFalse(membership.has_permission('approve_leave'))
+        self.assertFalse(membership.has_permission('manage_payroll'))
+
+    def test_hr_cannot_assign_privileged_roles(self):
+        for role in ('OWNER', 'SUPER_USER', 'ADMIN', 'CEO', 'HR'):
+            with self.subTest(role=role):
+                payload = {**self.payload, 'employee_number': f'EMP-{role}', 'role': role}
+                self.client.login(username='hr-manage', password='password')
+                response = self.client.post('/api/employees/', data=json.dumps(payload), content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+                self.assertFalse(Employee.objects.filter(employee_number=f'EMP-{role}').exists())
+
     def test_manager_cannot_create_or_edit_employee(self):
         self.client.login(username='manager-manage', password='password')
         create = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
