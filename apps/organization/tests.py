@@ -50,6 +50,8 @@ class OrganizationMembershipTests(TestCase):
 		self.assertTrue(membership.has_permission('view_employees'))
 		self.assertTrue(membership.has_permission('view_attendance'))
 		self.assertTrue(membership.has_permission('manage_scheduling'))
+		self.assertTrue(membership.has_permission('manage_training'))
+		self.assertTrue(membership.has_permission('view_self_training'))
 		self.assertFalse(membership.has_permission('manage_attendance'))
 		self.assertTrue(membership.has_permission('view_reports'))
 		self.assertFalse(membership.has_permission('approve_leave'))
