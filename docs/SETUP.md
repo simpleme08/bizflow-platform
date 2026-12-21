@@ -30,7 +30,7 @@ You can also combine setup and server startup with `.\scripts\setup_local.ps1 -S
 
 Open `http://127.0.0.1:8000/`. The script explicitly selects development mode, SQLite, local filesystem uploads, local-memory cache, and console email for that PowerShell process. It ignores an inherited hosted `DATABASE_URL` when SQLite is explicitly selected. Render, Supabase, and production settings are not changed.
 
-The script preserves an existing local `db.sqlite3` by copying it to the ignored `backups/` folder before migrations. It never runs `seed_demo`. Only seed a disposable local database after confirming it contains no real HR records.
+The script preserves an existing local `db.sqlite3` by copying it to the ignored `backups/` folder before migrations. It never runs a seed command. Only seed a disposable local database after confirming it contains no real HR records.
 
 If `python` is not recognized, install Python 3.11 or newer and ensure the launcher is available.
 
@@ -81,16 +81,31 @@ POSTGRES_SSLMODE=require
 
 Never use the sample values literally. Use the current connection details supplied by the project.
 
-## 6. Demo data
+## 6. Local trial demo data
 
-For a disposable local database:
+The full local trial seed is restricted to development mode and a local database host. It refuses to reuse a non-demo employee record in the `default` organization.
 
-```powershell
-python manage.py migrate
-python manage.py seed_demo
+Set a demo password in the local `.env` file:
+
+```dotenv
+BIZFLOW_DEMO_PASSWORD=use-a-private-local-demo-password
+BIZFLOW_DEMO_RESET_PASSWORDS=False
 ```
 
-The command is intended for demonstrations and is safe to rerun within that purpose. Do not run it against a production HR database.
+Do not paste the password into chat, commit it, or reuse a production password. Then run:
+
+```powershell
+python manage.py seed_local_trial_demo
+```
+
+The command is transactional and prepares the September 2026 scenarios:
+
+- September 1–15: approved payroll period and approved payroll records.
+- September 16–30: open payroll period and draft payroll records, with complete weekday attendance.
+- Pending leave requests for the demo employee set.
+- Existing demo-account passwords are preserved by default; set the reset flag to `True` only when deliberately rotating disposable demo accounts.
+
+Do not run this command against real employee data or a remote database. It does not deploy or change Render, Supabase, or production.
 
 ## 7. Render deployment
 
