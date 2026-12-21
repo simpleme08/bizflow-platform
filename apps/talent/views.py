@@ -10,15 +10,24 @@ from django.shortcuts import redirect, render
 from django.views.decorators.http import require_http_methods
 
 from apps.core.services import record_audit
-from apps.employees.models import Employee
+from apps.employees.models import Employee, EmploymentHistory
 from apps.organization.context import current_membership
 from apps.organization.models import OrganizationMembership
 
-from .models import BenefitEnrollment, BenefitPlan, Candidate, EmployeeGoal, JobApplication, JobOpening, OffboardingClearanceEvidence, OffboardingRecord, PerformanceCycle, PerformanceReview
+from .models import ApplicationStageEvent, BenefitEnrollment, BenefitPlan, Candidate, EmployeeGoal, InterviewSchedule, JobApplication, JobOpening, JobRequisitionApproval, OffboardingClearanceEvidence, OffboardingRecord, OfferApproval, PerformanceCycle, PerformanceReview, ProbationReview
 
 
 def _membership(request):
     return current_membership(request)
+
+
+def _access(request):
+    if not request.user.is_authenticated:
+        return None, JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
+    membership = _membership(request)
+    if membership is None:
+        return None, JsonResponse({'detail': 'Select an active organization to continue.'}, status=403)
+    return membership, None
 
 
 def _require(request, permission):
@@ -311,3 +320,265 @@ def offboarding_status(request, record_id):
         return JsonResponse({'detail': 'Employee record not found.'}, status=404)
     except json.JSONDecodeError:
         return JsonResponse({'detail': 'Invalid JSON.'}, status=400)
+
+
+@require_http_methods(['GET', 'POST'])
+def recruiting_workflow_api(request):
+    membership, error = _access(request)
+    if error:
+        return error
+    org = membership.organization
+    can_manage = membership.has_permission('manage_recruiting')
+    can_interview = membership.has_permission('view_interviews')
+    if not (can_manage or can_interview):
+        return JsonResponse({'detail': 'Recruiting workflow access is not available.'}, status=403)
+    if request.method == 'GET':
+        interviews = InterviewSchedule.objects.filter(application__job__organization=org).select_related('application__job', 'application__candidate', 'interviewer')
+        if not can_manage:
+            interviews = interviews.filter(interviewer=request.user)
+        offers = OfferApproval.objects.filter(application__job__organization=org).select_related('application__candidate', 'application__job') if can_manage else OfferApproval.objects.none()
+        requisitions = JobRequisitionApproval.objects.filter(job__organization=org).select_related('job', 'requested_by', 'approved_by') if can_manage else JobRequisitionApproval.objects.none()
+        stages = ApplicationStageEvent.objects.filter(application__job__organization=org).select_related('application', 'changed_by') if can_manage else ApplicationStageEvent.objects.none()
+        return JsonResponse({
+            'interviewers': [{'id': str(m.user_id), 'username': m.user.get_username()} for m in OrganizationMembership.objects.filter(organization=org, is_active=True).select_related('user') if can_manage],
+            'interviews': [{'id': str(i.id), 'application_id': str(i.application_id), 'candidate': str(i.application.candidate), 'job': i.application.job.title, 'interviewer': i.interviewer.get_username(), 'starts_at': i.starts_at.isoformat(), 'ends_at': i.ends_at.isoformat(), 'mode': i.mode, 'status': i.status, 'score': i.score, 'evaluation': i.evaluation} for i in interviews],
+            'offers': [{'id': str(o.id), 'application_id': str(o.application_id), 'candidate': str(o.application.candidate), 'job': o.application.job.title, 'salary': str(o.proposed_salary), 'currency': o.currency, 'start_date': o.proposed_start_date.isoformat(), 'status': o.status, 'requested_by': o.requested_by.get_username(), 'decided_by': o.decided_by.get_username() if o.decided_by else None} for o in offers],
+            'requisitions': [{'id': str(a.id), 'job_id': str(a.job_id), 'job': a.job.title, 'status': a.status, 'requested_by': a.requested_by.get_username(), 'approved_by': a.approved_by.get_username() if a.approved_by else None} for a in requisitions],
+            'stage_history': [{'application_id': str(e.application_id), 'from_stage': e.from_stage, 'to_stage': e.to_stage, 'changed_by': e.changed_by.get_username(), 'note': e.note, 'created_at': e.created_at.isoformat()} for e in stages],
+        })
+    try:
+        payload = json.loads(request.body or '{}')
+        kind = payload.get('kind')
+        if kind != 'evaluate_interview' and not can_manage:
+            return JsonResponse({'detail': 'Recruiting administrator access is required.'}, status=403)
+        with transaction.atomic():
+            if kind == 'request_requisition':
+                job = JobOpening.objects.select_for_update().get(id=payload['job_id'], organization=org, status=JobOpening.Status.DRAFT)
+                if JobRequisitionApproval.objects.filter(job=job).exists():
+                    return JsonResponse({'detail': 'A requisition approval already exists for this job.'}, status=409)
+                item = JobRequisitionApproval(job=job, requested_by=request.user)
+                item.full_clean()
+                item.save()
+                record_audit(organization=org, actor=request.user, action='recruiting.requisition.requested', entity=item)
+                return JsonResponse({'id': str(item.id), 'status': item.status}, status=201)
+
+            if kind == 'decide_requisition':
+                item = JobRequisitionApproval.objects.select_for_update().select_related('job').get(id=payload['approval_id'], job__organization=org)
+                decision = payload['decision']
+                if item.status != JobRequisitionApproval.Status.PENDING or decision not in ('APPROVED', 'REJECTED'):
+                    return JsonResponse({'detail': 'This requisition cannot be decided in its current state.'}, status=409)
+                item.approved_by = request.user
+                item.status = decision
+                item.decision_note = str(payload.get('note', '')).strip()
+                item.decided_at = timezone.now()
+                item.full_clean()
+                item.save()
+                if decision == 'APPROVED':
+                    item.job.status = JobOpening.Status.OPEN
+                    item.job.save(update_fields=('status', 'updated_at'))
+                record_audit(organization=org, actor=request.user, action='recruiting.requisition.decided', entity=item, details={'decision': decision})
+                return JsonResponse({'id': str(item.id), 'status': item.status})
+
+            if kind == 'schedule_interview':
+                application = JobApplication.objects.select_for_update().select_related('job').get(id=payload['application_id'], job__organization=org)
+                interviewer = OrganizationMembership.objects.get(organization=org, user_id=payload['interviewer_id'], is_active=True).user
+                item = InterviewSchedule(application=application, interviewer=interviewer, scheduled_by=request.user, starts_at=timezone.datetime.fromisoformat(payload['starts_at']), ends_at=timezone.datetime.fromisoformat(payload['ends_at']), mode=payload.get('mode', InterviewSchedule.Mode.IN_PERSON), location=payload.get('location', ''), meeting_url=payload.get('meeting_url', ''))
+                if timezone.is_naive(item.starts_at):
+                    item.starts_at = timezone.make_aware(item.starts_at)
+                if timezone.is_naive(item.ends_at):
+                    item.ends_at = timezone.make_aware(item.ends_at)
+                if application.stage == JobApplication.Stage.SCREENING:
+                    previous_stage = application.stage
+                    application.stage = JobApplication.Stage.INTERVIEW
+                    application.save(update_fields=('stage', 'updated_at'))
+                    stage_event = ApplicationStageEvent(application=application, from_stage=previous_stage, to_stage=application.stage, changed_by=request.user, note='Interview scheduled')
+                    stage_event.full_clean()
+                    stage_event.save()
+                elif application.stage != JobApplication.Stage.INTERVIEW:
+                    return JsonResponse({'detail': 'An interview can only be scheduled for an application in screening or interview stage.'}, status=409)
+                item.full_clean()
+                item.save()
+                record_audit(organization=org, actor=request.user, action='recruiting.interview.scheduled', entity=item)
+                return JsonResponse({'id': str(item.id)}, status=201)
+
+            if kind == 'evaluate_interview':
+                item = InterviewSchedule.objects.select_for_update().select_related('application').get(id=payload['interview_id'], application__job__organization=org)
+                if item.interviewer_id != request.user.id:
+                    return JsonResponse({'detail': 'Only the assigned interviewer may submit this evaluation.'}, status=403)
+                if item.status != InterviewSchedule.Status.SCHEDULED:
+                    return JsonResponse({'detail': 'This interview is not awaiting evaluation.'}, status=409)
+                item.score = int(payload['score'])
+                item.evaluation = str(payload.get('evaluation', '')).strip()
+                item.status = InterviewSchedule.Status.COMPLETED
+                item.evaluated_at = timezone.now()
+                item.full_clean()
+                item.save()
+                record_audit(organization=org, actor=request.user, action='recruiting.interview.evaluated', entity=item, details={'score': item.score})
+                return JsonResponse({'id': str(item.id), 'status': item.status})
+
+            if kind == 'change_stage':
+                item = JobApplication.objects.select_for_update().select_related('job').get(id=payload['application_id'], job__organization=org)
+                target = payload['stage']
+                allowed = {
+                    JobApplication.Stage.APPLIED: {JobApplication.Stage.SCREENING, JobApplication.Stage.REJECTED},
+                    JobApplication.Stage.SCREENING: {JobApplication.Stage.INTERVIEW, JobApplication.Stage.REJECTED},
+                    JobApplication.Stage.INTERVIEW: {JobApplication.Stage.REJECTED},
+                    JobApplication.Stage.OFFER: {JobApplication.Stage.REJECTED},
+                    JobApplication.Stage.HIRED: set(),
+                    JobApplication.Stage.REJECTED: set(),
+                }
+                if target not in JobApplication.Stage.values or target not in allowed[item.stage]:
+                    return JsonResponse({'detail': 'Invalid application stage transition.'}, status=409)
+                previous = item.stage
+                item.stage = target
+                item.save(update_fields=('stage', 'updated_at'))
+                event = ApplicationStageEvent(application=item, from_stage=previous, to_stage=target, changed_by=request.user, note=str(payload.get('note', '')).strip())
+                event.full_clean()
+                event.save()
+                record_audit(organization=org, actor=request.user, action='recruiting.application.stage_changed', entity=item, details={'from': previous, 'to': target})
+                return JsonResponse({'id': str(item.id), 'stage': item.stage})
+
+            if kind == 'request_offer':
+                application = JobApplication.objects.select_for_update().get(id=payload['application_id'], job__organization=org, stage=JobApplication.Stage.INTERVIEW)
+                if OfferApproval.objects.filter(application=application).exists():
+                    return JsonResponse({'detail': 'An offer already exists for this application.'}, status=409)
+                item = OfferApproval(application=application, proposed_salary=payload['proposed_salary'], currency=payload.get('currency', 'PHP').upper(), proposed_start_date=date.fromisoformat(payload['proposed_start_date']), requested_by=request.user)
+                item.full_clean()
+                item.save()
+                record_audit(organization=org, actor=request.user, action='recruiting.offer.requested', entity=item)
+                return JsonResponse({'id': str(item.id), 'status': item.status}, status=201)
+
+            if kind == 'decide_offer':
+                item = OfferApproval.objects.select_for_update().select_related('application').get(id=payload['offer_id'], application__job__organization=org)
+                decision = payload['decision']
+                if item.status != OfferApproval.Status.PENDING or decision not in ('APPROVED', 'DECLINED'):
+                    return JsonResponse({'detail': 'This offer cannot be decided in its current state.'}, status=409)
+                item.decided_by = request.user
+                item.status = decision
+                item.decision_note = str(payload.get('note', '')).strip()
+                item.approved_at = timezone.now() if decision == 'APPROVED' else None
+                item.full_clean()
+                item.save()
+                if decision == 'APPROVED':
+                    application = item.application
+                    previous = application.stage
+                    application.stage = JobApplication.Stage.OFFER
+                    application.save(update_fields=('stage', 'updated_at'))
+                    stage_event = ApplicationStageEvent(application=application, from_stage=previous, to_stage=application.stage, changed_by=request.user, note='Offer approved')
+                    stage_event.full_clean()
+                    stage_event.save()
+                record_audit(organization=org, actor=request.user, action='recruiting.offer.decided', entity=item, details={'decision': decision})
+                return JsonResponse({'id': str(item.id), 'status': item.status})
+
+            if kind == 'record_offer_acceptance':
+                item = OfferApproval.objects.select_for_update().select_related('application').get(id=payload['offer_id'], application__job__organization=org, status=OfferApproval.Status.APPROVED)
+                note = str(payload.get('acceptance_note', '')).strip()
+                if not note:
+                    return JsonResponse({'detail': 'Record how candidate acceptance was confirmed.'}, status=400)
+                item.status = OfferApproval.Status.ACCEPTED
+                item.decision_note = (item.decision_note + '\n' + note).strip()
+                item.accepted_at = timezone.now()
+                item.full_clean()
+                item.save(update_fields=('status', 'decision_note', 'accepted_at', 'updated_at'))
+                record_audit(organization=org, actor=request.user, action='recruiting.offer.acceptance_recorded', entity=item)
+                return JsonResponse({'id': str(item.id), 'status': item.status})
+
+            if kind == 'hire':
+                application = JobApplication.objects.select_for_update().select_related('job', 'candidate').get(id=payload['application_id'], job__organization=org, stage=JobApplication.Stage.OFFER)
+                if not hasattr(application, 'offer') or application.offer.status != OfferApproval.Status.ACCEPTED:
+                    return JsonResponse({'detail': 'A candidate-accepted offer is required before hire conversion.'}, status=409)
+                employee = Employee.objects.get(id=payload['employee_id'], organization=org)
+                if application.converted_employee_id:
+                    return JsonResponse({'detail': 'This application has already been converted.'}, status=409)
+                previous = application.stage
+                application.stage = JobApplication.Stage.HIRED
+                application.converted_employee = employee
+                application.full_clean()
+                application.save(update_fields=('stage', 'converted_employee', 'updated_at'))
+                stage_event = ApplicationStageEvent(application=application, from_stage=previous, to_stage=application.stage, changed_by=request.user, note='Linked to employee record')
+                stage_event.full_clean()
+                stage_event.save()
+                record_audit(organization=org, actor=request.user, action='recruiting.application.hired', entity=application, details={'employee_id': str(employee.id)})
+                return JsonResponse({'id': str(application.id), 'employee_id': str(employee.id), 'stage': application.stage})
+
+        return JsonResponse({'detail': 'Unsupported recruiting workflow action.'}, status=400)
+    except (KeyError, ValueError, TypeError, ValidationError, json.JSONDecodeError):
+        return JsonResponse({'detail': 'Provide valid recruiting workflow data.'}, status=400)
+    except (JobOpening.DoesNotExist, JobRequisitionApproval.DoesNotExist, JobApplication.DoesNotExist, InterviewSchedule.DoesNotExist, OfferApproval.DoesNotExist, OrganizationMembership.DoesNotExist, Employee.DoesNotExist):
+        return JsonResponse({'detail': 'The requested recruiting record was not found.'}, status=404)
+    except IntegrityError:
+        return JsonResponse({'detail': 'A conflicting recruiting workflow record already exists.'}, status=409)
+
+
+@require_http_methods(['GET', 'POST'])
+def probation_reviews_api(request):
+    membership, error = _require(request, 'manage_employees')
+    if error:
+        return error
+    org = membership.organization
+    if request.method == 'GET':
+        reviews = ProbationReview.objects.filter(employee__organization=org).select_related('employee', 'reviewer')
+        return JsonResponse({'reviews': [{'id': str(r.id), 'employee_id': str(r.employee_id), 'employee': str(r.employee), 'due_date': r.due_date.isoformat(), 'status': r.status, 'reviewer': r.reviewer.get_username(), 'recommendation': r.recommendation, 'next_review_date': r.next_review_date.isoformat() if r.next_review_date else None} for r in reviews]})
+    try:
+        payload = json.loads(request.body or '{}')
+        if payload.get('kind') == 'create':
+            employee = Employee.objects.get(id=payload['employee_id'], organization=org, is_active=True, status=Employee.Status.PROBATIONARY)
+            if employee.user_id == request.user.id:
+                return JsonResponse({'detail': 'Employees cannot create their own probation review.'}, status=403)
+            item = ProbationReview(employee=employee, reviewer=request.user, due_date=date.fromisoformat(payload['due_date']))
+            item.full_clean()
+            with transaction.atomic():
+                item.save()
+                record_audit(organization=org, actor=request.user, action='employee.probation_review.created', entity=item)
+            return JsonResponse({'id': str(item.id), 'status': item.status}, status=201)
+        if payload.get('kind') == 'decide':
+            with transaction.atomic():
+                item = ProbationReview.objects.select_for_update().select_related('employee').get(id=payload['review_id'], employee__organization=org, status=ProbationReview.Status.PENDING)
+                if item.employee.user_id == request.user.id:
+                    return JsonResponse({'detail': 'Employees cannot decide their own probation review.'}, status=403)
+                recommendation = payload['recommendation']
+                if recommendation not in ('REGULARIZE', 'EXTEND', 'SEPARATION'):
+                    return JsonResponse({'detail': 'Invalid probation recommendation.'}, status=400)
+                item.recommendation = recommendation
+                item.notes = str(payload.get('notes', '')).strip()
+                if not item.notes:
+                    return JsonResponse({'detail': 'Review notes are required.'}, status=400)
+                item.reviewed_at = timezone.now()
+                item.status = ProbationReview.Status.DECIDED
+                if recommendation == 'EXTEND':
+                    item.next_review_date = date.fromisoformat(payload['next_review_date'])
+                    if item.next_review_date <= item.due_date:
+                        return JsonResponse({'detail': 'The extension review date must be after the current review date.'}, status=400)
+                    next_review = ProbationReview(employee=item.employee, reviewer=request.user, due_date=item.next_review_date)
+                    next_review.full_clean()
+                    next_review.save()
+                elif recommendation == 'REGULARIZE':
+                    employee = Employee.objects.select_for_update().get(id=item.employee_id, organization=org)
+                    if not employee.is_active or employee.status != Employee.Status.PROBATIONARY:
+                        return JsonResponse({'detail': 'Only an active probationary employee can be regularized.'}, status=409)
+                    employee.status = Employee.Status.REGULAR
+                    employee.regularization_date = date.fromisoformat(payload['effective_date']) if payload.get('effective_date') else timezone.localdate()
+                    employee.save(update_fields=('status', 'regularization_date', 'updated_at'))
+                    history = EmploymentHistory(employee=employee, status=Employee.Status.REGULAR, effective_date=employee.regularization_date, department=employee.department, position=employee.position, employment_type=employee.employment_type, manager=employee.manager, reason='Probation review regularization')
+                    history.full_clean()
+                    history.save()
+                item.full_clean()
+                item.save()
+                record_audit(organization=org, actor=request.user, action='employee.probation_review.decided', entity=item, details={'recommendation': recommendation})
+            return JsonResponse({'id': str(item.id), 'status': item.status, 'recommendation': item.recommendation})
+        return JsonResponse({'detail': 'Unsupported probation review action.'}, status=400)
+    except (KeyError, ValueError, TypeError, ValidationError, json.JSONDecodeError):
+        return JsonResponse({'detail': 'Provide valid probation review data.'}, status=400)
+    except (Employee.DoesNotExist, ProbationReview.DoesNotExist):
+        return JsonResponse({'detail': 'The requested probation review was not found.'}, status=404)
+    except IntegrityError:
+        return JsonResponse({'detail': 'A conflicting probation review already exists.'}, status=409)
+
+
+def my_interviews_page(request):
+    if not request.user.is_authenticated:
+        return redirect('login')
+    membership = current_membership(request)
+    if membership is None or not membership.has_permission('view_interviews'):
+        return JsonResponse({'detail': 'Interview access is not available.'}, status=403)
+    return render(request, 'talent/my_interviews.html')
