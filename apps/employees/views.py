@@ -158,6 +158,10 @@ def employee_directory(request):
                 raise ValidationError('Employee number, first name, and last name are required.')
             if not values['work_email'] and not values['personal_email']:
                 raise ValidationError({'work_email': 'Provide a work or personal email so the employee can set up account access.'})
+            User = get_user_model()
+            account_email = values['work_email'] or values['personal_email']
+            if User.objects.filter(email__iexact=account_email).exists():
+                raise ValidationError({'work_email': 'An account already uses this email address. Ask an administrator to review the existing account.'})
             if not activation_allowed(membership.organization):
                 raise ValidationError('Your organization cannot add another active employee under its current plan or subscription.')
             with transaction.atomic():
