@@ -925,3 +925,28 @@ body{
  .people-form-grid{grid-template-columns:1fr}
  .people-form-footer{padding:.85rem 1rem}
 }
+
+
+/* Employee profile form tabs */
+.people-dialog{width:min(820px,calc(100% - 28px))}
+.people-form-tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.35rem;padding:.7rem 1.35rem 0;background:rgba(239,245,253,.92);border-bottom:1px solid var(--biz-line)}
+.people-form-tab{position:relative;display:flex;align-items:center;justify-content:center;gap:.5rem;min-width:0;min-height:48px;padding:.65rem .55rem;border:0;border-radius:10px 10px 0 0;background:transparent;color:#647792;font-size:.76rem;font-weight:750;white-space:nowrap;transition:background .18s ease,color .18s ease}
+.people-form-tab span{display:grid;place-items:center;width:23px;height:23px;border-radius:8px;background:rgba(117,139,169,.13);font-size:.62rem;font-weight:850}
+.people-form-tab:hover{background:rgba(255,255,255,.65);color:#294d7a}
+.people-form-tab.is-active{background:rgba(255,255,255,.94);color:#245f9f;box-shadow:0 -1px 0 rgba(255,255,255,.9),0 4px 14px rgba(35,75,125,.06)}
+.people-form-tab.is-active:after{position:absolute;right:14px;bottom:0;left:14px;height:3px;border-radius:3px 3px 0 0;background:linear-gradient(90deg,#347fce,#7763d7);content:""}
+.people-form-tab:focus-visible{outline:3px solid rgba(64,133,214,.35);outline-offset:-3px}
+.people-form-body{min-height:310px}
+.people-form-panel[hidden]{display:none!important}
+.people-form-intro{margin:-.45rem 0 1rem;color:var(--biz-muted);font-size:.74rem;line-height:1.55}
+.people-form-grid textarea{width:100%;min-height:82px;padding:.65rem .7rem!important;border:1px solid rgba(128,151,180,.3);border-radius:9px;background:rgba(255,255,255,.82);color:var(--biz-ink);font:inherit;font-size:.8rem;resize:vertical}
+.people-form-grid textarea:focus{outline:0;border-color:#6a9bd4;box-shadow:0 0 0 3px rgba(71,132,202,.13)}
+.people-form-grid label:has(textarea){grid-column:span 2}
+@media(max-width:620px){
+ .people-form-tabs{grid-template-columns:repeat(4,minmax(92px,1fr));gap:.2rem;padding:.55rem .65rem 0;overflow-x:auto}
+ .people-form-tab{gap:.3rem;padding:.6rem .35rem;font-size:.68rem}
+ .people-form-tab span{width:20px;height:20px}
+ .people-form-body{min-height:280px}
+ .people-form-grid label:has(textarea){grid-column:span 1}
+}
+@media(prefers-reduced-motion:reduce){.people-form-tab{transition:none}}
