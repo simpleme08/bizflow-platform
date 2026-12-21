@@ -39,22 +39,45 @@
 <dialog class="people-dialog" id="employeeDialog" aria-labelledby="employeeDialogTitle">
   <form id="employeeForm" class="people-form" novalidate>{% csrf_token %}
     <div class="people-form-head"><div><div class="floot-eyebrow">PEOPLE OPERATIONS</div><h2 id="employeeDialogTitle">Add employee</h2><p>Enter the employee details and assign their place in your organization.</p></div><button class="people-dialog-close" type="button" id="closeEmployeeDialog" aria-label="Close"><i class="fas fa-times"></i></button></div>
+    <nav class="people-form-tabs" role="tablist" aria-label="Employee information sections">
+      <button class="people-form-tab is-active" id="employee-tab-personal" type="button" role="tab" aria-selected="true" aria-controls="employee-panel-personal" data-tab="personal"><span>01</span> Personal</button>
+      <button class="people-form-tab" id="employee-tab-contact" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-contact" data-tab="contact" tabindex="-1"><span>02</span> Contact</button>
+      <button class="people-form-tab" id="employee-tab-employment" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-employment" data-tab="employment" tabindex="-1"><span>03</span> Employment</button>
+      <button class="people-form-tab" id="employee-tab-organization" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-organization" data-tab="organization" tabindex="-1"><span>04</span> Organization</button>
+    </nav>
     <div class="people-form-body">
-      <div class="people-form-section"><h3>Basic information</h3><div class="people-form-grid">
-        <label>Employee number <span class="required">*</span><input name="employee_number" required maxlength="30" autocomplete="off" placeholder="e.g. EMP-0009"></label>
-        <label>Hire date<input name="hire_date" type="date"></label>
-        <label>First name <span class="required">*</span><input name="first_name" required maxlength="100" autocomplete="given-name"></label>
-        <label>Last name <span class="required">*</span><input name="last_name" required maxlength="100" autocomplete="family-name"></label>
-        <label>Work email<input name="work_email" type="email" maxlength="254" autocomplete="email"></label>
-        <label>Personal email<input name="personal_email" type="email" maxlength="254" autocomplete="email"></label>
-        <label>Mobile number<input name="mobile_number" maxlength="30" autocomplete="tel"></label>
-      </div><p class="people-form-hint">Provide at least one email address. New employee accounts are created without a password; the employee must use the password-reset process to set one.</p></div>
-      <div class="people-form-section"><h3>Organization assignment</h3><div class="people-form-grid">
-        <label>Department<select name="department_id" id="departmentSelect"><option value="">Not assigned</option></select></label>
-        <label>Position<select name="position_id" id="positionSelect"><option value="">Not assigned</option></select></label>
-        <label>Employment type<select name="employment_type_id" id="employmentTypeSelect"><option value="">Not assigned</option></select></label>
-        <label>Reports to<select name="manager_id" id="managerSelect"><option value="">No manager</option></select></label>
-      </div></div>
+      <section class="people-form-panel" id="employee-panel-personal" role="tabpanel" aria-labelledby="employee-tab-personal" data-panel="personal">
+        <div class="people-form-section"><h3>Personal information</h3><p class="people-form-intro">Start with the employee's identity and basic personal details.</p><div class="people-form-grid">
+          <label>Employee number <span class="required">*</span><input name="employee_number" required maxlength="30" autocomplete="off" placeholder="e.g. EMP-0009"></label>
+          <label>First name <span class="required">*</span><input name="first_name" required maxlength="100" autocomplete="given-name"></label>
+          <label>Last name <span class="required">*</span><input name="last_name" required maxlength="100" autocomplete="family-name"></label>
+          <label>Date of birth<input name="birth_date" type="date" autocomplete="bday"></label>
+          <label>Sex<input name="sex" maxlength="30" placeholder="e.g. Female"></label>
+        </div></div>
+      </section>
+      <section class="people-form-panel" id="employee-panel-contact" role="tabpanel" aria-labelledby="employee-tab-contact" data-panel="contact" hidden>
+        <div class="people-form-section"><h3>Contact information</h3><p class="people-form-intro">Add reliable contact details and an emergency contact.</p><div class="people-form-grid">
+          <label>Work email<input name="work_email" type="email" maxlength="254" autocomplete="email"></label>
+          <label>Personal email<input name="personal_email" type="email" maxlength="254" autocomplete="email"></label>
+          <label>Mobile number<input name="mobile_number" maxlength="30" autocomplete="tel"></label>
+          <label>Home address<textarea name="address" rows="3" autocomplete="street-address"></textarea></label>
+          <label>Emergency contact name<input name="emergency_contact_name" maxlength="150"></label>
+          <label>Emergency contact phone<input name="emergency_contact_phone" maxlength="30" autocomplete="tel"></label>
+        </div><p class="people-form-hint">At least one work or personal email is required so the employee can recover account access.</p></div>
+      </section>
+      <section class="people-form-panel" id="employee-panel-employment" role="tabpanel" aria-labelledby="employee-tab-employment" data-panel="employment" hidden>
+        <div class="people-form-section"><h3>Employment details</h3><p class="people-form-intro">Record the employee's start date. Employment status is managed through the employee lifecycle controls.</p><div class="people-form-grid">
+          <label>Hire date<input name="hire_date" type="date"></label>
+        </div></div>
+      </section>
+      <section class="people-form-panel" id="employee-panel-organization" role="tabpanel" aria-labelledby="employee-tab-organization" data-panel="organization" hidden>
+        <div class="people-form-section"><h3>Organization assignment</h3><p class="people-form-intro">Place the employee in the right team and reporting structure.</p><div class="people-form-grid">
+          <label>Department<select name="department_id" id="departmentSelect"><option value="">Not assigned</option></select></label>
+          <label>Position<select name="position_id" id="positionSelect"><option value="">Not assigned</option></select></label>
+          <label>Employment type<select name="employment_type_id" id="employmentTypeSelect"><option value="">Not assigned</option></select></label>
+          <label>Reports to<select name="manager_id" id="managerSelect"><option value="">No manager</option></select></label>
+        </div></div>
+      </section>
       <div class="people-form-alert" id="employeeFormError" role="alert" hidden></div>
     </div>
     <div class="people-form-footer"><button type="button" class="btn btn-light" id="cancelEmployeeForm">Cancel</button><button type="submit" class="btn btn-primary" id="saveEmployee"><i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee</button></div>
