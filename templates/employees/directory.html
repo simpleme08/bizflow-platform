@@ -37,7 +37,7 @@
 </main>
 {% if can_manage_employees %}
 <dialog class="people-dialog" id="employeeDialog" aria-labelledby="employeeDialogTitle">
-  <form id="employeeForm" class="people-form" novalidate>
+  <form id="employeeForm" class="people-form" novalidate>{% csrf_token %}
     <div class="people-form-head"><div><div class="floot-eyebrow">PEOPLE OPERATIONS</div><h2 id="employeeDialogTitle">Add employee</h2><p>Enter the employee details and assign their place in your organization.</p></div><button class="people-dialog-close" type="button" id="closeEmployeeDialog" aria-label="Close"><i class="fas fa-times"></i></button></div>
     <div class="people-form-body">
       <div class="people-form-section"><h3>Basic information</h3><div class="people-form-grid">
