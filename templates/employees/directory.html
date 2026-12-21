@@ -67,7 +67,7 @@
   const endpoint='/api/employees/',tbody=document.getElementById('employees'),status=document.getElementById('directoryStatus');
   const tableWrap=document.getElementById('employeeTableWrap'),search=document.getElementById('employeeSearch'),noResults=document.getElementById('noResults');
   const canManage={{ can_manage_employees|yesno:"true,false" }};
-  let employees=[],options={},editingId=null;
+  let employees=[],options={},editingId=null,editEmployee=function(){};
   function cookie(name){const part=document.cookie.split('; ').find(function(item){return item.startsWith(name+'=');});return part?decodeURIComponent(part.split('=').slice(1).join('=')):'';}
   function cell(value){const td=document.createElement('td');td.textContent=value||'—';return td;}
   function setOptions(selectId,items,labelKey,emptyLabel){
@@ -119,10 +119,10 @@
     }
     document.getElementById('addEmployee').addEventListener('click',function(){form.reset();editingId=null;form.elements.namedItem('employee_number').disabled=false;save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';openForm('Add employee');});
     document.getElementById('closeEmployeeDialog').addEventListener('click',closeForm);document.getElementById('cancelEmployeeForm').addEventListener('click',closeForm);
-    async function editEmployee(id){
+    editEmployee=async function(id){
       try{const response=await fetch(endpoint+id+'/',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)throw new Error('Could not load this employee profile.');const data=await response.json();editingId=id;form.reset();fillForm(data.employee);form.elements.namedItem('employee_number').disabled=true;save.innerHTML='<i class="fas fa-save mr-1" aria-hidden="true"></i> Save changes';openForm('Edit employee');}
       catch(e){window.alert(e.message);}
-    }
+    };
     form.addEventListener('submit',async function(event){
       event.preventDefault();errorBox.hidden=true;save.disabled=true;save.textContent='Saving…';
       const payload={};new FormData(form).forEach(function(value,key){payload[key]=value;});
