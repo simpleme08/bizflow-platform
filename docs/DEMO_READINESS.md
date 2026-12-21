@@ -12,7 +12,7 @@ This document separates automated code readiness from the manual work-PC checks 
 
 ## Local trial dataset
 
-On a disposable local database, run `python manage.py seed_local_trial_demo` after configuring `BIZFLOW_DEMO_PASSWORD` in the local `.env` file.
+On a disposable local database, run `.\scripts\seed_local_trial_demo.ps1` after configuring `BIZFLOW_DEMO_PASSWORD` in the local `.env` file. The wrapper creates a pre-seed SQLite backup and forces local-only settings.
 
 The intended data includes:
 
