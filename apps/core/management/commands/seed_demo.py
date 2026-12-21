@@ -1,4 +1,4 @@
-import os
+from decouple import AutoConfig
 from datetime import date, datetime, time
 from decimal import Decimal
 
@@ -34,15 +34,16 @@ class Command(BaseCommand):
     )
 
     def handle(self, *args, **options):
+        env = AutoConfig(search_path=settings.BASE_DIR)
         is_production = getattr(settings, 'ENVIRONMENT', '').lower() == 'production'
-        if is_production and os.environ.get('BIZFLOW_PRODUCTION_DEMO_SEED', '').lower() not in ('1', 'true', 'yes'):
+        if is_production and env('BIZFLOW_PRODUCTION_DEMO_SEED', default='').lower() not in ('1', 'true', 'yes'):
             raise CommandError('Production demo seeding requires BIZFLOW_PRODUCTION_DEMO_SEED=true.')
-        self.demo_password = os.environ.get('BIZFLOW_DEMO_PASSWORD')
+        self.demo_password = env('BIZFLOW_DEMO_PASSWORD', default='')
         if not self.demo_password:
             raise CommandError('Set BIZFLOW_DEMO_PASSWORD before running seed_demo.')
-        self.reset_passwords = os.environ.get('BIZFLOW_DEMO_RESET_PASSWORDS', 'false').lower() in ('1', 'true', 'yes')
-        organization_slug = os.environ.get('BIZFLOW_PRODUCTION_ORG_SLUG', 'default') if is_production else 'default'
-        organization_name = os.environ.get('BIZFLOW_PRODUCTION_ORG_NAME', 'BizFlow Production Demo') if is_production else 'Default Organization'
+        self.reset_passwords = env('BIZFLOW_DEMO_RESET_PASSWORDS', default='false').lower() in ('1', 'true', 'yes')
+        organization_slug = env('BIZFLOW_PRODUCTION_ORG_SLUG', default='default') if is_production else 'default'
+        organization_name = env('BIZFLOW_PRODUCTION_ORG_NAME', default='BizFlow Production Demo') if is_production else 'Default Organization'
         organization, _ = Organization.objects.get_or_create(slug=organization_slug, defaults={'name': organization_name, 'is_active': True})
         if organization.name != organization_name or not organization.is_active:
             organization.name = organization_name
