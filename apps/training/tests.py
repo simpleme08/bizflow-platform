@@ -94,6 +94,11 @@ class TrainingWorkflowTests(TestCase):
         response = self.client.post('/api/training/', data=json.dumps({'kind': 'approve', 'enrollment_id': enrollment_id}), content_type='application/json')
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()['status'], 'ENROLLED')
+        self.client.logout()
+        self.client.login(username='training-manager', password='password')
+        feed = self.client.get('/api/training/')
+        self.assertEqual(feed.status_code, 200)
+        self.assertEqual(feed.json()['nominations'][0]['status'], 'ENROLLED')
 
     def test_completion_issues_certificate_and_awards_course_competencies(self):
         competency = TrainingCompetency.objects.create(organization=self.org, name='Workplace Safety')
