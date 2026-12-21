@@ -4,7 +4,7 @@ This document separates automated code readiness from the manual work-PC checks 
 
 ## Current status
 
-**Code preparation:** local Windows setup, time-clock login CSRF handling, repeatable demo data, and the Learning & Development module are being validated through GitHub Actions.
+**Code preparation:** automated verification passed on PR #85: 348 tests on PostgreSQL and 348 tests on Windows SQLite, local demo seeding, demo-account authentication, local server startup, and health/readiness/login/clock/training/static CSS smoke checks.
 
 **Work-PC runtime:** not yet verified. No claim is made that the application has been started or browser-tested on the work PC.
 
@@ -12,7 +12,7 @@ This document separates automated code readiness from the manual work-PC checks 
 
 ## Local trial dataset
 
-On a disposable local database, run `.\scripts\seed_local_trial_demo.ps1` after configuring `BIZFLOW_DEMO_PASSWORD` in the local `.env` file. The wrapper creates a pre-seed SQLite backup and forces local-only settings.
+On a disposable local database, run `.\scripts\seed_local_trial_demo.ps1` after configuring `BIZFLOW_DEMO_PASSWORD` in the local `.env` file. The wrapper creates a pre-seed SQLite backup, forces local-only settings, and applies the configured local password to verified demo accounts for predictable sign-in.
 
 The intended data includes:
 
@@ -24,15 +24,16 @@ The intended data includes:
 - Three pending leave requests and leave balances.
 - `demo_employee` has an active current shift assignment and no current-day attendance record for live clock-in/out testing.
 - Learning & Development includes a completed Workplace Safety certificate/competency record, a full session with Maria enrolled, and an open session for employee self-enrolment.
-- Existing demo passwords preserved unless `BIZFLOW_DEMO_RESET_PASSWORDS=True` is deliberately set.
+- The PowerShell wrapper resets only verified demo accounts to the configured `BIZFLOW_DEMO_PASSWORD`; unrelated accounts are untouched. The underlying management command preserves existing demo passwords when its reset flag is false.
 
 The command must refuse production mode, remote database hosts, and a default organization containing non-demo employee records. The seed is transactional. Payroll records already approved or paid must not be financially rewritten or downgraded.
 
 ## What must pass before the work-PC trial
 
-- [ ] Latest `main` CI: Django tests and Django CI both green.
-- [ ] Windows local CI: setup script, SQLite migrations/tests, demo seed, demo-account authentication, server startup, `/health/`, `/ready/`, login, clock and custom static CSS smoke checks pass.
-- [ ] Local setup script: dependencies install, `manage.py check`, migrations, and full tests pass.
+- [x] PR #85 PostgreSQL test suite and Windows SQLite setup/migrations/full-test suite passed (348 tests on each).
+- [x] Local demo seed, configured-password authentication for the demo roles, local server startup, health/readiness/login/clock/training routes and custom CSS static-file smoke checks passed in Windows CI.
+- [ ] Post-merge `main` CI remains to be confirmed after PR #85 is merged.
+- [ ] Work-PC browser validation: visual layout, camera permission, photo capture, clock-in/out and proof storage.
 - [ ] Login: HR, SME, Manager, Employee and Super User accounts authenticate.
 - [ ] Employee directory and profile load without missing static assets.
 - [ ] Attendance: employee clock login, camera permission, photo capture, clock-in, clock-out, and proof storage work in a real browser.
