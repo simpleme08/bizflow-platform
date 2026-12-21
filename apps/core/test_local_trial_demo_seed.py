@@ -35,6 +35,31 @@ class LocalTrialDemoSeedTests(TestCase):
 
         self.assertFalse(Organization.objects.exists())
 
+    def test_refuses_to_reassign_an_existing_demo_employee_from_another_organization(self):
+        User = get_user_model()
+        other_organization = Organization.objects.create(
+            name="Existing Organization", slug="existing-organization"
+        )
+        employee_user = User.objects.create_user(username="demo.juan")
+        Employee.objects.create(
+            employee_number="EMP-000001",
+            user=employee_user,
+            organization=other_organization,
+            first_name="Existing",
+            last_name="Employee",
+            is_active=True,
+        )
+
+        with self.assertRaises(CommandError):
+            self.run_seed()
+
+        self.assertFalse(Organization.objects.filter(slug="default").exists())
+        self.assertTrue(
+            Employee.objects.filter(
+                employee_number="EMP-000001", organization=other_organization
+            ).exists()
+        )
+
     def test_rolls_back_all_seed_writes_when_a_later_step_fails(self):
         with patch(
             "apps.core.management.commands.seed_local_trial_demo.Command._seed_attendance",
