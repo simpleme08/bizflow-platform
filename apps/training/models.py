@@ -150,6 +150,8 @@ class EmployeeCompetency(BaseModel):
                 raise ValidationError({'source_enrollment': 'The source enrollment must belong to this organization.'})
             if self.source_enrollment.status != TrainingEnrollment.Status.COMPLETED:
                 raise ValidationError({'source_enrollment': 'Competency awards require a completed enrollment.'})
+            if not self.source_enrollment.session.course.competencies.filter(pk=self.competency_id).exists():
+                raise ValidationError({'source_enrollment': 'The completed course must include this competency.'})
 
 
 class TrainingCertificate(BaseModel):
