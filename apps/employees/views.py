@@ -2,7 +2,8 @@ import json
 from datetime import datetime
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -10,6 +11,7 @@ from django.utils import timezone
 from apps.core.models import AuditEvent
 from apps.organization.billing_service import activation_allowed
 from apps.organization.context import current_membership
+from apps.organization.models import Department, EmploymentType, OrganizationMembership, Position
 
 from .models import Employee, EmployeeDocument, EmploymentHistory
 
@@ -46,14 +48,178 @@ def _parse_date(value, field):
         raise ValueError(f'{field} must use YYYY-MM-DD format.')
 
 
+def _json_payload(request):
+    try:
+        payload = json.loads(request.body or '{}')
+    except (TypeError, ValueError, json.JSONDecodeError):
+        raise ValueError('Request body must contain valid JSON.')
+    if not isinstance(payload, dict):
+        raise ValueError('Request body must be a JSON object.')
+    return payload
+
+
+def _organization_relation(model, value, organization, field):
+    if value in (None, ''):
+        return None
+    try:
+        return model.objects.get(id=value, organization=organization)
+    except (model.DoesNotExist, ValueError, TypeError):
+        raise ValidationError({field: 'Select a valid record from your organization.'})
+
+
+def _employee_form_values(payload, organization, *, partial=False, employee=None):
+    allowed = {
+        'employee_number', 'first_name', 'last_name', 'work_email', 'personal_email',
+        'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone',
+        'birth_date', 'hire_date', 'status', 'department_id', 'position_id',
+        'employment_type_id', 'manager_id',
+    }
+    unknown = set(payload) - allowed
+    if unknown:
+        raise ValidationError({'fields': f'Unsupported fields: {", ".join(sorted(unknown))}.'})
+    values = {}
+    text_fields = (
+        'employee_number', 'first_name', 'last_name', 'work_email', 'personal_email',
+        'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone',
+    )
+    for field in text_fields:
+        if field in payload or not partial:
+            values[field] = str(payload.get(field, getattr(employee, field, '') if employee else '') or '').strip()
+    for field in ('birth_date', 'hire_date'):
+        if field in payload or not partial:
+            values[field] = _parse_date(payload.get(field), field)
+    if 'status' in payload or not partial:
+        status = str(payload.get('status', Employee.Status.ONBOARDING) or Employee.Status.ONBOARDING).upper()
+        if status not in Employee.Status.values:
+            raise ValidationError({'status': 'Select a valid employment status.'})
+        values['status'] = status
+    relations = (
+        ('department_id', Department, 'department'),
+        ('position_id', Position, 'position'),
+        ('employment_type_id', EmploymentType, 'employment_type'),
+        ('manager_id', Employee, 'manager'),
+    )
+    for payload_field, model, field in relations:
+        if payload_field in payload or not partial:
+            relation = _organization_relation(model, payload.get(payload_field), organization, field)
+            if model is Employee and relation and employee and relation.id == employee.id:
+                raise ValidationError({'manager': 'An employee cannot be their own manager.'})
+            values[field] = relation
+    return values
+
+
+def _create_employee_account(employee_values, organization):
+    User = get_user_model()
+    username_field = User.USERNAME_FIELD
+    username_base = slugify(employee_values['employee_number'])[:120] or 'employee'
+    username = username_base
+    suffix = 1
+    while User.objects.filter(**{username_field: username}).exists():
+        suffix += 1
+        username = f'{username_base[:110]}-{suffix}'
+    email = employee_values.get('work_email') or employee_values.get('personal_email') or ''
+    user = User.objects.create_user(
+        **{username_field: username},
+        email=email,
+        first_name=employee_values['first_name'],
+        last_name=employee_values['last_name'],
+    )
+    user.set_unusable_password()
+    user.is_active = True
+    user.save(update_fields=('password', 'is_active'))
+    OrganizationMembership.objects.create(
+        organization=organization,
+        user=user,
+        role=OrganizationMembership.Role.EMPLOYEE,
+        is_active=True,
+    )
+    return user
+
+
 def employee_directory(request):
     if not request.user.is_authenticated:
         return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
     membership = _membership_for(request)
     if membership is None or not (membership.has_permission('view_employees') or membership.has_permission('manage_employees')):
         return JsonResponse({'detail': 'No active organization membership found.'}, status=403)
+    if request.method == 'POST':
+        if not membership.has_permission('manage_employees'):
+            return JsonResponse({'detail': 'Permission denied.'}, status=403)
+        try:
+            payload = _json_payload(request)
+            values = _employee_form_values(payload, membership.organization)
+            if Employee.objects.filter(employee_number=values['employee_number']).exists():
+                raise ValidationError({'employee_number': 'This employee number is already in use.'})
+            if not values['employee_number'] or not values['first_name'] or not values['last_name']:
+                raise ValidationError('Employee number, first name, and last name are required.')
+            if not activation_allowed(membership.organization):
+                raise ValidationError('Your organization cannot add another active employee under its current plan or subscription.')
+            with transaction.atomic():
+                user = _create_employee_account(values, membership.organization)
+                employee = Employee(user=user, organization=membership.organization, **values)
+                employee.full_clean()
+                employee.save()
+                AuditEvent.objects.create(
+                    organization=membership.organization,
+                    actor=request.user,
+                    action='EMPLOYEE_CREATED',
+                    entity_type='Employee',
+                    entity_id=str(employee.id),
+                    details={'employee_number': employee.employee_number, 'status': employee.status},
+                )
+            return JsonResponse({'employee': _employee_payload(employee, private=True)}, status=201)
+        except (ValueError, TypeError, ValidationError) as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
+            return JsonResponse({'detail': detail}, status=400)
+        except IntegrityError:
+            return JsonResponse({'detail': 'The employee could not be created because a unique account or employee number already exists.'}, status=400)
+    if request.method != 'GET':
+        return JsonResponse({'detail': 'Method not allowed.'}, status=405)
     employees = Employee.objects.filter(organization=membership.organization, is_active=True).select_related('department', 'position', 'employment_type', 'manager').prefetch_related('assignments__shift_template', 'assignments__client', 'assignments__client_site')
     return JsonResponse({'employees': [_employee_payload(employee) for employee in employees]})
+
+
+def employee_manage_api(request, employee_id):
+    if not request.user.is_authenticated:
+        return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
+    membership = _membership_for(request)
+    if membership is None or not membership.has_permission('manage_employees'):
+        return JsonResponse({'detail': 'Permission denied.'}, status=403)
+    if request.method not in {'PATCH', 'PUT'}:
+        return JsonResponse({'detail': 'Method not allowed.'}, status=405)
+    try:
+        payload = _json_payload(request)
+        with transaction.atomic():
+            employee = Employee.objects.select_for_update().filter(id=employee_id, organization=membership.organization).first()
+            if employee is None:
+                return JsonResponse({'detail': 'Employee not found.'}, status=404)
+            values = _employee_form_values(payload, membership.organization, partial=request.method == 'PATCH', employee=employee)
+            for field, value in values.items():
+                setattr(employee, field, value)
+            employee.full_clean()
+            employee.save()
+            if 'first_name' in values:
+                employee.user.first_name = employee.first_name
+            if 'last_name' in values:
+                employee.user.last_name = employee.last_name
+            if 'work_email' in values:
+                employee.user.email = employee.work_email
+            if any(field in values for field in ('first_name', 'last_name', 'work_email')):
+                employee.user.save(update_fields=('first_name', 'last_name', 'email'))
+            AuditEvent.objects.create(
+                organization=membership.organization,
+                actor=request.user,
+                action='EMPLOYEE_UPDATED',
+                entity_type='Employee',
+                entity_id=str(employee.id),
+                details={'updated_fields': sorted(values.keys())},
+            )
+        return JsonResponse({'employee': _employee_payload(employee, private=True)})
+    except (ValueError, TypeError, ValidationError) as exc:
+        detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
+        return JsonResponse({'detail': detail}, status=400)
+    except IntegrityError:
+        return JsonResponse({'detail': 'The employee update conflicts with an existing record.'}, status=400)
 
 
 def employee_profile_api(request, employee_id):
