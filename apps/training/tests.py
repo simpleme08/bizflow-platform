@@ -295,7 +295,7 @@ class TrainingWorkflowTests(TestCase):
         )
 
     def test_cancelled_self_paced_session_cannot_be_completed(self):
-        self.session.delivery_mode = TrainingSession.DeliveryMode.SELF_PACED
+        self.session.delivery_mode = "SELF_PACED"
         self.session.status = TrainingSession.Status.CANCELLED
         self.session.save(update_fields=("delivery_mode", "status"))
         enrollment = TrainingEnrollment.objects.create(
