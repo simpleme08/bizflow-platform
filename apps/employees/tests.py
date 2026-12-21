@@ -297,6 +297,37 @@ class EmployeeManagementApiTests(TestCase):
         self.assertEqual(get_user_model().objects.count(), before)
         self.assertFalse(Employee.objects.filter(employee_number='EMP-NEW-01').exists())
 
+    def test_profile_update_rejects_email_used_by_another_account(self):
+        existing_user = get_user_model().objects.create_user(username='email-owner', email='taken@example.test')
+        employee_user = get_user_model().objects.create_user(username='update-email-target', email='old@example.test')
+        employee = Employee.objects.create(employee_number='EMP-EMAIL-01', user=employee_user, organization=self.org, first_name='Email', last_name='Target', work_email='old@example.test')
+        self.client.login(username='hr-manage', password='password')
+        response = self.client.patch(
+            f'/api/employees/{employee.id}/manage/',
+            data=json.dumps({'work_email': 'taken@example.test'}),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+        employee.refresh_from_db()
+        employee_user.refresh_from_db()
+        self.assertEqual(employee.work_email, 'old@example.test')
+        self.assertEqual(employee_user.email, 'old@example.test')
+
+    def test_profile_update_requires_at_least_one_account_email(self):
+        employee_user = get_user_model().objects.create_user(username='update-no-email', email='old@example.test')
+        employee = Employee.objects.create(employee_number='EMP-EMAIL-02', user=employee_user, organization=self.org, first_name='No', last_name='Email', work_email='old@example.test')
+        self.client.login(username='hr-manage', password='password')
+        response = self.client.patch(
+            f'/api/employees/{employee.id}/manage/',
+            data=json.dumps({'work_email': '', 'personal_email': ''}),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 400)
+        employee.refresh_from_db()
+        employee_user.refresh_from_db()
+        self.assertEqual(employee.work_email, 'old@example.test')
+        self.assertEqual(employee_user.email, 'old@example.test')
+
     @patch('apps.employees.views.AuditEvent.objects.create', side_effect=RuntimeError('audit unavailable'))
     def test_employee_creation_rolls_back_when_audit_write_fails(self, _audit_create):
         self.client.raise_request_exception = False
