@@ -684,3 +684,19 @@ body.clock-page .button.out{background:#13243d!important}
 body.clock-page .field{border-color:#cbd8e4!important;background:#fff!important}
 body.clock-page .camera-button{background:#eaf6ff!important;border-color:#b9def4!important;color:#126dbb!important}
 @media(prefers-reduced-motion:reduce){:where(button,.btn,[role="button"],a.btn){transition:none!important}}
+
+/* Compact primary navigation with accessible grouped secondary destinations. */
+.biz-nav-more{position:relative;display:inline-flex;align-items:center}
+.biz-nav-more>summary{display:inline-flex;align-items:center;gap:7px;padding:9px 10px;border-radius:9px;color:#aebed1;cursor:pointer;list-style:none;font-size:.69rem;font-weight:800;white-space:nowrap}
+.biz-nav-more>summary::-webkit-details-marker{display:none}
+.biz-nav-more>summary:hover,.biz-nav-more>summary:focus-visible,.biz-nav-more>summary.active{background:rgba(255,255,255,.09);color:#fff;outline-offset:2px}
+.biz-nav-more-menu{position:absolute;top:calc(100% + 8px);right:0;z-index:1100;display:grid;grid-template-columns:1fr;gap:3px;min-width:190px;padding:7px;background:#102238;border:1px solid rgba(255,255,255,.12);border-radius:12px;box-shadow:0 14px 34px rgba(0,0,0,.24)}
+.biz-nav-more-menu a{display:flex;width:100%;padding:10px 12px;border-radius:8px;color:#c4d2e2!important;text-decoration:none!important;font-size:.72rem;font-weight:750}
+.biz-nav-more-menu a:hover,.biz-nav-more-menu a:focus-visible,.biz-nav-more-menu a.active{background:rgba(255,255,255,.1);color:#fff!important}
+.biz-nav-more[hidden],.biz-nav-more-menu [hidden]{display:none!important}
+.biz-mobile-nav .biz-nav-more{display:block;grid-column:1/-1}
+.biz-mobile-nav .biz-nav-more>summary{display:flex;justify-content:space-between;width:100%;padding:11px 12px;color:#c4d2e2;font-size:.75rem}
+.biz-mobile-nav .biz-nav-more-menu{position:static;grid-template-columns:repeat(2,minmax(0,1fr));min-width:0;margin:4px 0 8px;background:#102238;box-shadow:none}
+.biz-mobile-nav .biz-nav-more-menu a{white-space:normal}
+@media(max-width:980px){.biz-desktop-nav .biz-nav-more-menu{right:auto;left:0}}
+@media(max-width:620px){.biz-mobile-nav .biz-nav-more-menu{grid-template-columns:1fr 1fr}}
