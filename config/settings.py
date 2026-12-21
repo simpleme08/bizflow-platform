@@ -45,7 +45,7 @@ INSTALLED_APPS = [
     'django.contrib.admin', 'django.contrib.auth', 'django.contrib.contenttypes', 'django.contrib.sessions',
     'django.contrib.messages', 'django.contrib.staticfiles', 'apps.core', 'apps.accounts', 'apps.organization',
     'apps.employees', 'apps.workforce', 'apps.attendance', 'apps.leave', 'apps.payroll', 'apps.reports',
-    'apps.ess', 'apps.scheduling', 'apps.onboarding', 'apps.talent', 'apps.operations',
+    'apps.ess', 'apps.scheduling', 'apps.onboarding', 'apps.talent', 'apps.operations', 'apps.training',
 ]
 
 MIDDLEWARE = [
