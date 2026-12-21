@@ -102,13 +102,17 @@ class Command(BaseCommand):
                 raise CommandError(
                     f"Demo account {user.username} is already linked to an employee in another organization."
                 )
-            if organization and user.organization_memberships.exclude(organization=organization).exists():
+            if organization is None:
+                raise CommandError(
+                    f"Demo account {user.username} already exists without the local demo organization; refusing to reuse it."
+                )
+            if not user.organization_memberships.filter(organization=organization).exists():
+                raise CommandError(
+                    f"Demo account {user.username} is not a member of the default demo organization; refusing to reuse it."
+                )
+            if user.organization_memberships.exclude(organization=organization).exists():
                 raise CommandError(
                     f"Demo account {user.username} already belongs to another organization; refusing to reuse it."
-                )
-            if not organization and user.organization_memberships.exists():
-                raise CommandError(
-                    f"Demo account {user.username} already has organization access; refusing to reuse it."
                 )
             if user.username == "demo_superuser" and not (user.is_staff and user.is_superuser):
                 raise CommandError(
