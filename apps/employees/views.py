@@ -1,4 +1,5 @@
 import json
+import secrets
 from datetime import datetime
 
 from django.core.exceptions import ValidationError
@@ -124,10 +125,10 @@ def _create_employee_account(employee_values, organization):
         email=email,
         first_name=employee_values['first_name'],
         last_name=employee_values['last_name'],
+        password=secrets.token_urlsafe(48),
     )
-    user.set_unusable_password()
     user.is_active = True
-    user.save(update_fields=('password', 'is_active'))
+    user.save(update_fields=('is_active',))
     OrganizationMembership.objects.create(
         organization=organization,
         user=user,
