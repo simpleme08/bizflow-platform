@@ -35,6 +35,17 @@ class LocalTrialDemoSeedTests(TestCase):
 
         self.assertFalse(Organization.objects.exists())
 
+    def test_rolls_back_all_seed_writes_when_a_later_step_fails(self):
+        with patch(
+            "apps.core.management.commands.seed_local_trial_demo.Command._seed_attendance",
+            side_effect=RuntimeError("simulated attendance failure"),
+        ):
+            with self.assertRaisesRegex(RuntimeError, "simulated attendance failure"):
+                self.run_seed()
+
+        self.assertFalse(Organization.objects.exists())
+        self.assertFalse(get_user_model().objects.filter(username="demo_hr").exists())
+
     def test_refuses_remote_database_before_writing_data(self):
         from django.conf import settings
 
