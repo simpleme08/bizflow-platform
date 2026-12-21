@@ -1,77 +1,81 @@
-# HR demo readiness — October 2026
+# BizFlow local trial and HR demo readiness — December 2026
 
-This document is the practical gate for demonstrating BizFlow HRIS to an HR stakeholder. It is intentionally narrower than the production go-live checklist.
+This document separates automated code readiness from the manual work-PC checks that must still be completed before the first trial.
 
-## Demo status
+## Current status
 
-**Current state: DEMO-READY — final Thursday validation gate**
+**Code preparation:** local Windows setup, time-clock login CSRF handling, and the repeatable local demo-seed workflow are being validated through GitHub Actions.
 
-The application has the core HRIS demonstration path: organization/roles, employee records and lifecycle, scheduling/attendance, leave, payroll processing with confidence preflight and maker/checker controls, payslips/reporting, employee self-service, onboarding, talent and HR operations.
+**Work-PC runtime:** not yet verified. No claim is made that the application has been started or browser-tested on the work PC.
 
-The demo seed is designed to start payroll in a **DRAFT/open review state**, so the presenter can show the actual payroll story instead of displaying a pre-approved result.
+**Production:** locked. A successful local trial or CEO demo is not production approval.
 
-## What must work in the HR demo
+## Local trial dataset
 
-- [x] HR login and organization-scoped workspace
-- [x] Employee directory and employee profile
-- [x] Employee lifecycle/assignment data
-- [x] Scheduling and attendance records
-- [x] Leave request/approval flow
-- [x] Payroll period, processing and confidence preflight
-- [x] Payroll maker/checker separation
-- [x] Payroll payment state and payslip authorization
-- [x] ESS employee view
-- [x] Onboarding workflow
-- [x] Recruiting/performance/benefits/offboarding foundations
-- [x] HR Operations: policies, announcements, approvals and timesheets
-- [x] Reports and audit visibility
-- [x] Demo seed command with representative data, including the SME role
+On a disposable local database, run `python manage.py seed_local_trial_demo` after configuring `BIZFLOW_DEMO_PASSWORD` in the local `.env` file.
 
-## Presenter script
+The intended data includes:
 
-1. Log in as HR.
-2. Start at the workspace dashboard and explain the organization/employee count.
-3. Open Employees and show a complete employee profile, assignment and employment information.
-4. Open Attendance and explain how schedule → actual attendance → payroll connects.
-5. Open Leave and show a pending/approved request and balance.
-6. Open Payroll: select the demo payroll period; run confidence preflight; process the period; review gross, statutory deductions, tax, net pay and exceptions; explain that processing and approval are intentionally separated; approve using the authorized checker account; mark payment only after the payment step; open a payslip.
-7. Open Reports and show payroll/attendance/leave outputs.
-8. Switch to Employee/ESS and demonstrate that the employee sees only their own information.
-9. Switch to the SME account and show the role-limited workspace: People, Attendance, Shift Scheduling, and Reports. Confirm payroll and leave approval are not exposed to the SME role.
-10. Show Onboarding, Talent and HR Operations as the broader HR platform story.
-11. Close with the product boundary: Philippine payroll rules require current effective-date verification and qualified review before real payroll use.
+- Eight named demo employees, a manager employee profile with three direct reports, and the demo ESS employee.
+- HR, SME, Manager, Employee and Super User role accounts.
+- September 1–15, 2026: approved payroll period and approved payroll records.
+- September 16–30, 2026: open payroll period and draft payroll records.
+- Weekday attendance for the September 1–30 period, including late and overtime examples.
+- Three pending leave requests and leave balances.
+- Existing demo passwords preserved unless `BIZFLOW_DEMO_RESET_PASSWORDS=True` is deliberately set.
 
-## Do not claim in the demo
+The command must refuse production mode, remote database hosts, and a default organization containing non-demo employee records. The seed is transactional. Payroll records already approved or paid must not be financially rewritten or downgraded.
 
-Do not present the following as completed production capabilities:
-- true recurring/rotating date-aware scheduling and approved cover-shift workflow;
-- split/double-shift attendance;
-- complete payroll holiday/rest-day/overtime/night-differential stacking for every applicable rule combination;
-- annual BIR reconciliation and full 13th-month audit workflow;
-- bank disbursement file workflow;
-- configurable onboarding/document-retention automation;
-- production transactional email/password recovery;
-- customer self-service signup and billing UI;
-- live PayMongo, email, backup/restore and monitoring operations unless separately verified.
+## What must pass before the work-PC trial
 
-These are tracked in docs/master-checklist.md.
+- [ ] Latest `main` CI: Django tests and Django CI both green.
+- [ ] Local setup script: dependencies install, `manage.py check`, migrations, and full tests pass.
+- [ ] Login: HR, SME, Manager, Employee and Super User accounts authenticate.
+- [ ] Employee directory and profile load without missing static assets.
+- [ ] Attendance: employee clock login, camera permission, photo capture, clock-in, clock-out, and proof storage work in a real browser.
+- [ ] Attendance: unauthorized roles and cross-organization records are denied.
+- [ ] Leave: employee request, pending queue, approve/reject, and balance behavior work.
+- [ ] Payroll: Sep 16–30 draft period preflight, processing, maker/checker approval, payslip access, and payment-state controls work.
+- [ ] Payroll: Sep 1–15 approved history is visible and immutable.
+- [ ] SME: can access people, attendance, scheduling and reports; cannot approve leave or manage/approve/pay payroll.
+- [ ] Manager: can nominate only active direct reports for training; HR/SME can review nominations and waitlist when capacity is full.
+- [ ] Employee: can self-enrol in published training and see only their own enrolments and competency achievements.
+- [ ] Employee ESS: can access only their own profile, leave and permitted payroll/payslip records.
+- [ ] Onboarding, Talent and HR Operations pages load and role restrictions are enforced.
+- [ ] Training: tenant isolation, duplicate-enrolment protection, capacity waitlisting, session cancellation and completion/certificate metadata work.
+- [ ] Reports and audit visibility are tenant-scoped.
+- [ ] `/health/` and `/ready/` return expected local responses.
 
-## Demo environment gate
+## Presenter walkthrough
 
-Before the meeting:
-- use a disposable demo/staging organization;
-- seed data only with BIZFLOW_DEMO_PASSWORD supplied outside source control;
-- verify the five core demo roles: HR, SME, Manager, Employee and Super User;
-- verify the HR account can complete the payroll walkthrough;
-- verify the SME account can open People, Attendance, Scheduling and Reports and is denied payroll/leave approval;
-- verify the checker/payment authority is a different user from the payroll processor;
-- verify the employee account cannot see another employee's payroll or profile;
-- run python manage.py check;
-- run python manage.py migrate --check;
-- run python manage.py test;
-- verify /health/ and /ready/;
-- use PostgreSQL/Redis and private object storage when demonstrating a hosted environment.
+1. Sign in as HR and review the organization dashboard.
+2. Open Employees and inspect a complete employee profile, assignment and employment information.
+3. Open Attendance and explain the relationship between shifts, actual attendance and payroll.
+4. Open Leave and show pending requests, balances and the approval workflow.
+5. Open Payroll and select September 16–30. Run confidence preflight, review exceptions and process the draft period. Use a separate authorized checker account for approval. Do not mark it paid unless the payment step is actually completed.
+6. Open September 1–15 to show approved payroll history.
+7. Open Reports and show attendance, leave and payroll outputs.
+8. Sign in as the Employee role and verify self-service is limited to that employee.
+9. Sign in as SME, create a short course, schedule a session and record a completion; verify payroll and leave approval remain unavailable.
+10. Sign in as Manager and nominate one direct report for a published session; use HR/SME to approve or waitlist the nomination.
+11. Sign in as Employee and verify published self-enrolment and own training history only.
+12. Show Onboarding, Talent and HR Operations as additional HR platform capabilities.
 
-## Production is a separate gate
+## Demo boundaries
 
-A successful HR demo is not the same as production readiness. Real customer data still requires PostgreSQL, HTTPS, exact secrets/hosts/CSRF configuration, shared cache, private object storage, PayMongo live configuration where applicable, transactional email, automated backups and a tested restore, monitoring/alerts, privacy/retention controls, customer acceptance testing, and qualified Philippine payroll/tax/employment/privacy review.
+Do not claim these are production-ready without separate verification:
+
+- Full Philippine payroll compliance for every holiday, rest-day, overtime and night-differential combination.
+- Annual BIR reconciliation and complete 13th-month audit workflow.
+- Bank disbursement or external payment execution.
+- Production transactional email and password recovery.
+- Customer self-service signup and live billing.
+- Automated backup/restore, monitoring and incident response.
+- Downloadable private certificate files, expiry reminders and revocation UI.
+- Full production privacy, retention and legal review.
+
+See `docs/master-checklist.md`, `docs/production-launch.md`, and `docs/FIRST_CUSTOMER_ACCEPTANCE_TEST.md`.
+
+## Production remains a separate gate
+
+Real customer data requires PostgreSQL, HTTPS, managed secrets, exact host/CSRF configuration, shared cache, private object storage, transactional email, backups and a tested restore, monitoring/alerts, privacy/retention controls, customer acceptance testing, and qualified Philippine payroll/tax/employment/privacy review. Production deployment remains locked until every safety gate is signed off.
