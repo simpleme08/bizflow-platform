@@ -14,6 +14,14 @@ from apps.employees.models import Employee, EmployeeAssignment
 from apps.leave.models import EmployeeLeaveBalance, LeaveApplication, LeaveType
 from apps.organization.models import Organization
 from apps.payroll.models import EmployeeSalary, PayrollPeriod, PayrollRecord
+from apps.training.models import (
+    EmployeeCompetency,
+    TrainingCertificate,
+    TrainingCompetency,
+    TrainingCourse,
+    TrainingEnrollment,
+    TrainingSession,
+)
 from apps.workforce.models import ShiftTemplate
 
 
@@ -54,13 +62,14 @@ class Command(BaseCommand):
         # Run it once more only on that first pass to include the new manager record.
         if manager_created:
             call_command("seed_demo")
+        self._seed_training(organization, User.objects.get(username="demo_sme"))
         self._seed_payroll(organization, hr_user, checker)
         self._seed_attendance(organization)
         self._seed_leave(organization)
 
         self.stdout.write(self.style.SUCCESS(
             "Local trial demo ready: 10 employees, September attendance, "
-            "approved and draft payroll periods, and pending leave requests."
+            "approved and draft payroll periods, pending leave requests, and L&D scenarios."
         ))
 
     def _validate_target(self):
@@ -152,6 +161,159 @@ class Command(BaseCommand):
             employee.manager = manager
             employee.save(update_fields=("manager", "updated_at"))
         return created
+
+
+    def _seed_training(self, organization, instructor):
+        competency = TrainingCompetency.objects.filter(
+            organization=organization, name="Workplace Safety"
+        ).first()
+        if competency is None:
+            competency = TrainingCompetency(
+                organization=organization,
+                name="Workplace Safety",
+                description="Applies safe work practices and responds appropriately to common workplace hazards.",
+            )
+            competency.full_clean()
+            competency.save()
+
+        course = TrainingCourse.objects.filter(
+            organization=organization, title="Workplace Safety Essentials"
+        ).first()
+        if course is None:
+            course = TrainingCourse(
+                organization=organization,
+                title="Workplace Safety Essentials",
+                category="Safety & Compliance",
+                description="A practical introduction to safe work practices and incident response.",
+                learning_objectives="Identify common hazards, follow reporting procedures, and apply basic response steps.",
+                duration_minutes=120,
+                mandatory=True,
+                certificate_valid_days=365,
+                status=TrainingCourse.Status.PUBLISHED,
+                instructor=instructor,
+                created_by=instructor,
+            )
+            course.full_clean()
+            course.save()
+        course.competencies.add(competency)
+
+        now = timezone.now()
+        completed_session = TrainingSession.objects.filter(
+            course=course, location="Demo Training Room - Completed"
+        ).first()
+        if completed_session is None:
+            completed_ends_at = now - timedelta(days=7)
+            completed_session = TrainingSession(
+                course=course,
+                starts_at=completed_ends_at - timedelta(hours=2),
+                ends_at=completed_ends_at,
+                capacity=10,
+                location="Demo Training Room - Completed",
+                delivery_mode="IN_PERSON",
+                status=TrainingSession.Status.COMPLETED,
+            )
+            completed_session.full_clean()
+            completed_session.save()
+
+        limited_session = TrainingSession.objects.filter(
+            course=course, location="Demo Training Room - Limited"
+        ).first()
+        if limited_session is None:
+            starts_at = timezone.make_aware(datetime.combine(
+                timezone.localdate() + timedelta(days=1),
+                datetime.min.time().replace(hour=9),
+            ))
+            limited_session = TrainingSession(
+                course=course,
+                starts_at=starts_at,
+                ends_at=starts_at + timedelta(hours=2),
+                capacity=1,
+                location="Demo Training Room - Limited",
+                delivery_mode="IN_PERSON",
+                status=TrainingSession.Status.SCHEDULED,
+            )
+            limited_session.full_clean()
+            limited_session.save()
+
+        open_session = TrainingSession.objects.filter(
+            course=course, location="Demo Training Room - Open"
+        ).first()
+        if open_session is None:
+            starts_at = timezone.make_aware(datetime.combine(
+                timezone.localdate() + timedelta(days=3),
+                datetime.min.time().replace(hour=9),
+            ))
+            open_session = TrainingSession(
+                course=course,
+                starts_at=starts_at,
+                ends_at=starts_at + timedelta(hours=2),
+                capacity=5,
+                location="Demo Training Room - Open",
+                delivery_mode="IN_PERSON",
+                status=TrainingSession.Status.SCHEDULED,
+            )
+            open_session.full_clean()
+            open_session.save()
+
+        juan = organization.employees.get(employee_number="EMP-000001")
+        completed_enrollment = TrainingEnrollment.objects.filter(
+            session=completed_session, employee=juan
+        ).first()
+        if completed_enrollment is None:
+            completed_enrollment = TrainingEnrollment(
+                session=completed_session,
+                employee=juan,
+                status=TrainingEnrollment.Status.COMPLETED,
+                enrolled_at=completed_session.starts_at,
+                completed_at=completed_session.ends_at,
+                attendance_minutes=course.duration_minutes,
+                assessment_score=Decimal("92.00"),
+                feedback="Completed the safety assessment successfully.",
+            )
+            completed_enrollment.full_clean()
+            completed_enrollment.save()
+
+        if completed_enrollment.status == TrainingEnrollment.Status.COMPLETED:
+            certificate = TrainingCertificate.objects.filter(
+                enrollment=completed_enrollment
+            ).first()
+            if certificate is None:
+                certificate = TrainingCertificate(
+                    enrollment=completed_enrollment,
+                    certificate_number=f"BF-{organization.pk.hex[:8]}-TR-001",
+                    issued_at=completed_enrollment.completed_at,
+                    expires_at=completed_enrollment.completed_at + timedelta(days=365),
+                )
+                certificate.full_clean()
+                certificate.save()
+
+            award = EmployeeCompetency.objects.filter(
+                employee=juan, competency=competency
+            ).first()
+            if award is None:
+                award = EmployeeCompetency(
+                    employee=juan,
+                    competency=competency,
+                    proficiency=4,
+                    verified_at=completed_enrollment.completed_at,
+                    verified_by=instructor,
+                    source_enrollment=completed_enrollment,
+                )
+                award.full_clean()
+                award.save()
+
+        maria = organization.employees.get(employee_number="EMP-000002")
+        if not TrainingEnrollment.objects.filter(
+            session=limited_session, employee=maria
+        ).exists():
+            enrollment = TrainingEnrollment(
+                session=limited_session,
+                employee=maria,
+                status=TrainingEnrollment.Status.ENROLLED,
+                enrolled_at=now,
+            )
+            enrollment.full_clean()
+            enrollment.save()
 
     def _seed_payroll(self, organization, processor, checker):
         period_specs = (
