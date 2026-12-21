@@ -38,9 +38,10 @@ class OrganizationMembershipTests(TestCase):
 
 		self.assertTrue(membership.has_permission('manage_employees'))
 		self.assertTrue(membership.has_permission('manage_payroll'))
+		self.assertTrue(membership.has_permission('manage_training'))
 		self.assertFalse(membership.has_permission('manage_organization'))
 
-	def test_sme_role_is_limited_to_operations_and_reports(self):
+	def test_sme_role_is_limited_to_operations_reports_and_training(self):
 		membership = OrganizationMembership.objects.create(
 			organization=self.organization,
 			user=self.user,
@@ -84,6 +85,7 @@ class OrganizationMembershipTests(TestCase):
 		)
 
 		self.assertTrue(membership.has_permission('submit_leave'))
+		self.assertTrue(membership.has_permission('view_self_training'))
 		self.assertFalse(membership.has_permission('manage_attendance'))
 
 	def test_super_user_can_view_every_operational_module(self):
@@ -96,6 +98,7 @@ class OrganizationMembershipTests(TestCase):
 		self.assertTrue(membership.has_permission('view_employees'))
 		self.assertTrue(membership.has_permission('view_attendance'))
 		self.assertTrue(membership.has_permission('manage_organization'))
+		self.assertTrue(membership.has_permission('manage_training'))
 
 	def test_structure_codes_are_unique_per_organization(self):
 		Department.objects.create(organization=self.organization, code='HR', name='Human Resources')
@@ -123,6 +126,7 @@ class OrganizationMembershipTests(TestCase):
 		self.assertEqual(response.json()['full_name'], 'Paul Cruz')
 		self.assertFalse(response.json()['is_maintenance_user'])
 		self.assertIn('manage_attendance', response.json()['permissions'])
+		self.assertIn('nominate_training', response.json()['permissions'])
 
 	def test_current_membership_fails_closed_for_malformed_header(self):
 		OrganizationMembership.objects.create(
