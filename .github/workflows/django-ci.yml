@@ -70,6 +70,8 @@ jobs:
         run: |
           $env:BIZFLOW_DEMO_PASSWORD = "ci-local-demo-password"
           .\scripts\seed_local_trial_demo.ps1
+          & .\.venv\Scripts\python.exe manage.py shell -c "from django.contrib.auth import authenticate; names = ['demo_superuser', 'demo_hr', 'demo_sme', 'demo_manager', 'demo_employee', 'demo.juan']; assert all(authenticate(username=name, password='ci-local-demo-password') for name in names)"
+          if ($LASTEXITCODE -ne 0) { throw "Seeded demo accounts did not all authenticate with the configured local password." }
 
       - name: Start the local app and smoke-test core routes and static files
         shell: pwsh
