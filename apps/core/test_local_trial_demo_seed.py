@@ -13,6 +13,13 @@ from apps.employees.models import Employee
 from apps.leave.models import LeaveApplication
 from apps.organization.models import Organization, OrganizationMembership
 from apps.payroll.models import PayrollPeriod, PayrollRecord
+from apps.training.models import (
+    EmployeeCompetency,
+    TrainingCertificate,
+    TrainingCourse,
+    TrainingEnrollment,
+    TrainingSession,
+)
 
 
 class LocalTrialDemoSeedTests(TransactionTestCase):
@@ -145,6 +152,46 @@ class LocalTrialDemoSeedTests(TransactionTestCase):
             manager_employee.user.organization_memberships.get(organization=organization).role,
             "MANAGER",
         )
+        course = TrainingCourse.objects.get(
+            organization=organization, title="Workplace Safety Essentials"
+        )
+        self.assertEqual(course.instructor.username, "demo_sme")
+        self.assertEqual(course.status, TrainingCourse.Status.PUBLISHED)
+        completed_session = TrainingSession.objects.get(
+            course=course, location="Demo Training Room - Completed"
+        )
+        limited_session = TrainingSession.objects.get(
+            course=course, location="Demo Training Room - Limited"
+        )
+        open_session = TrainingSession.objects.get(
+            course=course, location="Demo Training Room - Open"
+        )
+        self.assertEqual(
+            TrainingEnrollment.objects.get(
+                session=completed_session,
+                employee__employee_number="EMP-000001",
+            ).status,
+            TrainingEnrollment.Status.COMPLETED,
+        )
+        self.assertTrue(
+            TrainingCertificate.objects.filter(
+                enrollment__session=completed_session,
+                enrollment__employee__employee_number="EMP-000001",
+            ).exists()
+        )
+        self.assertTrue(
+            EmployeeCompetency.objects.filter(
+                employee__employee_number="EMP-000001",
+                competency__name="Workplace Safety",
+            ).exists()
+        )
+        self.assertEqual(limited_session.capacity, 1)
+        self.assertEqual(
+            limited_session.enrollments.filter(status=TrainingEnrollment.Status.ENROLLED).count(),
+            1,
+        )
+        self.assertEqual(open_session.capacity, 5)
+        self.assertFalse(open_session.enrollments.exists())
         self.assertEqual(
             PayrollRecord.objects.filter(
                 payroll_period=approved_period, status=PayrollRecord.Status.APPROVED
@@ -187,6 +234,13 @@ class LocalTrialDemoSeedTests(TransactionTestCase):
         payroll_count = PayrollRecord.objects.filter(
             payroll_period__organization=organization
         ).count()
+        training_counts = (
+            TrainingCourse.objects.filter(organization=organization).count(),
+            TrainingSession.objects.filter(course__organization=organization).count(),
+            TrainingEnrollment.objects.filter(session__course__organization=organization).count(),
+            TrainingCertificate.objects.filter(enrollment__session__course__organization=organization).count(),
+            EmployeeCompetency.objects.filter(employee__organization=organization).count(),
+        )
 
         self.run_seed()
 
@@ -197,6 +251,16 @@ class LocalTrialDemoSeedTests(TransactionTestCase):
         self.assertEqual(
             PayrollRecord.objects.filter(payroll_period__organization=organization).count(),
             payroll_count,
+        )
+        self.assertEqual(
+            (
+                TrainingCourse.objects.filter(organization=organization).count(),
+                TrainingSession.objects.filter(course__organization=organization).count(),
+                TrainingEnrollment.objects.filter(session__course__organization=organization).count(),
+                TrainingCertificate.objects.filter(enrollment__session__course__organization=organization).count(),
+                EmployeeCompetency.objects.filter(employee__organization=organization).count(),
+            ),
+            training_counts,
         )
         self.assertEqual(
             LeaveApplication.objects.filter(
