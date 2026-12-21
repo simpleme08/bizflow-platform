@@ -34,6 +34,22 @@ def _json(request):
     return json.loads(request.body or '{}')
 
 
+def _payload_boolean(payload, key, default=False):
+    """Parse JSON and form boolean values without treating 'false' as true."""
+    value = payload.get(key, default)
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)) and value in (0, 1):
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {'1', 'true', 'on', 'yes'}:
+            return True
+        if normalized in {'0', 'false', 'off', 'no', ''}:
+            return False
+    raise ValueError(f'{key} must be a boolean value')
+
+
 def _can_approve_timesheets(membership, employee=None):
     """Organization-wide approvers are explicit; managers only approve direct reports."""
     if not membership.is_active or not membership.organization.is_active:
@@ -153,10 +169,10 @@ def operations_api(request):
                 item.full_clean()
                 item.save()
             elif kind == 'announcement':
-                published = bool(payload.get('is_published', True))
+                published = _payload_boolean(payload, 'is_published', True)
                 item = Announcement.objects.create(organization=org, title=str(payload['title']).strip(), message=str(payload['message']).strip(), is_published=published, published_at=timezone.now() if published else None)
             elif kind == 'project':
-                item = Project.objects.create(organization=org, code=str(payload['code']).strip().upper(), name=str(payload['name']).strip(), is_billable=bool(payload.get('is_billable', False)))
+                item = Project.objects.create(organization=org, code=str(payload['code']).strip().upper(), name=str(payload['name']).strip(), is_billable=_payload_boolean(payload, 'is_billable', False))
             elif kind == 'connector':
                 connector_kind = payload['connector_kind']
                 if connector_kind not in ExternalConnector.Kind.values:
