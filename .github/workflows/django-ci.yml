@@ -74,27 +74,9 @@ jobs:
       - name: Start the local app and smoke-test core routes and static files
         shell: pwsh
         run: |
-          $env:DJANGO_ENV = "development"
-          $env:DJANGO_DEBUG = "True"
-          $env:DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"
-          $env:DJANGO_CSRF_TRUSTED_ORIGINS = ""
-          $env:RENDER_EXTERNAL_URL = ""
-          $env:DB_ENGINE = "sqlite"
-          $env:DJANGO_STORAGE = "filesystem"
-          $env:REDIS_URL = ""
-          $env:EMAIL_BACKEND = "django.core.mail.backends.console.EmailBackend"
-          $env:PAYMONGO_SECRET_KEY = ""
-          $env:PAYMONGO_PUBLIC_KEY = ""
-          $env:PAYMONGO_WEBHOOK_SECRET = ""
-          $env:PAYMONGO_LIVEMODE = "False"
-          $env:PAYMONGO_PLAN_STARTER = ""
-          $env:PAYMONGO_PLAN_GROWTH = ""
-          $env:PAYMONGO_PLAN_BUSINESS = ""
-
-          $python = Join-Path $PWD ".venv\Scripts\python.exe"
-          $server = Start-Process -FilePath $python -ArgumentList @("manage.py", "runserver", "127.0.0.1:8000", "--noreload") -PassThru -WindowStyle Hidden
+          $server = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/run_local.ps1") -PassThru -WindowStyle Hidden
           try {
-            $paths = @("/health/", "/ready/", "/login/", "/clock/", "/static/css/custom.css")
+            $paths = @("/health/", "/ready/", "/login/", "/clock/", "/training/", "/static/css/custom.css")
             foreach ($path in $paths) {
               $response = $null
               $lastError = $null
@@ -114,6 +96,6 @@ jobs:
             }
           } finally {
             if ($server -and -not $server.HasExited) {
-              Stop-Process -Id $server.Id -Force
+              & taskkill.exe /PID $server.Id /T /F | Out-Null
             }
           }
