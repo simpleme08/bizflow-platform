@@ -162,8 +162,8 @@ class EmployeeDocumentDownloadTests(TestCase):
     def test_hr_can_download_employee_document(self):
         self.client.login(username='document-hr', password='password')
         response = self.client.get(self.document_url())
-        self.addCleanup(response.file_to_stream.close)
         self.assertEqual(response.status_code, 200)
+        self.assertEqual(b''.join(response.streaming_content), b'private employee document')
 
     def test_manager_cannot_download_employee_document(self):
         self.client.login(username='document-manager', password='password')
