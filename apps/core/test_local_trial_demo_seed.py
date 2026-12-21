@@ -11,7 +11,7 @@ from django.utils import timezone
 from apps.attendance.models import AttendanceRecord
 from apps.employees.models import Employee
 from apps.leave.models import LeaveApplication
-from apps.organization.models import Organization
+from apps.organization.models import Organization, OrganizationMembership
 from apps.payroll.models import PayrollPeriod, PayrollRecord
 
 
@@ -35,6 +35,14 @@ class LocalTrialDemoSeedTests(TransactionTestCase):
                     call_command("seed_local_trial_demo", verbosity=0)
 
         self.assertFalse(Organization.objects.exists())
+
+    def test_refuses_to_reuse_an_orphaned_demo_username(self):
+        get_user_model().objects.create_user(username="demo_hr", password="Unverified!2026")
+
+        with self.assertRaises(CommandError):
+            self.run_seed()
+
+        self.assertFalse(Organization.objects.filter(slug="default").exists())
 
     def test_refuses_to_reassign_an_existing_demo_employee_from_another_organization(self):
         User = get_user_model()
@@ -88,8 +96,16 @@ class LocalTrialDemoSeedTests(TransactionTestCase):
 
     def test_seeds_expected_payroll_attendance_leave_and_preserves_passwords_on_rerun(self):
         User = get_user_model()
+        organization = Organization.objects.create(
+            name="Default Organization", slug="default"
+        )
         existing_hr = User.objects.create_user(
             username="demo_hr", password="KeepThisPassword!2026"
+        )
+        OrganizationMembership.objects.create(
+            organization=organization,
+            user=existing_hr,
+            role=OrganizationMembership.Role.HR,
         )
 
         self.run_seed()
