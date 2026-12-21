@@ -2,20 +2,76 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Employee Directory | BizFlow HRIS</title>
+<title>People | BizFlow HRIS</title>
 <link rel="stylesheet" href="/static/adminlte/plugins/fontawesome-free/css/all.min.css">
 <link rel="stylesheet" href="/static/adminlte/dist/css/adminlte.min.css">
 <link rel="stylesheet" href="/static/css/custom.css">
 </head>
-<body>
+<body class="people-page">
 {% include "partials/app_nav.html" with active_page="people" %}
-<main class="floot-shell">
-<a class="floot-back" href="{{ workspace_url }}"><i class="fas fa-arrow-left"></i> Back to workspace</a>
-<section class="floot-hero"><div><div class="floot-eyebrow">People operations</div><h1>Employee Directory</h1><p class="page-subtitle">People and active assignments in your organization.</p></div><span class="floot-status"><i class="fas fa-users"></i> Workforce</span></section>
-<section class="floot-panel" style="padding:0"><div style="padding:18px 20px;border-bottom:1px solid var(--biz-line);display:flex;justify-content:space-between;gap:12px;align-items:center"><strong>Active workforce</strong><span class="text-muted" style="font-size:.65rem">Organization-scoped records</span></div><div style="overflow-x:auto"><table class="table table-hover mb-0"><thead><tr><th>Name</th><th>Employee #</th><th>Department</th><th>Position</th><th>Status</th><th>Shift / Client</th></tr></thead><tbody id="employees"><tr><td colspan="6" class="floot-empty">Loading employees…</td></tr></tbody></table></div></section>
+<main class="floot-shell people-shell">
+  <a class="floot-back" href="{{ workspace_url }}"><i class="fas fa-arrow-left" aria-hidden="true"></i> Back to workspace</a>
+  <section class="people-heading">
+    <div><div class="floot-eyebrow">PEOPLE OPERATIONS</div><h1>Employee directory</h1><p>Find people, review their team details, and keep workforce information in one place.</p></div>
+    <div class="people-heading-mark" aria-hidden="true"><i class="fas fa-users"></i></div>
+  </section>
+  <section class="people-metrics" aria-label="Workforce summary">
+    <article class="people-metric"><span class="people-metric-icon"><i class="fas fa-users" aria-hidden="true"></i></span><div><span>Total employees</span><strong id="employeeCount">—</strong></div></article>
+    <article class="people-metric"><span class="people-metric-icon people-icon-active"><i class="fas fa-user-check" aria-hidden="true"></i></span><div><span>Active workforce</span><strong id="activeCount">—</strong></div></article>
+    <article class="people-metric"><span class="people-metric-icon people-icon-teams"><i class="fas fa-building" aria-hidden="true"></i></span><div><span>Departments represented</span><strong id="departmentCount">—</strong></div></article>
+  </section>
+  <section class="floot-panel people-directory-panel" aria-labelledby="directoryTitle">
+    <div class="people-directory-head"><div><h2 id="directoryTitle">Your people</h2><p>Organization-scoped employee records</p></div>
+      <label class="people-search"><i class="fas fa-search" aria-hidden="true"></i><span class="sr-only">Search employees</span><input id="employeeSearch" type="search" placeholder="Search name, ID, department…" autocomplete="off"></label>
+    </div>
+    <div id="directoryStatus" class="people-feedback" role="status" aria-live="polite">Loading employee records…</div>
+    <div class="people-table-wrap" id="employeeTableWrap" hidden><table class="table people-table mb-0">
+      <thead><tr><th scope="col">Employee</th><th scope="col">Employee ID</th><th scope="col">Department</th><th scope="col">Position</th><th scope="col">Employment status</th><th scope="col">Primary shift</th></tr></thead><tbody id="employees"></tbody>
+    </table></div>
+    <div id="noResults" class="people-empty" hidden><span><i class="fas fa-user-friends" aria-hidden="true"></i></span><strong>No matching employees</strong><p>Try a different name, employee ID, or department.</p></div>
+  </section>
+  <p class="people-footnote"><i class="fas fa-shield-alt" aria-hidden="true"></i> Employee information is restricted to your active organization and assigned access permissions.</p>
 </main>
 <script>
-async function loadEmployees(){const response=await fetch('/api/employees/');if(!response.ok){window.location.href='/login/';return}const data=await response.json();const target=document.getElementById('employees');if(!data.employees.length){target.innerHTML='<tr><td colspan="6"><div class="floot-empty"><strong style="display:block;color:var(--biz-ink);margin-bottom:5px">No employees yet</strong>Add your first employee in the admin panel to populate this directory.</div></td></tr>';return}target.innerHTML=data.employees.map(employee=>'<tr><td><strong>'+employee.name+'</strong></td><td>'+employee.employee_number+'</td><td>'+(employee.department||'—')+'</td><td>'+(employee.position||'—')+'</td><td><span class="floot-status">'+(employee.employment_type||'—')+'</span></td><td>'+(employee.assignments.length?employee.assignments.map(a=>a.shift+(a.client?' / '+a.client:'')).join('; '):'—')+'</td></tr>').join('')}
-loadEmployees();
+(function () {
+  const endpoint='/api/employees/', tbody=document.getElementById('employees'), status=document.getElementById('directoryStatus');
+  const tableWrap=document.getElementById('employeeTableWrap'), search=document.getElementById('employeeSearch'), noResults=document.getElementById('noResults');
+  let employees=[];
+  function makeCell(value){const td=document.createElement('td');td.textContent=value||'—';return td;}
+  function renderRows(){
+    const term=search.value.trim().toLocaleLowerCase();
+    const visible=employees.filter(function(p){return [p.name,p.employee_number,p.department,p.position,p.status,p.employment_type].some(function(v){return String(v||'').toLocaleLowerCase().includes(term);});});
+    tbody.replaceChildren();
+    visible.forEach(function(p){
+      const row=document.createElement('tr'), identity=document.createElement('td'), name=document.createElement('strong'), sub=document.createElement('span');
+      name.textContent=p.name||'Unnamed employee';sub.className='people-identity-sub';sub.textContent=p.position||'Employee profile';identity.append(name,sub);row.append(identity);
+      row.append(makeCell(p.employee_number),makeCell(p.department),makeCell(p.position));
+      const state=document.createElement('td'),badge=document.createElement('span');badge.className='people-status '+(p.is_active?'is-active':'is-inactive');
+      badge.textContent=String(p.status||(p.is_active?'ACTIVE':'INACTIVE')).replaceAll('_',' ');state.append(badge);row.append(state);
+      const assignment=p.assignments&&p.assignments.find(function(a){return a.is_primary;});
+      row.append(makeCell(assignment?assignment.shift:(p.assignments&&p.assignments[0]?p.assignments[0].shift:'Not assigned')));tbody.append(row);
+    });
+    tableWrap.hidden=visible.length===0;noResults.hidden=visible.length!==0;status.hidden=employees.length>0;
+  }
+  async function loadEmployees(){
+    status.hidden=false;status.textContent='Loading employee records…';tableWrap.hidden=true;noResults.hidden=true;
+    try{
+      const response=await fetch(endpoint,{headers:{Accept:'application/json'},credentials:'same-origin'});
+      if(response.status===401){window.location.assign('/login/');return;}
+      if(!response.ok)throw new Error('We could not load the employee directory. Please try again.');
+      const data=await response.json();employees=Array.isArray(data.employees)?data.employees:[];
+      document.getElementById('employeeCount').textContent=employees.length.toLocaleString();
+      document.getElementById('activeCount').textContent=employees.filter(function(p){return p.is_active;}).length.toLocaleString();
+      document.getElementById('departmentCount').textContent=new Set(employees.map(function(p){return p.department;}).filter(Boolean)).size.toLocaleString();
+      if(!employees.length){status.textContent='No employee records are available yet. Your HR team can add employees when the employee management form is enabled.';return;}
+      renderRows();
+    }catch(error){
+      status.textContent=error.message||'Something went wrong while loading employee records.';
+      const retry=document.createElement('button');retry.type='button';retry.className='btn btn-outline-primary btn-sm ml-2';retry.textContent='Try again';retry.addEventListener('click',loadEmployees);status.append(' ',retry);
+    }
+  }
+  search.addEventListener('input',renderRows);loadEmployees();
+})();
 </script>
-</body></html>
+</body>
+</html>
