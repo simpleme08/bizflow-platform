@@ -89,7 +89,7 @@ Set a demo password in the local `.env` file:
 
 ```dotenv
 BIZFLOW_DEMO_PASSWORD=use-a-private-local-demo-password
-BIZFLOW_DEMO_RESET_PASSWORDS=False
+BIZFLOW_DEMO_RESET_PASSWORDS=False  # Default for direct command use; the PowerShell wrapper overrides this locally.
 ```
 
 Do not paste the password into chat, commit it, or reuse a production password. Then run:
@@ -105,7 +105,7 @@ The wrapper forces local-only settings, creates a consistent SQLite backup in `b
 - Pending leave requests for the demo employee set.
 - `demo_employee` has an active shift assignment and no current-day attendance record, so it is the designated account for live clock-in/out and photo-proof testing.
 - Learning & Development includes a completed Workplace Safety course record for Juan, one limited-capacity session pre-enrolled by Maria, and one open session for `demo_employee`.
-- Existing demo-account passwords are preserved by default; set the reset flag to `True` only when deliberately rotating disposable demo accounts.
+- The PowerShell wrapper sets the reset flag internally and applies the configured password to verified demo accounts on each local seed. This is intentional for predictable sign-in; non-demo accounts are not changed. The underlying management command preserves existing demo passwords when the reset flag is `False`.
 
 Do not run this command against real employee data or a remote database. It does not deploy or change Render, Supabase, or production.
 
