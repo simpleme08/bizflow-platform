@@ -108,6 +108,9 @@ class OrganizationMembershipTests(TestCase):
 			user=self.user,
 			role=OrganizationMembership.Role.TEAM_LEADER,
 		)
+		self.user.first_name = 'Paul'
+		self.user.last_name = 'Cruz'
+		self.user.save(update_fields=('first_name', 'last_name'))
 		self.client.login(username='owner', password='test-password')
 
 		response = self.client.get('/api/me/')
