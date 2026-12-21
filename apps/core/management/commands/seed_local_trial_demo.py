@@ -10,10 +10,11 @@ from django.utils import timezone
 
 from apps.attendance.models import AttendanceRecord
 from apps.attendance.services import AttendanceCalculator
-from apps.employees.models import Employee
+from apps.employees.models import Employee, EmployeeAssignment
 from apps.leave.models import EmployeeLeaveBalance, LeaveApplication, LeaveType
 from apps.organization.models import Organization
-from apps.payroll.models import PayrollPeriod, PayrollRecord
+from apps.payroll.models import EmployeeSalary, PayrollPeriod, PayrollRecord
+from apps.workforce.models import ShiftTemplate
 
 
 DEMO_PEOPLE = {
@@ -26,6 +27,7 @@ DEMO_PEOPLE = {
     "EMP-000007": "demo.ramon",
     "EMP-000008": "demo.sofia",
     "DEMO-EMPLOYEE": "demo_employee",
+    "DEMO-MANAGER": "demo_manager",
 }
 DEMO_ROLES = {"demo_superuser", "demo_hr", "demo_sme", "demo_manager", "demo_employee"}
 WORKDAYS = tuple(
@@ -47,12 +49,13 @@ class Command(BaseCommand):
         hr_user = User.objects.get(username="demo_hr")
         checker = User.objects.get(username="demo_superuser")
 
+        self._seed_manager(organization, User.objects.get(username="demo_manager"))
         self._seed_payroll(organization, hr_user, checker)
         self._seed_attendance(organization)
         self._seed_leave(organization)
 
         self.stdout.write(self.style.SUCCESS(
-            "Local trial demo ready: 9 employees, September attendance, "
+            "Local trial demo ready: 10 employees, September attendance, "
             "approved and draft payroll periods, and pending leave requests."
         ))
 
@@ -107,6 +110,39 @@ class Command(BaseCommand):
                 raise CommandError(
                     "The existing demo_superuser account is not already a Django superuser; refusing to elevate it."
                 )
+
+    def _seed_manager(self, organization, manager_user):
+        manager, _ = Employee.objects.update_or_create(
+            employee_number="DEMO-MANAGER",
+            defaults={
+                "user": manager_user,
+                "organization": organization,
+                "first_name": "Miguel",
+                "last_name": "Torres",
+                "status": Employee.Status.REGULAR,
+                "is_active": True,
+            },
+        )
+        day_shift = ShiftTemplate.objects.get(name="Day Shift")
+        EmployeeAssignment.objects.update_or_create(
+            employee=manager,
+            shift_template=day_shift,
+            start_date=date(2026, 1, 1),
+            defaults={"is_primary": True},
+        )
+        EmployeeSalary.objects.update_or_create(
+            employee=manager,
+            defaults={"basic_salary": Decimal("60000.00"), "effective_date": date(2026, 1, 1)},
+        )
+        for employee in organization.employees.filter(
+            employee_number__in=("EMP-000001", "EMP-000003", "EMP-000005")
+        ):
+            if employee.manager_id and employee.manager_id != manager.id:
+                raise CommandError(
+                    f"{employee.employee_number} already has a different manager; refusing to overwrite."
+                )
+            employee.manager = manager
+            employee.save(update_fields=("manager", "updated_at"))
 
     def _seed_payroll(self, organization, processor, checker):
         period_specs = (
