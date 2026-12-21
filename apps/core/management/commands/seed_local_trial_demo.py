@@ -196,6 +196,8 @@ class Command(BaseCommand):
             course.full_clean()
             course.save()
         course.competencies.add(competency)
+        if course.status != TrainingCourse.Status.PUBLISHED:
+            return
 
         now = timezone.now()
         completed_session = TrainingSession.objects.filter(
