@@ -98,7 +98,7 @@ def training_api(request):
         enrollments = TrainingEnrollment.objects.filter(session__course__organization=org).select_related('session', 'session__course', 'employee').prefetch_related('certificate') if can_manage else TrainingEnrollment.objects.filter(employee=employee).select_related('session', 'session__course').prefetch_related('certificate') if employee else TrainingEnrollment.objects.none()
         competency_awards = EmployeeCompetency.objects.filter(employee__organization=org).select_related('employee', 'competency', 'verified_by') if can_manage else EmployeeCompetency.objects.filter(employee=employee).select_related('competency', 'verified_by') if employee else EmployeeCompetency.objects.none()
         nominations = TrainingEnrollment.objects.filter(
-            session__course__organization=org, status=TrainingEnrollment.Status.NOMINATED
+            session__course__organization=org, nominated_by__isnull=False
         ).select_related('employee', 'session__course')
         if not can_manage:
             nominations = nominations.filter(nominated_by=request.user)
