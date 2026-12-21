@@ -1,3 +1,5 @@
+import json
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -227,7 +229,7 @@ class EmployeeManagementApiTests(TestCase):
 
     def test_hr_can_create_employee_and_employee_login_membership(self):
         self.client.login(username='hr-manage', password='password')
-        response = self.client.post('/api/employees/', data=__import__('json').dumps(self.payload), content_type='application/json')
+        response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
         self.assertEqual(response.status_code, 201, response.content)
         employee = Employee.objects.get(employee_number='EMP-NEW-01')
         self.assertEqual(employee.organization, self.org)
