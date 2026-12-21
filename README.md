@@ -14,6 +14,7 @@ BizFlow is a Django-based, Philippine-focused HRIS for small and mid-sized organ
 - Payroll periods, salary/wage data, adjustments, loans and final pay
 - PDF payslips and statutory/remittance reporting exports
 - Employee self-service and HR Hub
+- Learning & Development: courses, sessions, enrolments, manager nominations, waitlists, competencies and certificate metadata
 - Recruiting, onboarding, performance, benefits and offboarding
 - HR Operations: policies, acknowledgements, announcements, approvals, profile changes, compensation, projects/timesheets and connector metadata
 - SaaS plans, employee limits and PayMongo recurring billing integration
