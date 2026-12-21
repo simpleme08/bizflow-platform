@@ -23,6 +23,7 @@ The intended data includes:
 - Weekday attendance for the September 1–30 period, including late and overtime examples.
 - Three pending leave requests and leave balances.
 - `demo_employee` has an active current shift assignment and no current-day attendance record for live clock-in/out testing.
+- Learning & Development includes a completed Workplace Safety certificate/competency record, a full session with Maria enrolled, and an open session for employee self-enrolment.
 - Existing demo passwords preserved unless `BIZFLOW_DEMO_RESET_PASSWORDS=True` is deliberately set.
 
 The command must refuse production mode, remote database hosts, and a default organization containing non-demo employee records. The seed is transactional. Payroll records already approved or paid must not be financially rewritten or downgraded.
@@ -58,9 +59,9 @@ The command must refuse production mode, remote database hosts, and a default or
 6. Open September 1–15 to show approved payroll history.
 7. Open Reports and show attendance, leave and payroll outputs.
 8. Sign in as the Employee role and verify self-service is limited to that employee.
-9. Sign in as SME, create a short course, schedule a session and record a completion; verify payroll and leave approval remain unavailable.
-10. Sign in as Manager and nominate one direct report for a published session; use HR/SME to approve or waitlist the nomination.
-11. Sign in as Employee and verify published self-enrolment and own training history only.
+9. Sign in as SME, review the seeded Workplace Safety course and completed record, then create a short course, schedule a session and record a completion; verify payroll and leave approval remain unavailable.
+10. Sign in as Manager and nominate Carlo (a direct report) for the capacity-limited session; use HR/SME to approve the nomination and verify it is waitlisted.
+11. Sign in as Employee (`demo_employee`), self-enrol in the open session, and verify own training history only.
 12. Show Onboarding, Talent and HR Operations as additional HR platform capabilities.
 
 ## Demo boundaries
