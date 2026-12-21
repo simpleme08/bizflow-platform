@@ -23,10 +23,10 @@ It creates a virtual environment if needed, creates `.env` only when it does not
 To start the server later without repeating setup:
 
 ```powershell
-.\\scripts\\run_local.ps1
+.\scripts\run_local.ps1
 ```
 
-You can also combine setup and server startup with `.\\scripts\\setup_local.ps1 -StartServer`.
+You can also combine setup and server startup with `.\scripts\setup_local.ps1 -StartServer`.
 
 Open `http://127.0.0.1:8000/`. The script explicitly selects development mode, SQLite, local filesystem uploads, local-memory cache, and console email for that PowerShell process. It ignores an inherited hosted `DATABASE_URL` when SQLite is explicitly selected. Render, Supabase, and production settings are not changed.
 
