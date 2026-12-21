@@ -256,3 +256,58 @@ class TrainingWorkflowTests(TestCase):
 
         self.assertEqual(invalid_title.status_code, 400)
         self.assertEqual(invalid_boolean.status_code, 400)
+
+    def test_archived_course_nomination_cannot_be_approved(self):
+        manager = get_user_model().objects.create_user(username="training-archive-manager", password="password")
+        OrganizationMembership.objects.create(organization=self.org, user=manager, role="MANAGER")
+        manager_profile = Employee.objects.create(
+            organization=self.org, user=manager, employee_number="TR-ARCHIVE-M",
+            first_name="Archive", last_name="Manager",
+        )
+        self.employee.manager = manager_profile
+        self.employee.save(update_fields=("manager",))
+        self.client.login(username="training-archive-manager", password="password")
+        nomination = self.client.post(
+            "/api/training/",
+            data=json.dumps({
+                "kind": "nominate",
+                "session_id": str(self.session.id),
+                "employee_id": str(self.employee.id),
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(nomination.status_code, 201)
+
+        self.course.status = TrainingCourse.Status.ARCHIVED
+        self.course.save(update_fields=("status",))
+        self.client.logout()
+        self.client.login(username="training-hr", password="password")
+        response = self.client.post(
+            "/api/training/",
+            data=json.dumps({"kind": "approve", "enrollment_id": nomination.json()["id"]}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(
+            TrainingEnrollment.objects.get(id=nomination.json()["id"]).status,
+            TrainingEnrollment.Status.NOMINATED,
+        )
+
+    def test_cancelled_self_paced_session_cannot_be_completed(self):
+        self.session.delivery_mode = TrainingSession.DeliveryMode.SELF_PACED
+        self.session.status = TrainingSession.Status.CANCELLED
+        self.session.save(update_fields=("delivery_mode", "status"))
+        enrollment = TrainingEnrollment.objects.create(
+            session=self.session, employee=self.employee, status=TrainingEnrollment.Status.ENROLLED
+        )
+        self.client.login(username="training-hr", password="password")
+        response = self.client.post(
+            "/api/training/",
+            data=json.dumps({"kind": "complete", "enrollment_id": str(enrollment.id)}),
+            content_type="application/json",
+        )
+
+        self.assertEqual(response.status_code, 409)
+        enrollment.refresh_from_db()
+        self.assertEqual(enrollment.status, TrainingEnrollment.Status.ENROLLED)
