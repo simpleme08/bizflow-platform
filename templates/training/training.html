@@ -281,12 +281,13 @@
         return row;
       }), 'No upcoming sessions. Schedule a session from the administration panel.');
 
-    renderTable(targets.enrollments, ['Employee', 'Course', 'Status', 'Completed', 'Score', 'Certificate', 'Actions'],
+    renderTable(targets.enrollments, ['Employee', 'Course', 'Status', 'Completed', 'Score', 'Certificate', 'Certificate expires', 'Actions'],
       data.my_enrollments.map(enrollment => {
         const row = document.createElement('tr');
         [enrollment.employee, enrollment.course, enrollment.status,
           enrollment.completed_at ? new Date(enrollment.completed_at).toLocaleDateString() : '—',
-          enrollment.assessment_score, enrollment.certificate_number].forEach(value => row.appendChild(cell(value)));
+          enrollment.assessment_score, enrollment.certificate_number,
+          enrollment.certificate_expires_at ? new Date(enrollment.certificate_expires_at).toLocaleDateString() : '—'].forEach(value => row.appendChild(cell(value)));
         const actions = document.createElement('td');
         if (permissions.manage && enrollment.status === 'NOMINATED') {
           actions.appendChild(actionButton('Approve / waitlist', () => act({kind: 'approve', enrollment_id: enrollment.id}, 'Nomination decision saved.')));
