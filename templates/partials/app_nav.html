@@ -15,8 +15,20 @@
       <a href="/leave/" data-permission="submit_leave,approve_leave" {% if active_page == "leave" %}aria-current="page" class="active"{% endif %}>Leave</a>
       <a href="/payroll/" data-permission="view_payroll" {% if active_page == "payroll" %}aria-current="page" class="active"{% endif %}>Payroll</a>
       <a href="/onboarding/" data-permission="manage_employees" {% if active_page == "onboarding" %}aria-current="page" class="active"{% endif %}>Onboarding</a>
-      <a href="/talent/" data-permission="manage_employees" {% if active_page == "talent" %}aria-current="page" class="active"{% endif %}>Talent</a>
-      <a href="/operations/" data-permission="manage_employees" {% if active_page == "operations" %}aria-current="page" class="active"{% endif %}>HR Ops</a>
+      <a href="/my-interviews/" data-permission="view_interviews">My Interviews</a>
+      <a href="/benefits/" data-permission="view_self_benefits,manage_benefits">Benefits</a>
+      <a href="/my-performance/" data-permission="view_self_performance,manage_performance">My Performance</a>
+      <a href="/training/" data-permission="manage_training,view_self_training,nominate_training">Learning</a>
+      <a href="/my-interviews/" data-permission="view_interviews">My Interviews</a>
+    <a href="/benefits/" data-permission="view_self_benefits,manage_benefits">Benefits</a>
+    <a href="/my-performance/" data-permission="view_self_performance,manage_performance">My Performance</a>
+    <a href="/training/" data-permission="manage_training,view_self_training,nominate_training">Learning</a>
+    <a href="/talent/" data-permission="manage_employees" {% if active_page == "talent" %}aria-current="page" class="active"{% endif %}>Talent</a>
+      <a href="/employee-relations/report/" data-permission="report_employee_relations">Report a concern</a>
+      <a href="/employee-relations/report/" data-permission="report_employee_relations">Report a concern</a>
+    <a href="/employee-relations/" data-permission="manage_employee_relations">Employee Relations</a>
+      <a href="/employee-relations/" data-permission="manage_employee_relations">Employee Relations</a>
+    <a href="/operations/" data-permission="manage_employees" {% if active_page == "operations" %}aria-current="page" class="active"{% endif %}>HR Ops</a>
       <a href="/reports/" data-permission="view_reports" {% if active_page == "reports" %}aria-current="page" class="active"{% endif %}>Reports</a>
       <a href="/employee-hub/" data-permission="view_self" {% if active_page == "employee-hub" %}aria-current="page" class="active"{% endif %}>Employee Hub</a>
       <a href="/billing/" data-permission="manage_organization" {% if active_page == "billing" %}aria-current="page" class="active"{% endif %}>Billing</a>

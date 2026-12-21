@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>My Benefits | BizFlow</title>
+<link rel="stylesheet" href="/static/adminlte/plugins/fontawesome-free/css/all.min.css"><link rel="stylesheet" href="/static/css/custom.css">
+<style>
+.self-service{max-width:1180px;margin:32px auto;padding:0 20px}.self-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.self-panel{background:var(--biz-surface,#fff);border:1px solid var(--biz-line,#e5e7eb);border-radius:14px;padding:20px;min-width:0}.self-panel h2{font-size:1rem;margin:0 0 14px}.self-panel form{display:grid;gap:10px}.self-panel input,.self-panel select,.self-panel textarea{width:100%;padding:10px;border:1px solid var(--biz-line,#ddd);border-radius:8px}.self-panel button{border:0;border-radius:8px;padding:10px 14px;background:#2459d3;color:#fff;cursor:pointer}.self-table{width:100%;border-collapse:collapse;font-size:.9rem}.self-table th,.self-table td{text-align:left;padding:9px;border-bottom:1px solid var(--biz-line,#eee)}.self-message{font-size:.85rem;color:var(--biz-muted,#64748b);min-height:1.4em}.span-2{grid-column:1/-1}@media(max-width:760px){.self-grid{grid-template-columns:1fr}.span-2{grid-column:auto}}
+</style></head>
+<body>
+{% include "partials/app_nav.html" with active_page="benefits" %}
+<main class="self-service">
+<section class="floot-hero"><div><div class="floot-eyebrow">Employee self-service</div><h1>My Benefits</h1><p class="page-subtitle">View your active coverage, manage dependents and submit benefit claims.</p></div></section>
+<div id="message" class="self-message" role="status"></div>
+<div class="self-grid">
+<section class="self-panel"><h2>My benefit enrollments</h2><div id="enrollments">Loading…</div></section>
+<section class="self-panel"><h2>My dependents</h2><div id="dependents">Loading…</div><form id="dependentForm">{% csrf_token %}<input name="full_name" placeholder="Dependent full name" required><input name="relationship" placeholder="Relationship" required><input name="birth_date" type="date"><button type="submit">Add dependent</button></form></section>
+<section class="self-panel span-2"><h2>Submit a claim</h2><form id="claimForm">{% csrf_token %}<select name="enrollment_id" id="enrollmentId" required><option value="">Choose an active benefit</option></select><input name="claim_type" placeholder="Claim type" required><input name="amount" type="number" min="0.01" step="0.01" placeholder="Amount (PHP)" required><textarea name="description" rows="3" placeholder="Describe the claim and supporting details" required></textarea><button type="submit">Submit claim</button></form></section>
+<section class="self-panel span-2"><h2>My claim history</h2><div id="claims">Loading…</div></section>
+</div>
+</main>
+<script>
+(function(){
+ const msg=document.getElementById('message');
+ const csrf=document.querySelector('[name=csrfmiddlewaretoken]').value;
+ const table=(rows,headers)=>{const t=document.createElement('table');t.className='self-table';const h=document.createElement('tr');headers.forEach(x=>{const th=document.createElement('th');th.textContent=x;h.appendChild(th)});const thead=document.createElement('thead');thead.appendChild(h);t.appendChild(thead);const body=document.createElement('tbody');rows.forEach(row=>{const tr=document.createElement('tr');row.forEach(x=>{const td=document.createElement('td');td.textContent=x??'—';tr.appendChild(td)});body.appendChild(tr)});t.appendChild(body);return t};
+ async function load(){const r=await fetch('/api/benefits/me/',{credentials:'same-origin'});const d=await r.json();if(!r.ok)throw Error(d.detail||'Unable to load benefits');document.getElementById('enrollments').replaceChildren(table(d.enrollments.map(x=>[x.plan,x.effective_date,x.end_date,x.status]),['Plan','Effective','End','Status']));document.getElementById('dependents').replaceChildren(table(d.dependents.map(x=>[x.name,x.relationship,x.birth_date]),['Name','Relationship','Birth date']));document.getElementById('claims').replaceChildren(table(d.claims.map(x=>[x.plan,x.claim_type,'₱'+x.amount,x.status,x.submitted_at.slice(0,10),x.decision_note]),['Plan','Claim','Amount','Status','Submitted','Decision']));const select=document.getElementById('enrollmentId');select.replaceChildren(new Option('Choose an active benefit',''));d.enrollments.filter(x=>x.status==='ENROLLED').forEach(x=>select.add(new Option(x.plan+' · '+x.effective_date,x.id)))}
+ async function submit(form,kind){const data=Object.fromEntries(new FormData(form).entries());data.kind=kind;const r=await fetch('/api/benefits/me/',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(data)});const d=await r.json();if(!r.ok)throw Error(d.detail||'Request failed');form.reset();msg.textContent='Saved successfully.';await load()}
+ document.getElementById('dependentForm').addEventListener('submit',e=>{e.preventDefault();submit(e.currentTarget,'dependent').catch(x=>msg.textContent=x.message)});
+ document.getElementById('claimForm').addEventListener('submit',e=>{e.preventDefault();submit(e.currentTarget,'claim').catch(x=>msg.textContent=x.message)});
+ load().catch(e=>msg.textContent=e.message);
+})();
+</script></body></html>

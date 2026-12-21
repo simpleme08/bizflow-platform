@@ -1,27 +1,81 @@
 <!doctype html>
-<html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Talent lifecycle | BizFlow HRIS</title>
-<link rel="stylesheet" href="/static/adminlte/plugins/fontawesome-free/css/all.min.css"><link rel="stylesheet" href="/static/css/custom.css"><style>
-.lifecycle-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}
-.lifecycle-grid .floot-stat{min-width:0}
-.lifecycle-note{margin-bottom:16px;padding:11px 14px;border:1px solid var(--biz-line);border-radius:10px;background:#f8fafc;color:var(--biz-muted);font-size:.68rem}
-@media(max-width:1050px){.lifecycle-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:620px){.lifecycle-grid{grid-template-columns:1fr}}
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Talent lifecycle | BizFlow HRIS</title><link rel="stylesheet" href="/static/adminlte/plugins/fontawesome-free/css/all.min.css"><link rel="stylesheet" href="/static/css/custom.css">
+<style>
+.lifecycle-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px}.lifecycle-grid .floot-stat{min-width:0}.lifecycle-note{margin-bottom:16px;padding:11px 14px;border:1px solid var(--biz-line);border-radius:10px;background:#f8fafc;color:var(--biz-muted);font-size:.68rem}.workflow-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}.workflow-panel{background:var(--biz-surface,#fff);border:1px solid var(--biz-line,#e5e7eb);border-radius:14px;padding:18px;margin:16px 0}.workflow-panel h2{font-size:1rem;margin:0 0 12px}.workflow-panel form{display:grid;gap:8px;margin:12px 0}.workflow-panel input,.workflow-panel select,.workflow-panel textarea{width:100%;padding:9px;border:1px solid var(--biz-line,#ddd);border-radius:8px}.workflow-panel button{border:0;border-radius:8px;padding:9px 12px;background:#2459d3;color:#fff;cursor:pointer}.workflow-table{width:100%;border-collapse:collapse;font-size:.75rem}.workflow-table th,.workflow-table td{text-align:left;padding:9px;border-bottom:1px solid var(--biz-line,#eee)}.workflow-message{min-height:1.5em;color:var(--biz-muted,#64748b)}@media(max-width:1000px){.lifecycle-grid{grid-template-columns:repeat(2,1fr)}}@media(max-width:760px){.workflow-grid{grid-template-columns:1fr}}@media(max-width:620px){.lifecycle-grid{grid-template-columns:1fr}}
 </style></head>
-<body>
-{% include "partials/app_nav.html" with active_page="talent" %}
-<main class="floot-shell">
-<a class="floot-back" href="/workspace/"><i class="fas fa-arrow-left"></i> Back to workspace</a>
-<section class="floot-hero"><div><div class="floot-eyebrow">People lifecycle</div><h1>Talent lifecycle</h1><p class="page-subtitle">A connected view of recruiting, performance, benefits, and employee transitions.</p></div><span class="floot-status"><i class="fas fa-project-diagram"></i> Lifecycle</span></section>
-<div class="lifecycle-note" id="lifecycleNote">Loading lifecycle data…</div><section class="lifecycle-grid">
+<body>{% include "partials/app_nav.html" with active_page="talent" %}
+<main class="floot-shell"><a class="floot-back" href="/workspace/"><i class="fas fa-arrow-left"></i> Back to workspace</a>
+<section class="floot-hero"><div><div class="floot-eyebrow">People lifecycle</div><h1>Talent lifecycle</h1><p class="page-subtitle">Recruitment, interviews, offers, performance, benefits, probation and employee transitions.</p></div><span class="floot-status">Lifecycle</span></section>
+<div class="lifecycle-note" id="lifecycleNote">Loading lifecycle data…</div>
+<section class="lifecycle-grid">
 <article class="floot-stat"><span class="floot-stat-label">Open jobs</span><strong class="floot-stat-value" id="jobs">—</strong><ul class="floot-list" id="applications" style="margin-top:15px;padding:0;list-style:none"></ul></article>
 <article class="floot-stat"><span class="floot-stat-label">Review cycles</span><strong class="floot-stat-value" id="cycles">—</strong><ul class="floot-list" id="goals" style="margin-top:15px;padding:0;list-style:none"></ul></article>
 <article class="floot-stat"><span class="floot-stat-label">Active benefit plans</span><strong class="floot-stat-value" id="plans">—</strong><ul class="floot-list" id="enrollments" style="margin-top:15px;padding:0;list-style:none"></ul></article>
 <article class="floot-stat"><span class="floot-stat-label">Employee transitions</span><strong class="floot-stat-value" id="offboarding">—</strong><ul class="floot-list" id="exits" style="margin-top:15px;padding:0;list-style:none"></ul></article>
 </section>
+<div id="workflowMessage" class="workflow-message" role="status"></div>
+<section class="workflow-panel"><h2>Recruitment pipeline</h2><div class="workflow-grid">
+<form id="requisitionForm">{% csrf_token %}<strong>Request job requisition</strong><select id="jobId" name="job_id" required><option value="">Choose a draft job</option></select><button type="submit">Submit for approval</button></form>
+<form id="requisitionDecisionForm"><strong>Decide requisition</strong><select id="requisitionId" name="approval_id" required><option value="">Choose pending requisition</option></select><select name="decision"><option value="APPROVED">Approve</option><option value="REJECTED">Reject</option></select><input name="note" placeholder="Decision note"><button type="submit">Save decision</button></form>
+<form id="stageForm"><strong>Move application stage</strong><select id="stageApplicationId" name="application_id" required><option value="">Choose application</option></select><select name="stage"><option value="SCREENING">Screening</option><option value="INTERVIEW">Interview</option><option value="REJECTED">Rejected</option></select><input name="note" placeholder="Stage change note"><button type="submit">Update stage</button></form>
+<form id="interviewForm"><strong>Schedule interview</strong><select id="applicationId" name="application_id" required><option value="">Choose application</option></select><select id="interviewerId" name="interviewer_id" required><option value="">Choose interviewer</option></select><label>Starts<input name="starts_at" type="datetime-local" required></label><label>Ends<input name="ends_at" type="datetime-local" required></label><select name="mode"><option value="IN_PERSON">In person</option><option value="VIRTUAL">Virtual</option><option value="PHONE">Phone</option></select><input name="location" placeholder="Location"><input name="meeting_url" type="url" placeholder="Meeting URL"><button type="submit">Schedule interview</button></form>
+<form id="offerForm"><strong>Request candidate offer</strong><select id="offerApplicationId" name="application_id" required><option value="">Choose interviewed application</option></select><input name="proposed_salary" type="number" min="0.01" step="0.01" placeholder="Proposed salary" required><input name="currency" value="PHP" maxlength="3" required><label>Proposed start date<input name="proposed_start_date" type="date" required></label><button type="submit">Submit offer for approval</button></form>
+<form id="offerDecisionForm"><strong>Approve / decline offer</strong><select id="offerId" name="offer_id" required><option value="">Choose pending offer</option></select><select name="decision"><option value="APPROVED">Approve</option><option value="DECLINED">Decline</option></select><input name="note" placeholder="Decision note"><button type="submit">Save offer decision</button></form>
+<form id="acceptanceForm"><strong>Record candidate acceptance</strong><select id="acceptedOfferId" name="offer_id" required><option value="">Choose approved offer</option></select><textarea name="acceptance_note" rows="2" placeholder="Record how candidate acceptance was confirmed" required></textarea><button type="submit">Record acceptance</button></form>
+<form id="hireForm"><strong>Convert accepted offer to employee</strong><select id="hireApplicationId" name="application_id" required><option value="">Choose accepted application</option></select><input name="employee_id" placeholder="Existing employee record UUID" required><button type="submit">Complete hire conversion</button></form>
+</div></section>
+<section class="workflow-panel"><h2>Recruiting workflow records</h2><div class="workflow-grid"><div><h3>Requisitions</h3><div id="requisitions">Loading…</div></div><div><h3>Interviews</h3><div id="interviews">Loading…</div></div><div><h3>Offers</h3><div id="offers">Loading…</div></div><div><h3>Application stage history</h3><div id="stageHistory">Loading…</div></div></div></section>
+<section class="workflow-panel"><h2>Probation reviews</h2><div class="workflow-grid">
+<form id="probationCreateForm">{% csrf_token %}<strong>Schedule probation review</strong><input name="employee_id" placeholder="Employee record UUID" required><label>Due date<input name="due_date" type="date" required></label><button type="submit">Create review</button></form>
+<form id="probationDecisionForm"><strong>Record probation recommendation</strong><select id="probationReviewId" name="review_id" required><option value="">Choose pending review</option></select><select name="recommendation"><option value="REGULARIZE">Recommend regularization</option><option value="EXTEND">Recommend extension</option><option value="SEPARATION">Recommend separation</option></select><textarea name="notes" rows="2" placeholder="Review notes" required></textarea><label>Effective date (regularization)<input name="effective_date" type="date"></label><label>Next review date (extension)<input name="next_review_date" type="date"></label><button type="submit">Save recommendation</button></form>
+</div><div id="probationReviews">Loading probation reviews…</div></section>
 </main>
 <script>
-const render=(id,values,format)=>document.getElementById(id).innerHTML=values.length?values.slice(0,4).map(v=>'<li class="floot-list-item">'+format(v)+'</li>').join(''):'<li class="floot-list-item text-muted">No records yet.</li>';
-const load=async()=>{try{const [r,p,b,o]=await Promise.allSettled(['/api/recruiting/','/api/performance/','/api/benefits/','/api/offboarding/'].map(x=>fetch(x,{credentials:'same-origin'}).then(async q=>{const d=await q.json().catch(()=>({}));if(!q.ok)throw Error(d.detail||('Request failed ('+q.status+')'));return d})));const ok=(x)=>x.status==='fulfilled'?x.value:{};const rd=ok(r),pd=ok(p),bd=ok(b),od=ok(o);document.getElementById('jobs').textContent=(rd.jobs||[]).filter(x=>['OPEN','PUBLISHED'].includes(String(x.status).toUpperCase())).length;render('applications',rd.applications||[],x=>x.candidate+' · '+x.job+' <strong>'+x.stage+'</strong>');document.getElementById('cycles').textContent=(pd.cycles||[]).length;render('goals',pd.goals||[],x=>x.employee+' · '+x.title+' ('+x.progress+'%)');document.getElementById('plans').textContent=(bd.plans||[]).filter(x=>x.is_active).length;render('enrollments',bd.enrollments||[],x=>x.employee+' · '+x.plan);document.getElementById('offboarding').textContent=(od.records||[]).length;render('exits',od.records||[],x=>x.employee+' · '+x.last_working_day+' ('+x.status+')');const failed=[['recruiting',r],['performance',p],['benefits',b],['offboarding',o]].filter(x=>x[1].status==='rejected').map(x=>x[0]);document.getElementById('lifecycleNote').textContent=failed.length?'Some lifecycle areas are unavailable for this role: '+failed.join(', ')+'.':'Lifecycle data loaded for your active organization.'}catch(e){document.querySelectorAll('.floot-stat-value').forEach(x=>x.textContent='—');document.getElementById('lifecycleNote').textContent=e.message}};load();
-</script>
-</body></html>
+(function(){
+ const csrf=document.querySelector('[name=csrfmiddlewaretoken]').value, msg=document.getElementById('workflowMessage');
+ const $=id=>document.getElementById(id);
+ function show(t){msg.textContent=t}
+ function safeTable(id,headers,rows){const root=$(id),t=document.createElement('table');t.className='workflow-table';const h=document.createElement('tr');headers.forEach(x=>{const th=document.createElement('th');th.textContent=x;h.appendChild(th)});const hd=document.createElement('thead');hd.appendChild(h);t.appendChild(hd);const b=document.createElement('tbody');rows.forEach(row=>{const tr=document.createElement('tr');row.forEach(x=>{const td=document.createElement('td');td.textContent=x??'—';tr.appendChild(td)});b.appendChild(tr)});t.appendChild(b);root.replaceChildren(t)}
+ const formData=f=>Object.fromEntries(new FormData(f).entries());
+ async function post(url,data){const r=await fetch(url,{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(data)});const d=await r.json();if(!r.ok)throw Error(d.detail||'Request failed');return d}
+ async function load(){const results=await Promise.allSettled(['/api/recruiting/','/api/performance/','/api/benefits/','/api/offboarding/','/api/recruiting/workflow/','/api/probation-reviews/'].map(x=>fetch(x,{credentials:'same-origin'}).then(async r=>{const d=await r.json();if(!r.ok)throw Error(d.detail||'Request failed');return d})));const val=i=>results[i].status==='fulfilled'?results[i].value:{};const rd=val(0),pd=val(1),bd=val(2),od=val(3),wd=val(4),pr=val(5);
+ $('jobs').textContent=(rd.jobs||[]).filter(x=>x.status==='OPEN').length;
+ $('cycles').textContent=(pd.cycles||[]).length;
+ $('plans').textContent=(bd.plans||[]).filter(x=>x.is_active).length;
+ $('offboarding').textContent=(od.records||[]).length;
+ $('applications').textContent='Applications: '+(rd.applications||[]).length;
+ $('goals').textContent='Goals: '+(pd.goals||[]).length;
+ $('enrollments').textContent='Enrollments: '+(bd.enrollments||[]).length;
+ $('exits').textContent='Open clearances: '+(od.records||[]).filter(x=>x.status!=='COMPLETED').length;
+ const jobs=(rd.jobs||[]),apps=(rd.applications||[]);
+ const jobSel=$('jobId');jobSel.replaceChildren(new Option('Choose a draft job',''));jobs.filter(x=>x.status==='DRAFT').forEach(x=>jobSel.add(new Option(x.title+' · '+x.id,x.id)));
+ const appSel=$('applicationId');appSel.replaceChildren(new Option('Choose application',''));apps.forEach(x=>appSel.add(new Option(x.candidate+' · '+x.job+' · '+x.stage,x.id)));const stageSel=$('stageApplicationId');stageSel.replaceChildren(new Option('Choose application',''));apps.forEach(x=>stageSel.add(new Option(x.candidate+' · '+x.job+' · '+x.stage,x.id)));
+ const offerApps=$('offerApplicationId');offerApps.replaceChildren(new Option('Choose interviewed application',''));apps.filter(x=>x.stage==='INTERVIEW').forEach(x=>offerApps.add(new Option(x.candidate+' · '+x.job,x.id)));
+ const interviewers=$('interviewerId');interviewers.replaceChildren(new Option('Choose interviewer',''));(wd.interviewers||[]).forEach(x=>interviewers.add(new Option(x.username,x.id)));
+ const reqSel=$('requisitionId');reqSel.replaceChildren(new Option('Choose pending requisition',''));(wd.requisitions||[]).filter(x=>x.status==='PENDING').forEach(x=>reqSel.add(new Option(x.job,x.id)));
+ const offerSel=$('offerId');offerSel.replaceChildren(new Option('Choose pending offer',''));(wd.offers||[]).filter(x=>x.status==='PENDING').forEach(x=>offerSel.add(new Option(x.candidate+' · '+x.salary+' '+x.currency,x.id)));
+ const acceptedSel=$('acceptedOfferId');acceptedSel.replaceChildren(new Option('Choose approved offer',''));(wd.offers||[]).filter(x=>x.status==='APPROVED').forEach(x=>acceptedSel.add(new Option(x.candidate+' · '+x.salary+' '+x.currency,x.id)));
+ const hireSel=$('hireApplicationId');hireSel.replaceChildren(new Option('Choose accepted application',''));(wd.offers||[]).filter(x=>x.status==='ACCEPTED').forEach(x=>hireSel.add(new Option(x.candidate+' · '+x.job,x.application_id)));
+ safeTable('requisitions',['Job','Status','Requester','Approver'],(wd.requisitions||[]).map(x=>[x.job,x.status,x.requested_by,x.approved_by]));
+ safeTable('interviews',['Candidate','Job','Interviewer','Starts','Status','Score'],(wd.interviews||[]).map(x=>[x.candidate,x.job,x.interviewer,x.starts_at,x.status,x.score]));
+ safeTable('offers',['Candidate','Job','Salary','Start date','Status'],(wd.offers||[]).map(x=>[x.candidate,x.job,x.salary+' '+x.currency,x.start_date,x.status]));
+ safeTable('stageHistory',['From','To','Changed by','Note'],(wd.stage_history||[]).map(x=>[x.from_stage,x.to_stage,x.changed_by,x.note]));
+ const prSel=$('probationReviewId');prSel.replaceChildren(new Option('Choose pending review',''));(pr.reviews||[]).filter(x=>x.status==='PENDING').forEach(x=>prSel.add(new Option(x.employee+' · '+x.due_date,x.id)));
+ safeTable('probationReviews',['Employee','Due date','Status','Recommendation','Next review'],(pr.reviews||[]).map(x=>[x.employee,x.due_date,x.status,x.recommendation,x.next_review_date]));
+ const failed=results.map((x,i)=>x.status==='rejected'?['recruiting','performance','benefits','offboarding','recruitment workflow','probation'][i]:null).filter(Boolean);
+ $('lifecycleNote').textContent=failed.length?'Some areas are unavailable to this role: '+failed.join(', '):'Lifecycle data loaded for your active organization.';
+ }
+ async function bindForm(id,url,kind){$(id).addEventListener('submit',async e=>{e.preventDefault();const d=formData(e.currentTarget);d.kind=kind;try{if(d.starts_at)d.starts_at=new Date(d.starts_at).toISOString();if(d.ends_at)d.ends_at=new Date(d.ends_at).toISOString();await post(url,d);show('Saved successfully.');e.currentTarget.reset();await load()}catch(x){show(x.message)}})}
+ bindForm('requisitionForm','/api/recruiting/workflow/','request_requisition');
+ bindForm('requisitionDecisionForm','/api/recruiting/workflow/','decide_requisition');
+ bindForm('stageForm','/api/recruiting/workflow/','change_stage');
+ bindForm('interviewForm','/api/recruiting/workflow/','schedule_interview');
+ bindForm('offerForm','/api/recruiting/workflow/','request_offer');
+ bindForm('offerDecisionForm','/api/recruiting/workflow/','decide_offer');
+ bindForm('acceptanceForm','/api/recruiting/workflow/','record_offer_acceptance');
+ bindForm('hireForm','/api/recruiting/workflow/','hire');
+ bindForm('probationCreateForm','/api/probation-reviews/','create');
+ bindForm('probationDecisionForm','/api/probation-reviews/','decide');
+ load().catch(e=>show(e.message));
+})();
+</script></body></html>
