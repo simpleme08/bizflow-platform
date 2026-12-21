@@ -852,3 +852,46 @@ body{
 @media(max-width:700px){
   :where(.floot-panel,.card,.panel,.module-card,.dashboard-card,.stat-card,.att-panel,.schedule-card){border-radius:14px!important}
 }
+
+
+/* People directory — readable, responsive workspace layout. */
+.people-shell{padding-top:1.5rem}
+.people-heading{display:flex;align-items:center;justify-content:space-between;gap:1.5rem;margin:1.25rem 0 1.5rem}
+.people-heading h1{margin:.25rem 0 .55rem!important;font-size:clamp(2rem,4vw,2.75rem)!important}
+.people-heading p{max-width:58ch;margin:0;color:var(--biz-muted);font-size:.94rem;line-height:1.6}
+.people-heading-mark{width:66px;height:66px;flex:0 0 66px;display:grid;place-items:center;border-radius:20px;background:linear-gradient(145deg,rgba(255,255,255,.94),rgba(225,238,255,.78));border:1px solid rgba(255,255,255,.94);box-shadow:var(--biz-glass-shadow);color:#286eb5;font-size:1.45rem}
+.people-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;margin-bottom:1.25rem}
+.people-metric{display:flex;align-items:center;gap:.9rem;min-width:0;padding:1.1rem 1.2rem;background:linear-gradient(145deg,rgba(255,255,255,.9),rgba(245,249,255,.74));border:1px solid rgba(255,255,255,.9);outline:1px solid var(--biz-glass-edge);border-radius:16px;box-shadow:var(--biz-glass-shadow)}
+.people-metric-icon{width:42px;height:42px;flex:0 0 42px;display:grid;place-items:center;border-radius:13px;background:#e7f1ff;color:#216cb6}
+.people-icon-active{background:#e6f6ee;color:#18734d}
+.people-icon-teams{background:#efedff;color:#6857bd}
+.people-metric span:not(.people-metric-icon){display:block;color:var(--biz-muted);font-size:.72rem;font-weight:650}
+.people-metric strong{display:block;margin-top:.12rem;color:var(--biz-ink);font-size:1.45rem;font-weight:850;font-variant-numeric:tabular-nums}
+.people-directory-panel{padding:0!important}
+.people-directory-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1.2rem 1.35rem;border-bottom:1px solid var(--biz-line)}
+.people-directory-head h2{margin:0 0 .25rem!important;font-size:1.05rem!important}
+.people-directory-head p{margin:0;color:var(--biz-muted);font-size:.75rem}
+.people-search{position:relative;display:block;width:min(100%,340px);margin:0}
+.people-search i{position:absolute;left:.85rem;top:50%;transform:translateY(-50%);color:#8092aa;font-size:.8rem}
+.people-search input{width:100%;min-height:42px;padding:.6rem .8rem .6rem 2.25rem!important;font-size:.78rem}
+.people-feedback{padding:1.3rem 1.4rem;color:var(--biz-muted);font-size:.8rem}
+.people-table-wrap{width:100%;overflow-x:auto}
+.people-table{min-width:760px;font-size:.78rem}
+.people-table th{padding:.85rem 1rem!important;font-size:.66rem!important;letter-spacing:.035em;text-transform:uppercase;white-space:nowrap}
+.people-table td{padding:.9rem 1rem!important}
+.people-table td:first-child{min-width:190px}
+.people-identity-sub{display:block;margin-top:.2rem;color:var(--biz-muted);font-size:.68rem}
+.people-status{display:inline-flex;align-items:center;padding:.32rem .58rem;border-radius:999px;font-size:.64rem;font-weight:800;letter-spacing:.025em;white-space:nowrap}
+.people-status.is-active{background:#e6f6ee;color:#176b45}
+.people-status.is-inactive{background:#eef1f5;color:#59677a}
+.people-empty{padding:2.4rem 1rem;text-align:center;color:var(--biz-muted)}
+.people-empty>span{display:grid;place-items:center;width:48px;height:48px;margin:0 auto .8rem;border-radius:15px;background:#eaf2fd;color:#3479bd;font-size:1.15rem}
+.people-empty strong{display:block;color:var(--biz-ink);font-size:.9rem}
+.people-empty p{margin:.3rem 0 0;font-size:.75rem}
+.people-footnote{display:flex;align-items:center;gap:.5rem;margin:1rem 0;color:#71829a;font-size:.68rem}
+@media(max-width:760px){
+ .people-heading{align-items:flex-start}.people-heading-mark{width:52px;height:52px;flex-basis:52px;border-radius:16px}
+ .people-metrics{grid-template-columns:1fr;gap:.65rem}.people-metric{padding:.85rem 1rem}
+ .people-directory-head{align-items:stretch;flex-direction:column;padding:1rem}
+ .people-search{width:100%}
+}
