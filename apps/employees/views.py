@@ -152,11 +152,14 @@ def employee_directory(request):
                 raise ValidationError({'employee_number': 'This employee number is already in use.'})
             if not values['employee_number'] or not values['first_name'] or not values['last_name']:
                 raise ValidationError('Employee number, first name, and last name are required.')
+            if not values['work_email'] and not values['personal_email']:
+                raise ValidationError({'work_email': 'Provide a work or personal email so the employee can set up account access.'})
             if not activation_allowed(membership.organization):
                 raise ValidationError('Your organization cannot add another active employee under its current plan or subscription.')
             with transaction.atomic():
                 user = _create_employee_account(values, membership.organization)
                 employee = Employee(user=user, organization=membership.organization, **values)
+                employee.is_active = employee.status in {Employee.Status.ONBOARDING, Employee.Status.PROBATIONARY, Employee.Status.REGULAR}
                 employee.full_clean()
                 employee.save()
                 AuditEvent.objects.create(
@@ -214,8 +217,8 @@ def employee_manage_api(request, employee_id):
                 employee.user.first_name = employee.first_name
             if 'last_name' in values:
                 employee.user.last_name = employee.last_name
-            if 'work_email' in values:
-                employee.user.email = employee.work_email
+            if 'work_email' in values or 'personal_email' in values:
+                employee.user.email = employee.work_email or employee.personal_email or employee.personal_email
             if any(field in values for field in ('first_name', 'last_name', 'work_email')):
                 employee.user.save(update_fields=('first_name', 'last_name', 'email'))
             AuditEvent.objects.create(
