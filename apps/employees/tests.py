@@ -2,6 +2,7 @@ import json
 
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from unittest.mock import patch
 
 from apps.organization.models import Organization, OrganizationMembership
 from apps.core.models import AuditEvent
@@ -284,3 +285,21 @@ class EmployeeManagementApiTests(TestCase):
     def test_unauthenticated_user_cannot_create_employee(self):
         response = self.client.post('/api/employees/', data=__import__('json').dumps(self.payload), content_type='application/json')
         self.assertEqual(response.status_code, 401)
+
+
+    def test_duplicate_account_email_is_rejected(self):
+        get_user_model().objects.create_user(username='same-email', email='alex.reyes@example.test')
+        before = get_user_model().objects.count()
+        self.client.login(username='hr-manage', password='password')
+        response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(get_user_model().objects.count(), before)
+        self.assertFalse(Employee.objects.filter(employee_number='EMP-NEW-01').exists())
+
+    @patch('apps.employees.views.AuditEvent.objects.create', side_effect=RuntimeError('audit unavailable'))
+    def test_employee_creation_rolls_back_when_audit_write_fails(self, _audit_create):
+        self.client.login(username='hr-manage', password='password')
+        response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(Employee.objects.filter(employee_number='EMP-NEW-01').exists())
+        self.assertFalse(get_user_model().objects.filter(email='alex.reyes@example.test').exists())
