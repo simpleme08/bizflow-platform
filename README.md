@@ -55,23 +55,18 @@ Start here:
 - Gunicorn for production application serving
 - PayMongo for recurring SaaS subscriptions
 
-## Local setup
+## Local setup (Windows)
+
+From PowerShell at the repository root:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-python manage.py migrate
-python manage.py check
-python manage.py test
-python manage.py runserver
+.\scripts\setup_local.ps1
+.\scripts\run_local.ps1
 ```
 
-Open `http://127.0.0.1:8000/`.
+The first command prepares a local-only SQLite environment, backs up an existing local database before migrations, and runs Django checks and tests. The second starts the server with local-only settings and does not repeat setup. It does not seed demo data. Open `http://127.0.0.1:8000/`.
 
-SQLite is convenient for evaluation. Use PostgreSQL for any shared, staging or production environment.
+The local setup script does not modify Render, Supabase, or production configuration. Use PostgreSQL for shared, staging, and production environments.
 
 ## Demo data
 

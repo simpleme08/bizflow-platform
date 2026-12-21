@@ -31,3 +31,19 @@ class EnvironmentSecurityDefaultsTests(SimpleTestCase):
         self.assertEqual(values["hsts_seconds"], 31536000)
         self.assertTrue(values["hsts_include_subdomains"])
         self.assertTrue(values["hsts_preload"])
+
+    def test_explicit_sqlite_ignores_an_inherited_hosted_database_url(self):
+        from config.environment import should_use_database_url
+
+        self.assertFalse(should_use_database_url("sqlite", "postgresql://host/db"))
+
+    def test_database_url_is_used_when_engine_is_not_explicitly_sqlite(self):
+        from config.environment import should_use_database_url
+
+        self.assertTrue(should_use_database_url("", "postgresql://host/db"))
+        self.assertTrue(should_use_database_url("postgresql", "postgresql://host/db"))
+
+    def test_postgresql_without_database_url_uses_split_connection_settings(self):
+        from config.environment import should_use_database_url
+
+        self.assertFalse(should_use_database_url("postgresql", ""))

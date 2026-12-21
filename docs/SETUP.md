@@ -10,25 +10,29 @@ Install:
 
 SQLite is supported for local evaluation only.
 
-## 2. Local installation
+## 2. Local Windows trial (recommended)
 
-Windows PowerShell:
+From the repository root in PowerShell, run the checked-in setup script:
 
 ```powershell
-python -m venv .venv
-.\.venv\Scripts\Activate.ps1
-python -m pip install --upgrade pip
-python -m pip install -r requirements.txt
-Copy-Item .env.example .env
-python manage.py migrate
-python manage.py check
-python manage.py test
-python manage.py runserver
+.\scripts\setup_local.ps1
 ```
 
-Open `http://127.0.0.1:8000/`.
+It creates a virtual environment if needed, creates `.env` only when it does not already exist, installs dependencies, runs Django checks, backs up an existing `db.sqlite3` before migrations, applies migrations, and runs the automated test suite. It does **not** seed demo users or overwrite passwords.
 
-If `python` is not recognized, install Python with PATH enabled and recreate `.venv` rather than reusing an environment tied to a removed interpreter.
+To start the server later without repeating setup:
+
+```powershell
+.\scripts\run_local.ps1
+```
+
+You can also combine setup and server startup with `.\scripts\setup_local.ps1 -StartServer`.
+
+Open `http://127.0.0.1:8000/`. The script explicitly selects development mode, SQLite, local filesystem uploads, local-memory cache, and console email for that PowerShell process. It ignores an inherited hosted `DATABASE_URL` when SQLite is explicitly selected. Render, Supabase, and production settings are not changed.
+
+The script preserves an existing local `db.sqlite3` by copying it to the ignored `backups/` folder before migrations. It never runs `seed_demo`. Only seed a disposable local database after confirming it contains no real HR records.
+
+If `python` is not recognized, install Python 3.11 or newer and ensure the launcher is available.
 
 ## 3. Environment configuration
 
