@@ -16,7 +16,7 @@ On a disposable local database, run `python manage.py seed_local_trial_demo` aft
 
 The intended data includes:
 
-- Eight named demo employees plus the demo ESS employee.
+- Eight named demo employees, a manager employee profile with three direct reports, and the demo ESS employee.
 - HR, SME, Manager, Employee and Super User role accounts.
 - September 1–15, 2026: approved payroll period and approved payroll records.
 - September 16–30, 2026: open payroll period and draft payroll records.
