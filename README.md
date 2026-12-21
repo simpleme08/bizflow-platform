@@ -63,7 +63,7 @@ From PowerShell at the repository root:
 .\scripts\setup_local.ps1 -StartServer
 ```
 
-This prepares a local-only SQLite environment, backs up an existing local database before migrations, and runs Django checks and tests. It does not seed demo data. Open `http://127.0.0.1:8000/`.
+The first command prepares a local-only SQLite environment, backs up an existing local database before migrations, and runs Django checks and tests. The second starts the server with local-only settings and does not repeat setup. It does not seed demo data. Open `http://127.0.0.1:8000/`.
 
 The local setup script does not modify Render, Supabase, or production configuration. Use PostgreSQL for shared, staging, and production environments.
 
