@@ -75,7 +75,7 @@ def _employee_form_values(payload, organization, *, partial=False, employee=None
     allowed = {
         'employee_number', 'first_name', 'last_name', 'work_email', 'personal_email',
         'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone',
-        'birth_date', 'hire_date', 'status', 'department_id', 'position_id',
+        'birth_date', 'hire_date', 'department_id', 'position_id',
         'employment_type_id', 'manager_id',
     }
     unknown = set(payload) - allowed
@@ -92,11 +92,8 @@ def _employee_form_values(payload, organization, *, partial=False, employee=None
     for field in ('birth_date', 'hire_date'):
         if field in payload or not partial:
             values[field] = _parse_date(payload.get(field), field)
-    if 'status' in payload or not partial:
-        status = str(payload.get('status', Employee.Status.ONBOARDING) or Employee.Status.ONBOARDING).upper()
-        if status not in Employee.Status.values:
-            raise ValidationError({'status': 'Select a valid employment status.'})
-        values['status'] = status
+    if not partial:
+        values['status'] = Employee.Status.ONBOARDING
     relations = (
         ('department_id', Department, 'department'),
         ('position_id', Position, 'position'),
