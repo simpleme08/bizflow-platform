@@ -950,3 +950,17 @@ body{
  .people-form-grid label:has(textarea){grid-column:span 1}
 }
 @media(prefers-reduced-motion:reduce){.people-form-tab{transition:none}}
+
+
+/* Employee account access and role permission preview */
+.people-form-tabs{grid-template-columns:repeat(5,minmax(0,1fr))}
+.people-permission-preview{margin-top:1rem;padding:1rem 1.05rem;border:1px solid rgba(133,160,194,.25);border-radius:14px;background:linear-gradient(145deg,rgba(239,246,255,.9),rgba(255,255,255,.76));}
+.people-permission-heading{display:flex;align-items:center;gap:.55rem;color:#315d8d;font-size:.77rem}
+.people-permission-heading i{color:#477fc0}
+.people-permission-preview ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem .9rem;margin:.8rem 0 0;padding:0;list-style:none}
+.people-permission-preview li{position:relative;padding-left:1rem;color:#536984;font-size:.7rem;line-height:1.45}
+.people-permission-preview li:before{position:absolute;left:0;top:.1rem;color:#39936e;font-weight:900;content:"✓"}
+@media(max-width:620px){
+ .people-form-tabs{grid-template-columns:repeat(5,minmax(100px,1fr))}
+ .people-permission-preview ul{grid-template-columns:1fr}
+}
