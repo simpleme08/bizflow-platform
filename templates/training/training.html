@@ -1,5 +1,16 @@
-{% extends "base.html" %}
-{% block content %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#07111f">
+  <title>Learning &amp; Development | BizFlow HRIS</title>
+  <link rel="stylesheet" href="/static/adminlte/plugins/fontawesome-free/css/all.min.css">
+  <link rel="stylesheet" href="/static/css/custom.css">
+</head>
+<body>
+{% include "partials/app_nav.html" with active_page="training" %}
+<main>
 <section class="page-shell training-page">
   <header class="training-hero">
     <div>
@@ -381,4 +392,6 @@
   load();
 })();
 </script>
-{% endblock %}
+</main>
+</body>
+</html>
