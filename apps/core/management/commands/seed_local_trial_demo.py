@@ -280,7 +280,7 @@ class Command(BaseCommand):
             if certificate is None:
                 certificate = TrainingCertificate(
                     enrollment=completed_enrollment,
-                    certificate_number=f"BF-{organization.pk.hex[:8]}-TR-001",
+                    certificate_number=f"BF-{str(organization.pk).replace('-', '')[:8]}-TR-001",
                     issued_at=completed_enrollment.completed_at,
                     expires_at=completed_enrollment.completed_at + timedelta(days=365),
                 )
