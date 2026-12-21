@@ -139,6 +139,14 @@ class LocalTrialDemoSeedTests(TestCase):
         )
         self.assertTrue(existing_hr.check_password("KeepThisPassword!2026"))
 
+        checker = get_user_model().objects.get(username="demo_superuser")
+        approved_period.status = PayrollPeriod.Status.PAID
+        approved_period.paid_by = checker
+        approved_period.save(update_fields=("status", "paid_by", "updated_at"))
+        for record in approved_period.records.all():
+            record.status = PayrollRecord.Status.PAID
+            record.save(update_fields=("status",))
+
         attendance_count = AttendanceRecord.objects.filter(
             employee__organization=organization
         ).count()
@@ -162,6 +170,12 @@ class LocalTrialDemoSeedTests(TestCase):
                 status=LeaveApplication.Status.PENDING,
             ).count(),
             3,
+        )
+        approved_period.refresh_from_db()
+        self.assertEqual(approved_period.status, PayrollPeriod.Status.PAID)
+        self.assertEqual(
+            approved_period.records.filter(status=PayrollRecord.Status.PAID).count(),
+            employee_count,
         )
         existing_hr.refresh_from_db()
         self.assertTrue(existing_hr.check_password("KeepThisPassword!2026"))
