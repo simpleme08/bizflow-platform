@@ -1,5 +1,6 @@
 import os
 from datetime import date
+from unittest.mock import patch
 
 from django.contrib.auth import get_user_model
 from django.core.management import call_command
@@ -16,7 +17,7 @@ from apps.payroll.models import PayrollPeriod, PayrollRecord
 class LocalTrialDemoSeedTests(TestCase):
     def run_seed(self):
         with override_settings(ENVIRONMENT="development"):
-            with __import__("unittest").mock.patch.dict(
+            with patch.dict(
                 os.environ,
                 {
                     "BIZFLOW_DEMO_PASSWORD": "LocalTrialDemo!2026",
@@ -28,9 +29,7 @@ class LocalTrialDemoSeedTests(TestCase):
 
     def test_refuses_production_environment_before_writing_data(self):
         with override_settings(ENVIRONMENT="production"):
-            with __import__("unittest").mock.patch.dict(
-                os.environ, {"DJANGO_ENV": "production"}, clear=False
-            ):
+            with patch.dict(os.environ, {"DJANGO_ENV": "production"}, clear=False):
                 with self.assertRaises(CommandError):
                     call_command("seed_local_trial_demo", verbosity=0)
 
@@ -73,24 +72,27 @@ class LocalTrialDemoSeedTests(TestCase):
         self.assertIsNotNone(approved_period.approved_by_id)
         self.assertIsNone(approved_period.paid_by_id)
         self.assertEqual(draft_period.status, PayrollPeriod.Status.OPEN)
+        employee_count = Employee.objects.filter(
+            organization=organization, is_active=True
+        ).count()
         self.assertEqual(
             PayrollRecord.objects.filter(
                 payroll_period=approved_period, status=PayrollRecord.Status.APPROVED
             ).count(),
-            Employee.objects.filter(organization=organization, is_active=True).count(),
+            employee_count,
         )
         self.assertEqual(
             PayrollRecord.objects.filter(
                 payroll_period=draft_period, status=PayrollRecord.Status.DRAFT
             ).count(),
-            Employee.objects.filter(organization=organization, is_active=True).count(),
+            employee_count,
         )
         self.assertEqual(
             AttendanceRecord.objects.filter(
                 employee__organization=organization,
                 attendance_date__range=(date(2026, 9, 16), date(2026, 9, 30)),
             ).count(),
-            Employee.objects.filter(organization=organization, is_active=True).count() * 11,
+            employee_count * 11,
         )
         self.assertEqual(
             LeaveApplication.objects.filter(
