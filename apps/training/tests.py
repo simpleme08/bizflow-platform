@@ -152,3 +152,61 @@ class TrainingWorkflowTests(TestCase):
         second.refresh_from_db()
         self.assertEqual(first.status, 'CANCELLED')
         self.assertEqual(second.status, 'CANCELLED')
+
+    def test_sme_can_deliver_training_without_leave_or_payroll_authority(self):
+        sme = get_user_model().objects.create_user(username="training-sme", password="password")
+        OrganizationMembership.objects.create(
+            organization=self.org, user=sme, role=OrganizationMembership.Role.SME
+        )
+        self.client.login(username="training-sme", password="password")
+
+        course_response = self.client.post(
+            "/api/training/",
+            data=json.dumps({"kind": "course", "title": "Incident Response", "status": "PUBLISHED"}),
+            content_type="application/json",
+        )
+        self.assertEqual(course_response.status_code, 201)
+        course = TrainingCourse.objects.get(id=course_response.json()["id"])
+        self.assertEqual(course.instructor_id, sme.id)
+
+        starts_at = timezone.now() - timedelta(hours=3)
+        ends_at = timezone.now() - timedelta(hours=1)
+        session_response = self.client.post(
+            "/api/training/",
+            data=json.dumps({
+                "kind": "session",
+                "course_id": str(course.id),
+                "starts_at": starts_at.isoformat(),
+                "ends_at": ends_at.isoformat(),
+                "delivery_mode": "IN_PERSON",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(session_response.status_code, 201)
+        session = TrainingSession.objects.get(id=session_response.json()["id"])
+        enrollment = TrainingEnrollment.objects.create(
+            session=session, employee=self.employee, status=TrainingEnrollment.Status.ENROLLED
+        )
+
+        completed_session = self.client.post(
+            "/api/training/",
+            data=json.dumps({
+                "kind": "session_status",
+                "session_id": str(session.id),
+                "status": "COMPLETED",
+            }),
+            content_type="application/json",
+        )
+        self.assertEqual(completed_session.status_code, 200)
+        completed_enrollment = self.client.post(
+            "/api/training/",
+            data=json.dumps({"kind": "complete", "enrollment_id": str(enrollment.id)}),
+            content_type="application/json",
+        )
+        self.assertEqual(completed_enrollment.status_code, 200)
+        enrollment.refresh_from_db()
+        self.assertEqual(enrollment.status, TrainingEnrollment.Status.COMPLETED)
+        self.assertTrue(TrainingCertificate.objects.filter(enrollment=enrollment).exists())
+
+        self.assertEqual(self.client.get("/payroll/").status_code, 403)
+        self.assertEqual(self.client.get("/leave/").status_code, 403)
