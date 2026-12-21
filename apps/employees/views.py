@@ -41,6 +41,9 @@ def _employee_payload(employee, private=False):
         'assignments': [{'shift': a.shift_template.name, 'client': a.client.name if a.client else None, 'site': a.client_site.name if a.client_site else None, 'start_date': a.start_date.isoformat(), 'end_date': a.end_date.isoformat() if a.end_date else None, 'is_primary': a.is_primary} for a in employee.assignments.all()],
     }
     if private:
+        membership = employee.user.organization_memberships.filter(organization=employee.organization, is_active=True).first()
+        data['account_role'] = membership.role if membership else OrganizationMembership.Role.EMPLOYEE
+        data['account_permissions'] = sorted(OrganizationMembership.ROLE_PERMISSIONS.get(data['account_role'], set()))
         data.update({'birth_date': employee.birth_date.isoformat() if employee.birth_date else None, 'sex': employee.sex, 'personal_email': employee.personal_email, 'work_email': employee.work_email, 'mobile_number': employee.mobile_number, 'address': employee.address, 'emergency_contact_name': employee.emergency_contact_name, 'emergency_contact_phone': employee.emergency_contact_phone})
     return data
 
