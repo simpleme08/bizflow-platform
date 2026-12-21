@@ -98,7 +98,7 @@ Do not paste the password into chat, commit it, or reuse a production password. 
 .\scripts\seed_local_trial_demo.ps1
 ```
 
-The wrapper forces local-only settings, creates a consistent SQLite backup in `backups/`, and invokes the transactional seed command. It prepares the September 2026 scenarios:
+The wrapper forces local-only settings, creates a consistent SQLite backup in `backups/`, sets the demo-password reset flag, and invokes the transactional seed command. All verified demo accounts then use the `BIZFLOW_DEMO_PASSWORD` value from `.env`; unrelated accounts are not changed. It prepares the September 2026 scenarios:
 
 - September 1–15: approved payroll period and approved payroll records.
 - September 16–30: open payroll period and draft payroll records, with complete weekday attendance.
