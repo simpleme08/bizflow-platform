@@ -4,6 +4,7 @@ from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction
+from django.db.models import Count, Q
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -52,10 +53,15 @@ def training_api(request):
         can_manage = membership.has_permission('manage_training')
         if not (can_manage or membership.has_permission('view_self_training') or membership.has_permission('nominate_training')):
             return JsonResponse({'detail': 'You do not have access to training records.'}, status=403)
-        courses = TrainingCourse.objects.filter(organization=org)
+        courses = TrainingCourse.objects.filter(organization=org).select_related('instructor').prefetch_related('competencies')
         if not can_manage:
             courses = courses.filter(status=TrainingCourse.Status.PUBLISHED)
-        sessions = TrainingSession.objects.filter(course__organization=org).select_related('course')
+        sessions = TrainingSession.objects.filter(course__organization=org).select_related('course').annotate(
+            enrolled_count=Count(
+                'enrollments',
+                filter=Q(enrollments__status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]),
+            )
+        )
         if not can_manage:
             sessions = sessions.filter(course__status=TrainingCourse.Status.PUBLISHED, status=TrainingSession.Status.SCHEDULED)
         employee = _employee_for_user(request.user, org)
@@ -66,17 +72,22 @@ def training_api(request):
         )
         enrollments = TrainingEnrollment.objects.filter(session__course__organization=org).select_related('session', 'session__course', 'employee').prefetch_related('certificate') if can_manage else TrainingEnrollment.objects.filter(employee=employee).select_related('session', 'session__course').prefetch_related('certificate') if employee else TrainingEnrollment.objects.none()
         competency_awards = EmployeeCompetency.objects.filter(employee__organization=org).select_related('employee', 'competency', 'verified_by') if can_manage else EmployeeCompetency.objects.filter(employee=employee).select_related('competency', 'verified_by') if employee else EmployeeCompetency.objects.none()
+        nominations = TrainingEnrollment.objects.filter(
+            session__course__organization=org, status=TrainingEnrollment.Status.NOMINATED
+        ).select_related('employee', 'session__course')
+        if not can_manage:
+            nominations = nominations.filter(nominated_by=request.user)
         return JsonResponse({
             'permissions': {'manage': can_manage, 'nominate': membership.has_permission('nominate_training'), 'self_enroll': membership.has_permission('view_self_training')},
             'direct_reports': [
                 {'id': str(e.id), 'employee_number': e.employee_number, 'name': f'{e.first_name} {e.last_name}'.strip()}
                 for e in direct_reports
             ],
-            'courses': [{'id': str(c.id), 'title': c.title, 'category': c.category, 'description': c.description, 'duration_minutes': c.duration_minutes, 'mandatory': c.mandatory, 'status': c.status, 'competencies': list(c.competencies.values_list('name', flat=True)), 'instructor': c.instructor.get_username() if c.instructor_id else None} for c in courses],
-            'sessions': [{'id': str(s.id), 'course_id': str(s.course_id), 'course': s.course.title, 'starts_at': s.starts_at.isoformat(), 'ends_at': s.ends_at.isoformat(), 'capacity': s.capacity, 'enrolled': s.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count(), 'location': s.location, 'delivery_mode': s.delivery_mode, 'status': s.status} for s in sessions],
+            'courses': [{'id': str(c.id), 'title': c.title, 'category': c.category, 'description': c.description, 'duration_minutes': c.duration_minutes, 'mandatory': c.mandatory, 'status': c.status, 'competencies': [competency.name for competency in c.competencies.all()], 'instructor': c.instructor.get_username() if c.instructor_id else None} for c in courses],
+            'sessions': [{'id': str(s.id), 'course_id': str(s.course_id), 'course': s.course.title, 'starts_at': s.starts_at.isoformat(), 'ends_at': s.ends_at.isoformat(), 'capacity': s.capacity, 'enrolled': s.enrolled_count, 'location': s.location, 'delivery_mode': s.delivery_mode, 'status': s.status} for s in sessions],
             'competencies': [{'id': str(c.id), 'name': c.name, 'description': c.description} for c in TrainingCompetency.objects.filter(organization=org)],
             'competency_awards': [{'employee': str(a.employee) if can_manage else None, 'competency': a.competency.name, 'proficiency': a.get_proficiency_display(), 'verified_at': a.verified_at.isoformat() if a.verified_at else None, 'verified_by': a.verified_by.get_username() if a.verified_by and can_manage else None} for a in competency_awards],
-            'nominations': [{'id': str(e.id), 'employee': str(e.employee), 'course': e.session.course.title, 'status': e.status, 'session_id': str(e.session_id)} for e in TrainingEnrollment.objects.filter(session__course__organization=org, status=TrainingEnrollment.Status.NOMINATED).select_related('employee', 'session__course') if can_manage or e.nominated_by_id == request.user.id],
+            'nominations': [{'id': str(e.id), 'employee': str(e.employee), 'course': e.session.course.title, 'status': e.status, 'session_id': str(e.session_id)} for e in nominations],
             'my_enrollments': [{'id': str(e.id), 'session_id': str(e.session_id), 'employee': str(e.employee), 'course': e.session.course.title, 'status': e.status, 'completed_at': e.completed_at.isoformat() if e.completed_at else None, 'assessment_score': str(e.assessment_score) if e.assessment_score is not None else None, 'certificate_number': e.certificate.certificate_number if hasattr(e, 'certificate') else None} for e in enrollments],
         })
 
