@@ -216,6 +216,13 @@ def employee_manage_api(request, employee_id):
             if employee is None:
                 return JsonResponse({'detail': 'Employee not found.'}, status=404)
             values = _employee_form_values(payload, membership.organization, partial=request.method == 'PATCH', employee=employee)
+            if 'work_email' in values or 'personal_email' in values:
+                account_email = values.get('work_email', employee.work_email) or values.get('personal_email', employee.personal_email)
+                if not account_email:
+                    raise ValidationError({'work_email': 'Keep at least one work or personal email so the employee can recover account access.'})
+                User = get_user_model()
+                if User.objects.filter(email__iexact=account_email).exclude(pk=employee.user_id).exists():
+                    raise ValidationError({'work_email': 'An account already uses this email address. Ask an administrator to review the existing account.'})
             for field, value in values.items():
                 setattr(employee, field, value)
             employee.full_clean()
