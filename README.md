@@ -60,7 +60,8 @@ Start here:
 From PowerShell at the repository root:
 
 ```powershell
-.\scripts\setup_local.ps1 -StartServer
+.\\scripts\\setup_local.ps1
+.\\scripts\\run_local.ps1
 ```
 
 The first command prepares a local-only SQLite environment, backs up an existing local database before migrations, and runs Django checks and tests. The second starts the server with local-only settings and does not repeat setup. It does not seed demo data. Open `http://127.0.0.1:8000/`.
