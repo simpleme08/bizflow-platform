@@ -30,7 +30,7 @@ You can also combine setup and server startup with `.\scripts\setup_local.ps1 -S
 
 Open `http://127.0.0.1:8000/`. The script explicitly selects development mode, SQLite, local filesystem uploads, local-memory cache, and console email for that PowerShell process. It ignores an inherited hosted `DATABASE_URL` when SQLite is explicitly selected. Render, Supabase, and production settings are not changed.
 
-The script preserves an existing local `db.sqlite3` by copying it to the ignored `backups/` folder before migrations. It never runs `seed_demo`. Only seed a disposable local database after confirming it contains no real HR records.
+The script preserves an existing local `db.sqlite3` by copying it to the ignored `backups/` folder before migrations. It never runs a seed command. Only seed a disposable local database after confirming it contains no real HR records.
 
 If `python` is not recognized, install Python 3.11 or newer and ensure the launcher is available.
 
@@ -81,16 +81,33 @@ POSTGRES_SSLMODE=require
 
 Never use the sample values literally. Use the current connection details supplied by the project.
 
-## 6. Demo data
+## 6. Local trial demo data
 
-For a disposable local database:
+The full local trial seed is restricted to development mode and a local database host. It refuses to reuse a non-demo employee record in the `default` organization.
 
-```powershell
-python manage.py migrate
-python manage.py seed_demo
+Set a demo password in the local `.env` file:
+
+```dotenv
+BIZFLOW_DEMO_PASSWORD=use-a-private-local-demo-password
+# Direct-command default; the PowerShell wrapper overrides this locally.
+BIZFLOW_DEMO_RESET_PASSWORDS=False
 ```
 
-The command is intended for demonstrations and is safe to rerun within that purpose. Do not run it against a production HR database.
+Do not paste the password into chat, commit it, or reuse a production password. Then run:
+
+```powershell
+.\scripts\seed_local_trial_demo.ps1
+```
+
+The wrapper forces local-only settings, creates a consistent SQLite backup in `backups/`, sets the demo-password reset flag, and invokes the transactional seed command. All verified demo accounts then use the `BIZFLOW_DEMO_PASSWORD` value from `.env`; unrelated accounts are not changed. It prepares the September 2026 scenarios:
+
+- September 1–15: approved payroll period and approved payroll records.
+- September 16–30: open payroll period and draft payroll records, with complete weekday attendance.
+- Pending leave requests for the demo employee set.
+- `demo_employee` has an active shift assignment and no current-day attendance record, so it is the designated account for live clock-in/out and photo-proof testing.
+- The PowerShell wrapper sets the reset flag internally and applies the configured password to verified demo accounts on each local seed. This is intentional for predictable sign-in; non-demo accounts are not changed. The underlying management command preserves existing demo passwords when the reset flag is `False`.
+
+Do not run this command against real employee data or a remote database. It does not deploy or change Render, Supabase, or production.
 
 ## 7. Render deployment
 

@@ -17,6 +17,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref }}
+  cancel-in-progress: true
+
 jobs:
   test:
     runs-on: ubuntu-latest
@@ -47,3 +51,57 @@ jobs:
 
       - name: Run automated tests
         run: python manage.py test --verbosity 2
+
+  windows-local-trial:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Validate the Windows local setup script
+        shell: pwsh
+        run: .\scripts\setup_local.ps1
+
+      - name: Seed the local demo dataset with a disposable CI password
+        shell: pwsh
+        run: |
+          $env:BIZFLOW_DEMO_PASSWORD = "ci-local-demo-password"
+          .\scripts\seed_local_trial_demo.ps1
+          & .\.venv\Scripts\python.exe manage.py shell -c "from django.contrib.auth import authenticate; names = ['demo_superuser', 'demo_hr', 'demo_sme', 'demo_manager', 'demo_employee', 'demo.juan']; assert all(authenticate(username=name, password='ci-local-demo-password') for name in names)"
+          if ($LASTEXITCODE -ne 0) { throw "Seeded demo accounts did not all authenticate with the configured local password." }
+
+      - name: Start the local app and smoke-test core routes and static files
+        shell: pwsh
+        run: |
+          $server = Start-Process -FilePath "powershell.exe" -ArgumentList @("-NoProfile", "-ExecutionPolicy", "Bypass", "-File", "scripts/run_local.ps1") -PassThru -WindowStyle Hidden
+          try {
+            $paths = @("/health/", "/ready/", "/login/", "/clock/", "/static/css/custom.css")
+            foreach ($path in $paths) {
+              $response = $null
+              $lastError = $null
+              $deadline = (Get-Date).AddSeconds(45)
+              while ((Get-Date) -lt $deadline -and -not $response) {
+                try {
+                  $response = Invoke-WebRequest -Uri ("http://127.0.0.1:8000" + $path) -UseBasicParsing -TimeoutSec 5
+                } catch {
+                  $lastError = $_
+                  if ($server.HasExited) { throw "Local server exited before $path was ready." }
+                  Start-Sleep -Seconds 2
+                }
+              }
+              if (-not $response) { throw "Local smoke test failed for $path. $lastError" }
+              if ($response.StatusCode -ne 200) { throw "Unexpected HTTP status $($response.StatusCode) for $path." }
+              Write-Host "PASS $path ($($response.StatusCode))"
+            }
+          } finally {
+            if ($server -and -not $server.HasExited) {
+              & taskkill.exe /PID $server.Id /T /F | Out-Null
+            }
+          }
