@@ -89,7 +89,8 @@ Set a demo password in the local `.env` file:
 
 ```dotenv
 BIZFLOW_DEMO_PASSWORD=use-a-private-local-demo-password
-BIZFLOW_DEMO_RESET_PASSWORDS=False  # Default for direct command use; the PowerShell wrapper overrides this locally.
+# Direct-command default; the PowerShell wrapper overrides this locally.
+BIZFLOW_DEMO_RESET_PASSWORDS=False
 ```
 
 Do not paste the password into chat, commit it, or reuse a production password. Then run:
