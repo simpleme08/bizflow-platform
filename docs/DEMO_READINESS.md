@@ -12,7 +12,7 @@ This document separates automated code readiness from the manual work-PC checks 
 
 ## Local trial dataset
 
-On a disposable local database, run `python manage.py seed_local_trial_demo` after configuring `BIZFLOW_DEMO_PASSWORD` in the local `.env` file.
+On a disposable local database, run `.\scripts\seed_local_trial_demo.ps1` after configuring `BIZFLOW_DEMO_PASSWORD` in the local `.env` file. The wrapper creates a pre-seed SQLite backup and forces local-only settings.
 
 The intended data includes:
 
@@ -38,11 +38,8 @@ The command must refuse production mode, remote database hosts, and a default or
 - [ ] Payroll: Sep 16–30 draft period preflight, processing, maker/checker approval, payslip access, and payment-state controls work.
 - [ ] Payroll: Sep 1–15 approved history is visible and immutable.
 - [ ] SME: can access people, attendance, scheduling and reports; cannot approve leave or manage/approve/pay payroll.
-- [ ] Manager: can nominate only active direct reports for training; HR/SME can review nominations and waitlist when capacity is full.
-- [ ] Employee: can self-enrol in published training and see only their own enrolments and competency achievements.
 - [ ] Employee ESS: can access only their own profile, leave and permitted payroll/payslip records.
 - [ ] Onboarding, Talent and HR Operations pages load and role restrictions are enforced.
-- [ ] Training: tenant isolation, duplicate-enrolment protection, capacity waitlisting, session cancellation and completion/certificate metadata work.
 - [ ] Reports and audit visibility are tenant-scoped.
 - [ ] `/health/` and `/ready/` return expected local responses.
 
@@ -56,10 +53,8 @@ The command must refuse production mode, remote database hosts, and a default or
 6. Open September 1–15 to show approved payroll history.
 7. Open Reports and show attendance, leave and payroll outputs.
 8. Sign in as the Employee role and verify self-service is limited to that employee.
-9. Sign in as SME, create a short course, schedule a session and record a completion; verify payroll and leave approval remain unavailable.
-10. Sign in as Manager and nominate one direct report for a published session; use HR/SME to approve or waitlist the nomination.
-11. Sign in as Employee and verify published self-enrolment and own training history only.
-12. Show Onboarding, Talent and HR Operations as additional HR platform capabilities.
+9. Sign in as SME and verify the role-limited workspace; payroll and leave approval must remain unavailable.
+10. Show Onboarding, Talent and HR Operations as additional HR platform capabilities.
 
 ## Demo boundaries
 
@@ -71,7 +66,6 @@ Do not claim these are production-ready without separate verification:
 - Production transactional email and password recovery.
 - Customer self-service signup and live billing.
 - Automated backup/restore, monitoring and incident response.
-- Downloadable private certificate files, expiry reminders and revocation UI.
 - Full production privacy, retention and legal review.
 
 See `docs/master-checklist.md`, `docs/production-launch.md`, and `docs/FIRST_CUSTOMER_ACCEPTANCE_TEST.md`.
