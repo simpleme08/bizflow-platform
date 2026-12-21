@@ -18,3 +18,8 @@ def security_defaults(environment):
         "session_cookie_secure": hosted,
         "csrf_cookie_secure": hosted,
     }
+
+
+def should_use_database_url(db_engine, database_url):
+    """Honor an explicit SQLite choice even when a hosted DATABASE_URL leaks into the local shell."""
+    return bool(database_url) and (db_engine or "").strip().lower() != "sqlite"
