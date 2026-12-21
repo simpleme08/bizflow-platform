@@ -33,6 +33,16 @@ def _employee_for_user(user, organization):
     return Employee.objects.filter(user=user, organization=organization, is_active=True).first()
 
 
+def _text(payload, field, required=False):
+    value = payload.get(field, '')
+    if not isinstance(value, str):
+        raise ValidationError({field: 'Enter text.'})
+    value = value.strip()
+    if required and not value:
+        raise ValidationError({field: 'This field is required.'})
+    return value
+
+
 def training_page(request):
     membership, error = _access(request)
     if error:
@@ -93,20 +103,27 @@ def training_api(request):
 
     try:
         payload = json.loads(request.body or '{}')
+        if not isinstance(payload, dict):
+            raise ValidationError('Provide a JSON object.')
         kind = payload.get('kind')
         if kind == 'course':
             if not membership.has_permission('manage_training'):
                 return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
+            mandatory = payload.get('mandatory', False)
+            if not isinstance(mandatory, bool):
+                raise ValidationError({'mandatory': 'Use true or false.'})
+            competency_ids = payload.get('competency_ids', [])
+            if not isinstance(competency_ids, list) or any(not isinstance(item_id, str) for item_id in competency_ids):
+                raise ValidationError({'competency_ids': 'Select valid competencies.'})
             item = TrainingCourse(
-                organization=org, title=payload['title'].strip(), category=payload.get('category', '').strip(),
-                description=payload.get('description', ''), learning_objectives=payload.get('learning_objectives', ''),
-                duration_minutes=int(payload.get('duration_minutes', 60)), mandatory=bool(payload.get('mandatory', False)), certificate_valid_days=int(payload['certificate_valid_days']) if payload.get('certificate_valid_days') not in (None, '') else None,
+                organization=org, title=_text(payload, 'title', required=True), category=_text(payload, 'category'),
+                description=_text(payload, 'description'), learning_objectives=_text(payload, 'learning_objectives'),
+                duration_minutes=int(payload.get('duration_minutes', 60)), mandatory=mandatory, certificate_valid_days=int(payload['certificate_valid_days']) if payload.get('certificate_valid_days') not in (None, '') else None,
                 status=payload.get('status', TrainingCourse.Status.DRAFT), instructor=request.user, created_by=request.user,
             )
             item.full_clean()
             with transaction.atomic():
                 item.save()
-                competency_ids = payload.get('competency_ids', [])
                 if competency_ids:
                     competencies = TrainingCompetency.objects.filter(organization=org, id__in=competency_ids)
                     if competencies.count() != len(set(competency_ids)):
@@ -118,7 +135,7 @@ def training_api(request):
         if kind == 'competency':
             if not membership.has_permission('manage_training'):
                 return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
-            item = TrainingCompetency(organization=org, name=payload['name'].strip(), description=payload.get('description', ''))
+            item = TrainingCompetency(organization=org, name=_text(payload, 'name', required=True), description=_text(payload, 'description'))
             item.full_clean()
             with transaction.atomic():
                 item.save()
@@ -130,10 +147,10 @@ def training_api(request):
                 return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
             course = TrainingCourse.objects.get(id=payload['course_id'], organization=org)
             item = TrainingSession(
-                course=course, starts_at=datetime.fromisoformat(payload['starts_at']),
-                ends_at=datetime.fromisoformat(payload['ends_at']), capacity=int(payload['capacity']) if payload.get('capacity') not in (None, '') else None,
-                location=payload.get('location', ''), delivery_mode=payload.get('delivery_mode', 'IN_PERSON'),
-                meeting_url=payload.get('meeting_url', ''), status=payload.get('status', TrainingSession.Status.SCHEDULED),
+                course=course, starts_at=datetime.fromisoformat(_text(payload, 'starts_at', required=True)),
+                ends_at=datetime.fromisoformat(_text(payload, 'ends_at', required=True)), capacity=int(payload['capacity']) if payload.get('capacity') not in (None, '') else None,
+                location=_text(payload, 'location'), delivery_mode=payload.get('delivery_mode', 'IN_PERSON'),
+                meeting_url=_text(payload, 'meeting_url'), status=payload.get('status', TrainingSession.Status.SCHEDULED),
             )
             if timezone.is_naive(item.starts_at):
                 item.starts_at = timezone.make_aware(item.starts_at)
