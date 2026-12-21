@@ -65,6 +65,12 @@ jobs:
         shell: pwsh
         run: .\scripts\setup_local.ps1
 
+      - name: Seed the local demo dataset with a disposable CI password
+        shell: pwsh
+        run: |
+          $env:BIZFLOW_DEMO_PASSWORD = "ci-local-demo-password"
+          .\scripts\seed_local_trial_demo.ps1
+
       - name: Start the local app and smoke-test core routes and static files
         shell: pwsh
         run: |
