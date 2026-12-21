@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block content %}
+<section class="page-shell">
+  <div class="page-heading"><div><p class="eyebrow">PEOPLE DEVELOPMENT</p><h1>Learning &amp; Development</h1><p>Courses, sessions, employee nominations, skills and completion records.</p></div></div>
+  <div id="trainingMessage" class="notice" role="status" style="display:none"></div>
+  <section id="trainingAdmin" class="panel" hidden>
+    <div class="panel-heading"><h2>Training administration</h2></div>
+    <div style="padding:16px;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px">
+      <form id="competencyForm" style="display:grid;gap:8px">{% csrf_token %}<strong>Create competency</strong><input name="name" placeholder="Competency name" required><textarea name="description" rows="2" placeholder="Description"></textarea><button type="submit" class="btn btn-primary">Add competency</button></form>
+      <form id="courseForm" style="display:grid;gap:8px">{% csrf_token %}<strong>Create course</strong><input name="title" placeholder="Course title" required><input name="category" placeholder="Category"><textarea name="description" rows="2" placeholder="Description"></textarea><textarea name="learning_objectives" rows="2" placeholder="Learning objectives"></textarea><input name="duration_minutes" type="number" min="1" value="60" required><input name="certificate_valid_days" type="number" min="1" placeholder="Certificate validity (days, optional)"><select name="status"><option value="DRAFT">Draft</option><option value="PUBLISHED">Published</option></select><label><input name="mandatory" type="checkbox"> Mandatory course</label><label>Competencies<select id="courseCompetencies" name="competency_ids" multiple size="4" style="width:100%"></select></label><button type="submit" class="btn btn-primary">Create course</button></form>
+      <form id="sessionForm" style="display:grid;gap:8px"><strong>Schedule session</strong><select name="course_id" id="sessionCourse" required><option value="">Choose a course</option></select><label>Starts<input name="starts_at" type="datetime-local" required></label><label>Ends<input name="ends_at" type="datetime-local" required></label><input name="capacity" type="number" min="1" placeholder="Capacity (blank = unlimited)"><input name="location" placeholder="Location"><select name="delivery_mode"><option value="IN_PERSON">In person</option><option value="VIRTUAL">Virtual</option><option value="SELF_PACED">Self-paced</option></select><input name="meeting_url" type="url" placeholder="Meeting URL (optional)"><button type="submit" class="btn btn-primary">Schedule session</button></form>
+    </div>
+  </section>
+  <section class="panel"><div class="panel-heading"><h2>Training courses</h2></div><div id="trainingCourses" class="table-responsive">Loading courses…</div></section>
+  <section class="panel"><div class="panel-heading"><h2>Upcoming sessions</h2></div><div style="padding:12px 16px" id="nominationTarget" hidden><label>Employee ID for manager nomination<input id="nominationEmployeeId" placeholder="Employee record UUID" style="margin-left:8px;max-width:340px"></label></div><div id="trainingSessions" class="table-responsive">Loading sessions…</div></section>
+  <section class="panel"><div class="panel-heading"><h2>Enrollment and completion records</h2></div><div id="trainingEnrollments" class="table-responsive">Loading enrollment records…</div></section>
+  <section class="panel"><div class="panel-heading"><h2>Manager nominations / HR decisions</h2></div><div id="trainingNominations" class="table-responsive">Loading nominations…</div></section>
+  <section class="panel"><div class="panel-heading"><h2>Competency library</h2></div><div id="trainingCompetencies" class="table-responsive">Loading competencies…</div></section>
+  <section class="panel"><div class="panel-heading"><h2>Employee competency achievements</h2></div><div id="trainingAwards" class="table-responsive">Loading competency achievements…</div></section>
+</section>
+<script>
+(function () {
+  const csrf = document.querySelector('[name=csrfmiddlewaretoken]').value;
+  const message = document.getElementById('trainingMessage');
+  const courses = document.getElementById('trainingCourses');
+  const sessions = document.getElementById('trainingSessions');
+  const enrollments = document.getElementById('trainingEnrollments');
+  const nominations = document.getElementById('trainingNominations');
+  const competencies = document.getElementById('trainingCompetencies');
+  const awards = document.getElementById('trainingAwards');
+  let state = {permissions:{}, data:null};
+  function show(text){message.textContent=text;message.style.display='block'}
+  function cell(value){const td=document.createElement('td');td.textContent=value==null?'—':String(value);return td}
+  function button(label,action){const b=document.createElement('button');b.type='button';b.className='btn btn-primary';b.textContent=label;b.addEventListener('click',action);return b}
+  function makeTable(headers,rows){const t=document.createElement('table');t.className='data-table';const h=document.createElement('tr');headers.forEach(x=>{const th=document.createElement('th');th.textContent=x;h.appendChild(th)});const thead=document.createElement('thead');thead.appendChild(h);t.appendChild(thead);const body=document.createElement('tbody');rows.forEach(row=>body.appendChild(row));t.appendChild(body);return t}
+  async function post(payload){const r=await fetch('/api/training/',{method:'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','X-CSRFToken':csrf},body:JSON.stringify(payload)});const d=await r.json();if(!r.ok)throw Error(d.detail||'Training action failed');return d}
+  async function act(payload,success){try{await post(payload);show(success);await load()}catch(e){show(e.message)}}
+  function render(data){
+    state.data=data;state.permissions=data.permissions||{};
+    document.getElementById('trainingAdmin').hidden=!state.permissions.manage;
+    document.getElementById('nominationTarget').hidden=!state.permissions.nominate;
+    courses.replaceChildren(makeTable(['Course','Category','Duration','Requirement','Status','Competencies'],data.courses.map(c=>{const tr=document.createElement('tr');[c.title,c.category,c.duration_minutes+' min',c.mandatory?'Mandatory':'Optional',c.status,(c.competencies||[]).join(', ')].forEach(x=>tr.appendChild(cell(x)));return tr})));
+    const courseSelect=document.getElementById('sessionCourse'),competencySelect=document.getElementById('courseCompetencies');
+    courseSelect.replaceChildren(new Option('Choose a course',''));data.courses.forEach(c=>courseSelect.add(new Option(c.title,c.id)));
+    competencySelect.replaceChildren();data.competencies.forEach(c=>competencySelect.add(new Option(c.name,c.id)));
+    sessions.replaceChildren(makeTable(['Course','Starts','Seats','Mode','Location','Status','Action'],data.sessions.map(s=>{const tr=document.createElement('tr');[s.course,new Date(s.starts_at).toLocaleString(),s.enrolled+(s.capacity?' / '+s.capacity:''),s.delivery_mode,s.location,s.status].forEach(x=>tr.appendChild(cell(x)));const td=document.createElement('td');if(state.permissions.manage&&s.status==='SCHEDULED'){td.appendChild(button('Mark complete',()=>act({kind:'session_status',session_id:s.id,status:'COMPLETED'},'Session completed.')));td.appendChild(button('Cancel session',()=>act({kind:'session_status',session_id:s.id,status:'CANCELLED'},'Session cancelled.')))}if(state.permissions.self_enroll)td.appendChild(button('Enroll',()=>act({kind:'enroll',session_id:s.id},'Enrollment submitted.')));if(state.permissions.nominate)td.appendChild(button('Nominate',()=>{const employeeId=document.getElementById('nominationEmployeeId').value.trim();if(!employeeId){show('Enter the employee record ID for the direct report first.');return}act({kind:'nominate',session_id:s.id,employee_id:employeeId},'Nomination submitted for HR review.')}));tr.appendChild(td);return tr})));
+    enrollments.replaceChildren(makeTable(['Employee','Course','Status','Completed','Score','Certificate','Action'],data.my_enrollments.map(e=>{const tr=document.createElement('tr');[e.employee,e.course,e.status,e.completed_at?new Date(e.completed_at).toLocaleDateString():'—',e.assessment_score,e.certificate_number].forEach(x=>tr.appendChild(cell(x)));const td=document.createElement('td');if(state.permissions.manage&&e.status==='NOMINATED')td.appendChild(button('Approve',()=>act({kind:'approve',enrollment_id:e.id},'Nomination decided.')));if(state.permissions.manage&&e.status==='ENROLLED')td.appendChild(button('Complete',()=>{const score=window.prompt('Assessment score (0–100), optional:','');const minutes=window.prompt('Attendance minutes:',String(60));act({kind:'complete',enrollment_id:e.id,attendance_minutes:minutes||60,assessment_score:score},'Training marked complete; competency and certificate records issued.')}));if((state.permissions.manage||state.permissions.self_enroll)&&['ENROLLED','WAITLISTED','NOMINATED'].includes(e.status))td.appendChild(button('Cancel',()=>act({kind:'cancel',enrollment_id:e.id},'Enrollment cancelled.')));tr.appendChild(td);return tr})));
+    nominations.replaceChildren(makeTable(['Employee','Course','Status','Action'],data.nominations.map(n=>{const tr=document.createElement('tr');[n.employee,n.course,n.status].forEach(x=>tr.appendChild(cell(x)));const td=document.createElement('td');if(state.permissions.manage)td.appendChild(button('Approve / waitlist',()=>act({kind:'approve',enrollment_id:n.id},'Nomination decision saved.')));tr.appendChild(td);return tr})));
+    competencies.replaceChildren(makeTable(['Competency','Description'],data.competencies.map(c=>{const tr=document.createElement('tr');[c.name,c.description].forEach(x=>tr.appendChild(cell(x)));return tr})));
+    awards.replaceChildren(makeTable(['Employee','Competency','Proficiency','Verified','Verified by'],data.competency_awards.map(a=>{const tr=document.createElement('tr');[a.employee,a.competency,a.proficiency,a.verified_at?new Date(a.verified_at).toLocaleDateString():'—',a.verified_by].forEach(x=>tr.appendChild(cell(x)));return tr})));
+  }
+  async function load(){try{const r=await fetch('/api/training/',{credentials:'same-origin',headers:{Accept:'application/json'}});const d=await r.json();if(!r.ok)throw Error(d.detail||'Unable to load training data');render(d)}catch(e){show(e.message)}}
+  function formData(form){return Object.fromEntries(new FormData(form).entries())}
+  document.getElementById('competencyForm').addEventListener('submit',e=>{e.preventDefault();const d=formData(e.currentTarget);d.kind='competency';act(d,'Competency created.').then(()=>e.currentTarget.reset())});
+  document.getElementById('courseForm').addEventListener('submit',e=>{e.preventDefault();const d=formData(e.currentTarget);d.kind='course';d.mandatory=e.currentTarget.elements.mandatory.checked;d.competency_ids=Array.from(document.getElementById('courseCompetencies').selectedOptions).map(x=>x.value);act(d,'Course created.').then(()=>e.currentTarget.reset())});
+  document.getElementById('sessionForm').addEventListener('submit',e=>{e.preventDefault();const d=formData(e.currentTarget);d.kind='session';d.starts_at=new Date(d.starts_at).toISOString();d.ends_at=new Date(d.ends_at).toISOString();act(d,'Training session scheduled.').then(()=>e.currentTarget.reset())});
+  load();
+})();
+</script>
+{% endblock %}
