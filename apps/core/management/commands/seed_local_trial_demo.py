@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from decimal import Decimal
 
 from django.conf import settings
@@ -12,7 +12,7 @@ from apps.attendance.models import AttendanceRecord
 from apps.attendance.services import AttendanceCalculator
 from apps.employees.models import Employee
 from apps.leave.models import EmployeeLeaveBalance, LeaveApplication, LeaveType
-from apps.organization.models import Organization, OrganizationMembership
+from apps.organization.models import Organization
 from apps.payroll.models import PayrollPeriod, PayrollRecord
 
 
@@ -27,17 +27,10 @@ DEMO_PEOPLE = {
     "EMP-000008": "demo.sofia",
     "DEMO-EMPLOYEE": "demo_employee",
 }
-DEMO_ROLES = {
-    "demo_superuser",
-    "demo_hr",
-    "demo_sme",
-    "demo_manager",
-    "demo_employee",
-}
+DEMO_ROLES = {"demo_superuser", "demo_hr", "demo_sme", "demo_manager", "demo_employee"}
 WORKDAYS = tuple(
-    date(2026, 9, 1) + timedelta(days=offset)
-    for offset in range(30)
-    if (date(2026, 9, 1) + timedelta(days=offset)).weekday() < 5
+    day for offset in range(30)
+    if (day := date(2026, 9, 1) + timedelta(days=offset)).weekday() < 5
 )
 
 
@@ -107,18 +100,8 @@ class Command(BaseCommand):
 
     def _seed_payroll(self, organization, processor, checker):
         period_specs = (
-            (
-                date(2026, 9, 1),
-                date(2026, 9, 15),
-                "September 1-15, 2026 — Approved",
-                PayrollPeriod.Status.APPROVED,
-            ),
-            (
-                date(2026, 9, 16),
-                date(2026, 9, 30),
-                "September 16-30, 2026 — Draft",
-                PayrollPeriod.Status.OPEN,
-            ),
+            (date(2026, 9, 1), date(2026, 9, 15), "September 1-15, 2026 — Approved", PayrollPeriod.Status.APPROVED),
+            (date(2026, 9, 16), date(2026, 9, 30), "September 16-30, 2026 — Draft", PayrollPeriod.Status.OPEN),
         )
         status_rank = {
             PayrollPeriod.Status.OPEN: 0,
@@ -126,9 +109,7 @@ class Command(BaseCommand):
             PayrollPeriod.Status.APPROVED: 2,
             PayrollPeriod.Status.PAID: 3,
         }
-        employees = list(
-            organization.employees.filter(is_active=True).select_related("salary")
-        )
+        employees = list(organization.employees.filter(is_active=True).select_related("salary"))
 
         for start, end, name, desired_status in period_specs:
             period, created = PayrollPeriod.objects.get_or_create(
@@ -142,11 +123,7 @@ class Command(BaseCommand):
                     "processed_by": processor,
                     "approved_by": checker if desired_status == PayrollPeriod.Status.APPROVED else None,
                     "confidence_status": "READY",
-                    "confidence_summary": {
-                        "demo": True,
-                        "synthetic": True,
-                        "attendance_complete": True,
-                    },
+                    "confidence_summary": {"demo": True, "synthetic": True, "attendance_complete": True},
                 },
             )
             if not created and status_rank[period.status] < status_rank[desired_status]:
@@ -155,11 +132,7 @@ class Command(BaseCommand):
                 period.processed_by = period.processed_by or processor
                 period.approved_by = checker
                 period.confidence_status = "READY"
-                period.confidence_summary = {
-                    "demo": True,
-                    "synthetic": True,
-                    "attendance_complete": True,
-                }
+                period.confidence_summary = {"demo": True, "synthetic": True, "attendance_complete": True}
                 period.save(update_fields=(
                     "status", "name", "processed_by", "approved_by",
                     "confidence_status", "confidence_summary", "updated_at",
@@ -187,19 +160,11 @@ class Command(BaseCommand):
                     "net_pay": basic + overtime - late - other,
                     "status": record_status,
                     "calculation_rule_version": "DEMO-2026",
-                    "calculation_snapshot": {
-                        "demo": True,
-                        "synthetic": True,
-                        "period": f"{start.isoformat()}:{end.isoformat()}",
-                    },
+                    "calculation_snapshot": {"demo": True, "synthetic": True, "period": f"{start.isoformat()}:{end.isoformat()}"},
                 }
-                record = PayrollRecord.objects.filter(
-                    employee=employee, payroll_period=period
-                ).first()
+                record = PayrollRecord.objects.filter(employee=employee, payroll_period=period).first()
                 if record is None:
-                    PayrollRecord.objects.create(
-                        employee=employee, payroll_period=period, **values
-                    )
+                    PayrollRecord.objects.create(employee=employee, payroll_period=period, **values)
                 elif record.status == PayrollRecord.Status.DRAFT:
                     if record_status == PayrollRecord.Status.DRAFT:
                         for field, value in values.items():
@@ -210,9 +175,7 @@ class Command(BaseCommand):
                         record.save(update_fields=("status",))
 
     def _seed_attendance(self, organization):
-        employees = organization.employees.filter(is_active=True).select_related(
-            "assignments__shift_template"
-        )
+        employees = organization.employees.filter(is_active=True)
         for employee in employees:
             assignment = (
                 employee.assignments.filter(start_date__lte=date(2026, 9, 30))
@@ -228,24 +191,10 @@ class Command(BaseCommand):
             shift = assignment.shift_template
             for attendance_day in WORKDAYS:
                 start_at = datetime.combine(attendance_day, shift.start_time)
-                end_day = (
-                    attendance_day + timedelta(days=1)
-                    if shift.end_time <= shift.start_time
-                    else attendance_day
-                )
+                end_day = attendance_day + timedelta(days=1) if shift.end_time <= shift.start_time else attendance_day
                 end_at = datetime.combine(end_day, shift.end_time)
-                late_minutes = (
-                    5
-                    if employee.employee_number in ("EMP-000001", "EMP-000003")
-                    and attendance_day.day % 5 == 0
-                    else 0
-                )
-                overtime_minutes = (
-                    30
-                    if employee.employee_number == "EMP-000007"
-                    and attendance_day.day % 4 == 0
-                    else 0
-                )
+                late_minutes = 5 if employee.employee_number in ("EMP-000001", "EMP-000003") and attendance_day.day % 5 == 0 else 0
+                overtime_minutes = 30 if employee.employee_number == "EMP-000007" and attendance_day.day % 4 == 0 else 0
                 record, _ = AttendanceRecord.objects.update_or_create(
                     employee=employee,
                     attendance_date=attendance_day,
