@@ -108,12 +108,16 @@ class OrganizationMembershipTests(TestCase):
 			user=self.user,
 			role=OrganizationMembership.Role.TEAM_LEADER,
 		)
+		self.user.first_name = 'Paul'
+		self.user.last_name = 'Cruz'
+		self.user.save(update_fields=('first_name', 'last_name'))
 		self.client.login(username='owner', password='test-password')
 
 		response = self.client.get('/api/me/')
 
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.json()['role'], 'TEAM_LEADER')
+		self.assertEqual(response.json()['full_name'], 'Paul Cruz')
 		self.assertFalse(response.json()['is_maintenance_user'])
 		self.assertIn('manage_attendance', response.json()['permissions'])
 
