@@ -44,6 +44,7 @@
       <button class="people-form-tab" id="employee-tab-contact" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-contact" data-tab="contact" tabindex="-1"><span>02</span> Contact</button>
       <button class="people-form-tab" id="employee-tab-employment" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-employment" data-tab="employment" tabindex="-1"><span>03</span> Employment</button>
       <button class="people-form-tab" id="employee-tab-organization" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-organization" data-tab="organization" tabindex="-1"><span>04</span> Organization</button>
+      <button class="people-form-tab" id="employee-tab-access" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-access" data-tab="access" tabindex="-1"><span>05</span> Account &amp; Access</button>
     </nav>
     <div class="people-form-body">
       <section class="people-form-panel" id="employee-panel-personal" role="tabpanel" aria-labelledby="employee-tab-personal" data-panel="personal">
@@ -77,6 +78,16 @@
           <label>Employment type<select name="employment_type_id" id="employmentTypeSelect"><option value="">Not assigned</option></select></label>
           <label>Reports to<select name="manager_id" id="managerSelect"><option value="">No manager</option></select></label>
         </div></div>
+      </section>
+      <section class="people-form-panel" id="employee-panel-access" role="tabpanel" aria-labelledby="employee-tab-access" data-panel="access" hidden>
+        <div class="people-form-section"><h3>User account and access role</h3><p class="people-form-intro">BizFlow creates a login account automatically. Choose the employee's organization role; permissions are applied automatically from the role policy.</p>
+          <div class="people-form-grid">
+            <label>Organization role <span class="required">*</span><select name="role" id="employeeRoleSelect" required><option value="EMPLOYEE">Employee</option></select></label>
+          </div>
+          <div class="people-permission-preview" aria-live="polite"><div class="people-permission-heading"><i class="fas fa-shield-alt" aria-hidden="true"></i><strong>Permissions included with this role</strong></div><ul id="employeePermissionList"><li>Loading role permissions…</li></ul></div>
+          <p class="people-form-hint">For security, HR can assign Employee, Manager, Team Leader, or SME roles. Administrator, HR, CEO, Owner, and Super User access must be assigned through a separately authorized account-administration process. Individual permissions cannot be granted here.</p>
+          <p class="people-form-hint" id="employeeAccountEditNote" hidden>Existing account role is shown for reference. Role changes are not available in this employee profile editor.</p>
+        </div>
       </section>
       <div class="people-form-alert" id="employeeFormError" role="alert" hidden></div>
     </div>
