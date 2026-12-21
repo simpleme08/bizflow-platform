@@ -38,7 +38,7 @@ def training_page(request):
         return redirect('login') if not request.user.is_authenticated else error
     if not (membership.has_permission('manage_training') or membership.has_permission('view_self_training') or membership.has_permission('nominate_training')):
         return JsonResponse({'detail': 'Training access required.'}, status=403)
-    return render(request, 'training/training.html')
+    return render(request, 'training/training.html', {'active_page': 'training'})
 
 
 @require_http_methods(['GET', 'POST'])
