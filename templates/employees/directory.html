@@ -127,6 +127,13 @@
     document.getElementById('assignedEmployeeCount').textContent=employees.filter(function(p){return (p.assignments||[]).length>0;}).length.toLocaleString();
     document.getElementById('shiftCount').textContent=employees.reduce(function(total,p){return total+(p.assignments||[]).length;},0).toLocaleString();
   }
+  function updateRolePermissions(){
+    const selected=document.getElementById('employeeRoleSelect');
+    const role=(options.roles||[]).find(function(item){return item.value===selected.value;});
+    const list=document.getElementById('employeePermissionList');list.replaceChildren();
+    (role?role.permissions:[]).forEach(function(permission){const item=document.createElement('li');item.textContent=permission;list.append(item);});
+    if(!role){const item=document.createElement('li');item.textContent='Permissions are managed by the organization role policy.';list.append(item);}
+  }
   async function loadEmployees(){
     status.hidden=false;status.textContent='Loading employee records…';tableWrap.hidden=true;noResults.hidden=true;
     try{
@@ -134,7 +141,8 @@
       if(response.status===401){window.location.assign('/login/');return;}
       if(!response.ok)throw new Error('We could not load the employee directory. Please try again.');
       const data=await response.json();employees=Array.isArray(data.employees)?data.employees:[];options=data.options||{};updateMetrics();
-      if(canManage){setOptions('departmentSelect',options.departments,'name','Not assigned');setOptions('positionSelect',options.positions,'title','Not assigned');setOptions('employmentTypeSelect',options.employment_types,'name','Not assigned');setOptions('managerSelect',options.managers,'name','No manager');}
+      if(canManage){setOptions('departmentSelect',options.departments,'name','Not assigned');setOptions('positionSelect',options.positions,'title','Not assigned');setOptions('employmentTypeSelect',options.employment_types,'name','Not assigned');setOptions('managerSelect',options.managers,'name','No manager');
+        const roleSelect=document.getElementById('employeeRoleSelect');roleSelect.replaceChildren();(options.roles||[]).forEach(function(role){roleSelect.add(new Option(role.label,role.value));});updateRolePermissions();}
       if(!employees.length){status.textContent='No employee records yet. Use Add employee to create the first profile.';return;}
       renderRows();
     }catch(error){status.textContent=error.message||'Something went wrong while loading employee records.';const retry=document.createElement('button');retry.type='button';retry.className='btn btn-outline-primary btn-sm ml-2';retry.textContent='Try again';retry.addEventListener('click',loadEmployees);status.append(' ',retry);}
@@ -166,13 +174,15 @@
       form.elements.namedItem('position_id').value=employee.position_id||'';
       form.elements.namedItem('employment_type_id').value=employee.employment_type_id||'';
       form.elements.namedItem('manager_id').value=employee.manager_id||'';
+      form.elements.namedItem('role').value=employee.account_role||'EMPLOYEE';updateRolePermissions();
     }
-    document.getElementById('addEmployee').addEventListener('click',function(){form.reset();editingId=null;form.elements.namedItem('employee_number').disabled=false;save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';openForm('Add employee');});
+    document.getElementById('addEmployee').addEventListener('click',function(){form.reset();editingId=null;form.elements.namedItem('employee_number').disabled=false;form.elements.namedItem('role').disabled=false;document.getElementById('employeeAccountEditNote').hidden=true;updateRolePermissions();save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';openForm('Add employee');});
     document.getElementById('closeEmployeeDialog').addEventListener('click',closeForm);document.getElementById('cancelEmployeeForm').addEventListener('click',closeForm);
     editEmployee=async function(id){
-      try{const response=await fetch(endpoint+id+'/',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)throw new Error('Could not load this employee profile.');const data=await response.json();editingId=id;form.reset();fillForm(data.employee);form.elements.namedItem('employee_number').disabled=true;save.innerHTML='<i class="fas fa-save mr-1" aria-hidden="true"></i> Save changes';openForm('Edit employee');}
+      try{const response=await fetch(endpoint+id+'/',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)throw new Error('Could not load this employee profile.');const data=await response.json();editingId=id;form.reset();fillForm(data.employee);form.elements.namedItem('employee_number').disabled=true;form.elements.namedItem('role').disabled=true;document.getElementById('employeeAccountEditNote').hidden=false;save.innerHTML='<i class="fas fa-save mr-1" aria-hidden="true"></i> Save changes';openForm('Edit employee');}
       catch(e){window.alert(e.message);}
     };
+    document.getElementById('employeeRoleSelect').addEventListener('change',updateRolePermissions);
     form.addEventListener('submit',async function(event){
       event.preventDefault();errorBox.hidden=true;save.disabled=true;save.textContent='Saving…';
       const payload={};new FormData(form).forEach(function(value,key){if(key!=='csrfmiddlewaretoken')payload[key]=value;});
