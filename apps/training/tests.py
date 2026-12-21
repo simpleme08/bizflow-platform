@@ -212,6 +212,12 @@ class TrainingWorkflowTests(TestCase):
         enrollment.refresh_from_db()
         self.assertEqual(enrollment.status, TrainingEnrollment.Status.COMPLETED)
         self.assertTrue(TrainingCertificate.objects.filter(enrollment=enrollment).exists())
+        feed = self.client.get("/api/training/")
+        enrollment_data = next(
+            item for item in feed.json()["my_enrollments"] if item["id"] == str(enrollment.id)
+        )
+        self.assertEqual(enrollment_data["session_status"], TrainingSession.Status.COMPLETED)
+        self.assertEqual(enrollment_data["delivery_mode"], "IN_PERSON")
 
         self.assertEqual(self.client.get("/payroll/").status_code, 403)
         self.assertEqual(self.client.get("/leave/").status_code, 403)
