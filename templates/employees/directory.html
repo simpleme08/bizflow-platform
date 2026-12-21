@@ -11,8 +11,11 @@
 {% include "partials/app_nav.html" with active_page="people" %}
 <main class="floot-shell people-shell">
   <section class="people-heading">
-    <div><div class="floot-eyebrow">PEOPLE OPERATIONS</div><h1>Employee directory</h1><p>Find people, review their team details, and keep workforce information in one place.</p></div>
-    <div class="people-heading-mark" aria-hidden="true"><i class="fas fa-users"></i></div>
+    <div><div class="floot-eyebrow">PEOPLE OPERATIONS</div><h1>Employee directory</h1><p>Find people, review team details, and keep workforce information in one place.</p></div>
+    <div class="people-heading-actions">
+      {% if can_manage_employees %}<button class="btn btn-primary people-add-button" id="addEmployee" type="button"><i class="fas fa-plus mr-1" aria-hidden="true"></i> Add employee</button>{% endif %}
+      <div class="people-heading-mark" aria-hidden="true"><i class="fas fa-users"></i></div>
+    </div>
   </section>
   <section class="people-metrics" aria-label="Workforce summary">
     <article class="people-metric"><span class="people-metric-icon"><i class="fas fa-users" aria-hidden="true"></i></span><div><span>Active employees</span><strong id="employeeCount">—</strong></div></article>
@@ -25,32 +28,110 @@
     </div>
     <div id="directoryStatus" class="people-feedback" role="status" aria-live="polite">Loading employee records…</div>
     <div class="people-table-wrap" id="employeeTableWrap" hidden><table class="table people-table mb-0">
-      <thead><tr><th scope="col">Employee</th><th scope="col">Employee ID</th><th scope="col">Department</th><th scope="col">Position</th><th scope="col">Employment status</th><th scope="col">Primary shift</th></tr></thead><tbody id="employees"></tbody>
+      <thead><tr><th scope="col">Employee</th><th scope="col">Employee ID</th><th scope="col">Department</th><th scope="col">Position</th><th scope="col">Employment status</th><th scope="col">Primary shift</th>{% if can_manage_employees %}<th scope="col">Actions</th>{% endif %}</tr></thead><tbody id="employees"></tbody>
     </table></div>
     <div id="noResults" class="people-empty" hidden><span><i class="fas fa-user-friends" aria-hidden="true"></i></span><strong>No matching employees</strong><p>Try a different name, employee ID, or department.</p></div>
   </section>
   <p class="people-footnote"><i class="fas fa-shield-alt" aria-hidden="true"></i> Employee information is restricted to your active organization and assigned access permissions.</p>
 </main>
+{% if can_manage_employees %}
+<dialog class="people-dialog" id="employeeDialog" aria-labelledby="employeeDialogTitle">
+  <form id="employeeForm" class="people-form" novalidate>{% csrf_token %}
+    <div class="people-form-head"><div><div class="floot-eyebrow">PEOPLE OPERATIONS</div><h2 id="employeeDialogTitle">Add employee</h2><p>Enter the employee details and assign their place in your organization.</p></div><button class="people-dialog-close" type="button" id="closeEmployeeDialog" aria-label="Close"><i class="fas fa-times"></i></button></div>
+    <nav class="people-form-tabs" role="tablist" aria-label="Employee information sections">
+      <button class="people-form-tab is-active" id="employee-tab-personal" type="button" role="tab" aria-selected="true" aria-controls="employee-panel-personal" data-tab="personal"><span>01</span> Personal</button>
+      <button class="people-form-tab" id="employee-tab-contact" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-contact" data-tab="contact" tabindex="-1"><span>02</span> Contact</button>
+      <button class="people-form-tab" id="employee-tab-employment" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-employment" data-tab="employment" tabindex="-1"><span>03</span> Employment</button>
+      <button class="people-form-tab" id="employee-tab-organization" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-organization" data-tab="organization" tabindex="-1"><span>04</span> Organization</button>
+      <button class="people-form-tab" id="employee-tab-access" type="button" role="tab" aria-selected="false" aria-controls="employee-panel-access" data-tab="access" tabindex="-1"><span>05</span> Account &amp; Access</button>
+    </nav>
+    <div class="people-form-body">
+      <section class="people-form-panel" id="employee-panel-personal" role="tabpanel" aria-labelledby="employee-tab-personal" data-panel="personal">
+        <div class="people-form-section"><h3>Personal information</h3><p class="people-form-intro">Start with the employee's identity and basic personal details.</p><div class="people-form-grid">
+          <label>Employee number <span class="required">*</span><input name="employee_number" required maxlength="30" autocomplete="off" placeholder="e.g. EMP-0009"></label>
+          <label>First name <span class="required">*</span><input name="first_name" required maxlength="100" autocomplete="given-name"></label>
+          <label>Last name <span class="required">*</span><input name="last_name" required maxlength="100" autocomplete="family-name"></label>
+          <label>Date of birth<input name="birth_date" type="date" autocomplete="bday"></label>
+          <label>Sex<input name="sex" maxlength="30" placeholder="e.g. Female"></label>
+        </div></div>
+      </section>
+      <section class="people-form-panel" id="employee-panel-contact" role="tabpanel" aria-labelledby="employee-tab-contact" data-panel="contact" hidden>
+        <div class="people-form-section"><h3>Contact information</h3><p class="people-form-intro">Add reliable contact details and an emergency contact.</p><div class="people-form-grid">
+          <label>Work email<input name="work_email" type="email" maxlength="254" autocomplete="email"></label>
+          <label>Personal email<input name="personal_email" type="email" maxlength="254" autocomplete="email"></label>
+          <label>Mobile number<input name="mobile_number" maxlength="30" autocomplete="tel"></label>
+          <label>Home address<textarea name="address" rows="3" autocomplete="street-address"></textarea></label>
+          <label>Emergency contact name<input name="emergency_contact_name" maxlength="150"></label>
+          <label>Emergency contact phone<input name="emergency_contact_phone" maxlength="30" autocomplete="tel"></label>
+        </div><p class="people-form-hint">At least one work or personal email is required so the employee can recover account access.</p></div>
+      </section>
+      <section class="people-form-panel" id="employee-panel-employment" role="tabpanel" aria-labelledby="employee-tab-employment" data-panel="employment" hidden>
+        <div class="people-form-section"><h3>Employment details</h3><p class="people-form-intro">Record the employee's start date. Employment status is managed through the employee lifecycle controls.</p><div class="people-form-grid">
+          <label>Hire date<input name="hire_date" type="date"></label>
+        </div></div>
+      </section>
+      <section class="people-form-panel" id="employee-panel-organization" role="tabpanel" aria-labelledby="employee-tab-organization" data-panel="organization" hidden>
+        <div class="people-form-section"><h3>Organization assignment</h3><p class="people-form-intro">Place the employee in the right team and reporting structure.</p><div class="people-form-grid">
+          <label>Department<select name="department_id" id="departmentSelect"><option value="">Not assigned</option></select></label>
+          <label>Position<select name="position_id" id="positionSelect"><option value="">Not assigned</option></select></label>
+          <label>Employment type<select name="employment_type_id" id="employmentTypeSelect"><option value="">Not assigned</option></select></label>
+          <label>Reports to<select name="manager_id" id="managerSelect"><option value="">No manager</option></select></label>
+        </div></div>
+      </section>
+      <section class="people-form-panel" id="employee-panel-access" role="tabpanel" aria-labelledby="employee-tab-access" data-panel="access" hidden>
+        <div class="people-form-section"><h3>User account and access role</h3><p class="people-form-intro">BizFlow creates a login account automatically. Choose the employee's organization role; permissions are applied automatically from the role policy.</p>
+          <div class="people-form-grid">
+            <label>Organization role <span class="required">*</span><select name="role" id="employeeRoleSelect" required><option value="EMPLOYEE">Employee</option></select></label>
+          </div>
+          <div class="people-permission-preview" aria-live="polite"><div class="people-permission-heading"><i class="fas fa-shield-alt" aria-hidden="true"></i><strong>Permissions included with this role</strong></div><ul id="employeePermissionList"><li>Loading role permissions…</li></ul></div>
+          <p class="people-form-hint">For security, HR can assign Employee, Manager, Team Leader, or SME roles. Administrator, HR, CEO, Owner, and Super User access must be assigned through a separately authorized account-administration process. Individual permissions cannot be granted here.</p>
+          <p class="people-form-hint" id="employeeAccountEditNote" hidden>Existing account role is shown for reference. Role changes are not available in this employee profile editor.</p>
+        </div>
+      </section>
+      <div class="people-form-alert" id="employeeFormError" role="alert" hidden></div>
+    </div>
+    <div class="people-form-footer"><button type="button" class="btn btn-light" id="cancelEmployeeForm">Cancel</button><button type="submit" class="btn btn-primary" id="saveEmployee"><i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee</button></div>
+  </form>
+</dialog>
+{% endif %}
 <script>
-(function () {
-  const endpoint='/api/employees/', tbody=document.getElementById('employees'), status=document.getElementById('directoryStatus');
-  const tableWrap=document.getElementById('employeeTableWrap'), search=document.getElementById('employeeSearch'), noResults=document.getElementById('noResults');
-  let employees=[];
-  function makeCell(value){const td=document.createElement('td');td.textContent=value||'—';return td;}
+(function(){
+  const endpoint='/api/employees/',tbody=document.getElementById('employees'),status=document.getElementById('directoryStatus');
+  const tableWrap=document.getElementById('employeeTableWrap'),search=document.getElementById('employeeSearch'),noResults=document.getElementById('noResults');
+  const canManage={{ can_manage_employees|yesno:"true,false" }};
+  let employees=[],options={},editingId=null,editEmployee=function(){};
+  function cookie(name){const part=document.cookie.split('; ').find(function(item){return item.startsWith(name+'=');});return part?decodeURIComponent(part.split('=').slice(1).join('=')):'';}
+  function cell(value){const td=document.createElement('td');td.textContent=value||'—';return td;}
+  function setOptions(selectId,items,labelKey,emptyLabel){
+    const select=document.getElementById(selectId);select.replaceChildren(new Option(emptyLabel,''));
+    (items||[]).forEach(function(item){select.add(new Option(item[labelKey],item.id));});
+  }
   function renderRows(){
     const term=search.value.trim().toLocaleLowerCase();
     const visible=employees.filter(function(p){return [p.name,p.employee_number,p.department,p.position,p.status,p.employment_type].some(function(v){return String(v||'').toLocaleLowerCase().includes(term);});});
     tbody.replaceChildren();
     visible.forEach(function(p){
-      const row=document.createElement('tr'), identity=document.createElement('td'), name=document.createElement('strong'), sub=document.createElement('span');
+      const row=document.createElement('tr'),identity=document.createElement('td'),name=document.createElement('strong'),sub=document.createElement('span');
       name.textContent=p.name||'Unnamed employee';sub.className='people-identity-sub';sub.textContent=p.position||'Employee profile';identity.append(name,sub);row.append(identity);
-      row.append(makeCell(p.employee_number),makeCell(p.department),makeCell(p.position));
-      const state=document.createElement('td'),badge=document.createElement('span');badge.className='people-status '+(p.is_active?'is-active':'is-inactive');
-      badge.textContent=String(p.status||(p.is_active?'ACTIVE':'INACTIVE')).replaceAll('_',' ');state.append(badge);row.append(state);
-      const assignment=p.assignments&&p.assignments.find(function(a){return a.is_primary;});
-      row.append(makeCell(assignment?assignment.shift:(p.assignments&&p.assignments[0]?p.assignments[0].shift:'Not assigned')));tbody.append(row);
+      row.append(cell(p.employee_number),cell(p.department),cell(p.position));
+      const state=document.createElement('td'),badge=document.createElement('span');badge.className='people-status '+(p.is_active?'is-active':'is-inactive');badge.textContent=String(p.status||(p.is_active?'ACTIVE':'INACTIVE')).replaceAll('_',' ');state.append(badge);row.append(state);
+      const assignment=p.assignments&&p.assignments.find(function(a){return a.is_primary;});row.append(cell(assignment?assignment.shift:(p.assignments&&p.assignments[0]?p.assignments[0].shift:'Not assigned')));
+      if(canManage){const action=document.createElement('td'),button=document.createElement('button');button.type='button';button.className='btn btn-sm btn-light people-edit-button';button.textContent='Edit';button.setAttribute('aria-label','Edit '+(p.name||'employee'));button.addEventListener('click',function(){editEmployee(p.id);});action.append(button);row.append(action);}
+      tbody.append(row);
     });
     tableWrap.hidden=visible.length===0;noResults.hidden=visible.length!==0;status.hidden=employees.length>0;
+  }
+  function updateMetrics(){
+    document.getElementById('employeeCount').textContent=employees.length.toLocaleString();
+    document.getElementById('assignedEmployeeCount').textContent=employees.filter(function(p){return (p.assignments||[]).length>0;}).length.toLocaleString();
+    document.getElementById('shiftCount').textContent=employees.reduce(function(total,p){return total+(p.assignments||[]).length;},0).toLocaleString();
+  }
+  function updateRolePermissions(){
+    const selected=document.getElementById('employeeRoleSelect');
+    const role=(options.roles||[]).find(function(item){return item.value===selected.value;});
+    const list=document.getElementById('employeePermissionList');list.replaceChildren();
+    (role?role.permissions:[]).forEach(function(permission){const item=document.createElement('li');item.textContent=permission;list.append(item);});
+    if(!role){const item=document.createElement('li');item.textContent='Permissions are managed by the organization role policy.';list.append(item);}
   }
   async function loadEmployees(){
     status.hidden=false;status.textContent='Loading employee records…';tableWrap.hidden=true;noResults.hidden=true;
@@ -58,19 +139,63 @@
       const response=await fetch(endpoint,{headers:{Accept:'application/json'},credentials:'same-origin'});
       if(response.status===401){window.location.assign('/login/');return;}
       if(!response.ok)throw new Error('We could not load the employee directory. Please try again.');
-      const data=await response.json();employees=Array.isArray(data.employees)?data.employees:[];
-      document.getElementById('employeeCount').textContent=employees.length.toLocaleString();
-      document.getElementById('assignedEmployeeCount').textContent=employees.filter(function(p){return (p.assignments||[]).length>0;}).length.toLocaleString();
-      document.getElementById('shiftCount').textContent=employees.reduce(function(total,p){return total+(p.assignments||[]).length;},0).toLocaleString();
-      if(!employees.length){status.textContent='No employee records are available yet. Your HR team can add employees when the employee management form is enabled.';return;}
+      const data=await response.json();employees=Array.isArray(data.employees)?data.employees:[];options=data.options||{};updateMetrics();
+      if(canManage){setOptions('departmentSelect',options.departments,'name','Not assigned');setOptions('positionSelect',options.positions,'title','Not assigned');setOptions('employmentTypeSelect',options.employment_types,'name','Not assigned');setOptions('managerSelect',options.managers,'name','No manager');
+        const roleSelect=document.getElementById('employeeRoleSelect');roleSelect.replaceChildren();(options.roles||[]).forEach(function(role){roleSelect.add(new Option(role.label,role.value));});updateRolePermissions();}
+      if(!employees.length){status.textContent='No employee records yet. Use Add employee to create the first profile.';return;}
       renderRows();
-    }catch(error){
-      status.textContent=error.message||'Something went wrong while loading employee records.';
-      const retry=document.createElement('button');retry.type='button';retry.className='btn btn-outline-primary btn-sm ml-2';retry.textContent='Try again';retry.addEventListener('click',loadEmployees);status.append(' ',retry);
+    }catch(error){status.textContent=error.message||'Something went wrong while loading employee records.';const retry=document.createElement('button');retry.type='button';retry.className='btn btn-outline-primary btn-sm ml-2';retry.textContent='Try again';retry.addEventListener('click',loadEmployees);status.append(' ',retry);}
+  }
+  if(canManage){
+    const dialog=document.getElementById('employeeDialog'),form=document.getElementById('employeeForm'),errorBox=document.getElementById('employeeFormError'),save=document.getElementById('saveEmployee');
+    const tabs=Array.from(form.querySelectorAll('[role="tab"][data-tab]'));
+    const panels=Array.from(form.querySelectorAll('[role="tabpanel"][data-panel]'));
+    function activateTab(name,moveFocus){
+      tabs.forEach(function(tab){const active=tab.dataset.tab===name;tab.classList.toggle('is-active',active);tab.setAttribute('aria-selected',String(active));tab.tabIndex=active?0:-1;});
+      panels.forEach(function(panel){panel.hidden=panel.dataset.panel!==name;});
+      const activeTab=tabs.find(function(tab){return tab.dataset.tab===name;});
+      if(moveFocus&&activeTab)activeTab.focus();
     }
+    tabs.forEach(function(tab,index){
+      tab.addEventListener('click',function(){activateTab(tab.dataset.tab,false);});
+      tab.addEventListener('keydown',function(event){
+        if(!['ArrowLeft','ArrowRight','Home','End'].includes(event.key))return;
+        event.preventDefault();
+        const next=event.key==='Home'?0:event.key==='End'?tabs.length-1:(index+(event.key==='ArrowRight'?1:tabs.length-1))%tabs.length;
+        activateTab(tabs[next].dataset.tab,true);
+      });
+    });
+    function openForm(title){document.getElementById('employeeDialogTitle').textContent=title;errorBox.hidden=true;activateTab('personal',false);dialog.showModal();form.querySelector('input[name="employee_number"]').focus();}
+    function closeForm(){dialog.close();form.reset();editingId=null;activateTab('personal',false);form.querySelector('[name="employee_number"]').disabled=false;save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';}
+    function fillForm(employee){
+      Object.keys(employee).forEach(function(key){const field=form.elements.namedItem(key);if(field)field.value=employee[key]||'';});
+      form.elements.namedItem('department_id').value=employee.department_id||'';
+      form.elements.namedItem('position_id').value=employee.position_id||'';
+      form.elements.namedItem('employment_type_id').value=employee.employment_type_id||'';
+      form.elements.namedItem('manager_id').value=employee.manager_id||'';
+      form.elements.namedItem('role').value=employee.account_role||'EMPLOYEE';updateRolePermissions();
+    }
+    document.getElementById('addEmployee').addEventListener('click',function(){form.reset();editingId=null;form.elements.namedItem('employee_number').disabled=false;form.elements.namedItem('role').disabled=false;document.getElementById('employeeAccountEditNote').hidden=true;updateRolePermissions();save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';openForm('Add employee');});
+    document.getElementById('closeEmployeeDialog').addEventListener('click',closeForm);document.getElementById('cancelEmployeeForm').addEventListener('click',closeForm);
+    editEmployee=async function(id){
+      try{const response=await fetch(endpoint+id+'/',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)throw new Error('Could not load this employee profile.');const data=await response.json();editingId=id;form.reset();fillForm(data.employee);form.elements.namedItem('employee_number').disabled=true;form.elements.namedItem('role').disabled=true;document.getElementById('employeeAccountEditNote').hidden=false;save.innerHTML='<i class="fas fa-save mr-1" aria-hidden="true"></i> Save changes';openForm('Edit employee');}
+      catch(e){window.alert(e.message);}
+    };
+    document.getElementById('employeeRoleSelect').addEventListener('change',updateRolePermissions);
+    form.addEventListener('submit',async function(event){
+      event.preventDefault();errorBox.hidden=true;save.disabled=true;save.textContent='Saving…';
+      const payload={};new FormData(form).forEach(function(value,key){if(key!=='csrfmiddlewaretoken')payload[key]=value;});
+      ['department_id','position_id','employment_type_id','manager_id'].forEach(function(key){payload[key]=payload[key]||null;});
+      try{
+        const response=await fetch(editingId?endpoint+editingId+'/manage/':endpoint,{method:editingId?'PATCH':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRFToken':cookie('csrftoken')},body:JSON.stringify(payload)});
+        const data=await response.json();
+        if(!response.ok){const detail=data.detail;errorBox.textContent=typeof detail==='string'?detail:Object.values(detail||{}).flat().join(' ');errorBox.hidden=false;return;}
+        closeForm();await loadEmployees();
+      }catch(e){errorBox.textContent='We could not save this employee. Check your connection and try again.';errorBox.hidden=false;}
+      finally{save.disabled=false;save.innerHTML=editingId?'<i class="fas fa-save mr-1" aria-hidden="true"></i> Save changes':'<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';}
+    });
   }
   search.addEventListener('input',renderRows);loadEmployees();
 })();
 </script>
-</body>
-</html>
+</body></html>
