@@ -13,6 +13,7 @@ def current_user(request):
 
     return JsonResponse({
         'username': request.user.get_username(),
+        'full_name': request.user.get_full_name().strip() or request.user.get_username(),
         'is_superuser': request.user.is_superuser,
         'is_maintenance_user': request.user.is_superuser or membership.role == membership.Role.SUPER_USER,
         'organization': {
