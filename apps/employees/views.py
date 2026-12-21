@@ -218,8 +218,8 @@ def employee_manage_api(request, employee_id):
             if 'last_name' in values:
                 employee.user.last_name = employee.last_name
             if 'work_email' in values or 'personal_email' in values:
-                employee.user.email = employee.work_email or employee.personal_email or employee.personal_email
-            if any(field in values for field in ('first_name', 'last_name', 'work_email')):
+                employee.user.email = employee.work_email or employee.personal_email
+            if any(field in values for field in ('first_name', 'last_name', 'work_email', 'personal_email')):
                 employee.user.save(update_fields=('first_name', 'last_name', 'email'))
             AuditEvent.objects.create(
                 organization=membership.organization,
