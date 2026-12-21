@@ -269,6 +269,32 @@ class EmployeeManagementApiTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertFalse(Employee.objects.filter(employee_number='EMP-NEW-01').exists())
 
+    def test_hr_can_save_personal_contact_and_employment_details(self):
+        employee_user = get_user_model().objects.create_user(username='complete-profile')
+        employee = Employee.objects.create(employee_number='EMP-COMPLETE-01', user=employee_user, organization=self.org, first_name='Before', last_name='Name')
+        self.client.login(username='hr-manage', password='password')
+        payload = {
+            'birth_date': '1995-04-12',
+            'sex': 'Female',
+            'personal_email': 'complete@example.test',
+            'mobile_number': '+639171234567',
+            'address': 'Quezon City',
+            'emergency_contact_name': 'Alex Reyes',
+            'emergency_contact_phone': '+639181234567',
+            'hire_date': '2026-12-01',
+        }
+        response = self.client.patch(
+            f'/api/employees/{employee.id}/manage/',
+            data=json.dumps(payload),
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200, response.content)
+        employee.refresh_from_db()
+        self.assertEqual(employee.birth_date.isoformat(), '1995-04-12')
+        self.assertEqual(employee.sex, 'Female')
+        self.assertEqual(employee.address, 'Quezon City')
+        self.assertEqual(employee.emergency_contact_name, 'Alex Reyes')
+
     def test_hr_can_update_employee_profile_and_audit_it(self):
         employee_user = get_user_model().objects.create_user(username='update-target')
         employee = Employee.objects.create(employee_number='EMP-UPDATE-01', user=employee_user, organization=self.org, first_name='Before', last_name='Name')
