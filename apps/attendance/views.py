@@ -250,8 +250,12 @@ def clock_action(request):
         else: mode=AttendanceRecord.ClockInMode.SCHEDULED
         stage_started=perf_counter()
         database_metrics={}
-        with connection.execute_wrapper(_clock_database_timer(database_metrics)):
-            record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,defaults={'assignment':assignment,'clock_shift':assignment.shift_template if assignment else None,'clock_in_mode':mode,'time_in':now,'time_out':None,'clock_in_photo':photo,'clock_out_photo':None,'status':AttendanceRecord.Status.PRESENT,'remarks':'' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.'})
+        try:
+            with connection.execute_wrapper(_clock_database_timer(database_metrics)):
+                record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,defaults={'assignment':assignment,'clock_shift':assignment.shift_template if assignment else None,'clock_in_mode':mode,'time_in':now,'time_out':None,'clock_in_photo':photo,'clock_out_photo':None,'status':AttendanceRecord.Status.PRESENT,'remarks':'' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.'})
+        except Exception:
+            logger.exception('Attendance clock-in could not be persisted')
+            return JsonResponse({'detail':'Clock-in could not be saved. No successful attendance confirmation was recorded. Please try again or contact HR.'}, status=503)
         timings['record_write_ms']=round((perf_counter()-stage_started)*1000,1)
         timings['database_sql_ms']=round(database_metrics.get('database_sql_ms',0.0),1)
         timings['database_sql_queries']=database_metrics.get('database_sql_queries',0)
@@ -271,8 +275,12 @@ def clock_action(request):
         timings['validation_ms']=round((perf_counter()-stage_started)*1000,1)
         stage_started=perf_counter()
         database_metrics={}
-        with connection.execute_wrapper(_clock_database_timer(database_metrics)):
-            record.save(update_fields=('time_out','clock_out_photo','updated_at'))
+        try:
+            with connection.execute_wrapper(_clock_database_timer(database_metrics)):
+                record.save(update_fields=('time_out','clock_out_photo','updated_at'))
+        except Exception:
+            logger.exception('Attendance clock-out could not be persisted')
+            return JsonResponse({'detail':'Clock-out could not be saved. Your attendance record remains unchanged. Please try again or contact HR.'}, status=503)
         timings['record_write_ms']=round((perf_counter()-stage_started)*1000,1)
         timings['database_sql_ms']=round(database_metrics.get('database_sql_ms',0.0),1)
         timings['database_sql_queries']=database_metrics.get('database_sql_queries',0)
