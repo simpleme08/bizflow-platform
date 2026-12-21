@@ -8,6 +8,7 @@ from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.text import slugify
 
 from apps.core.models import AuditEvent
 from apps.organization.billing_service import activation_allowed
