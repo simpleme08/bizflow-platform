@@ -35,7 +35,7 @@ try {
 
     $backupDirectory = Join-Path $repoRoot "backups"
     New-Item -ItemType Directory -Force -Path $backupDirectory | Out-Null
-    $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
+    $stamp = Get-Date -Format "yyyyMMdd-HHmmss-fff"
     $backupPath = Join-Path $backupDirectory "db-before-demo-seed-$stamp.sqlite3"
     $backupCode = "import sqlite3,sys; source=sqlite3.connect(sys.argv[1]); target=sqlite3.connect(sys.argv[2]); source.backup(target); target.close(); source.close()"
     & $venvPython -c $backupCode "db.sqlite3" $backupPath
