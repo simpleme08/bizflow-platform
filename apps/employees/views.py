@@ -1,15 +1,19 @@
 import json
+import secrets
 from datetime import datetime
 
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.contrib.auth import get_user_model
+from django.db import IntegrityError, transaction
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
+from django.utils.text import slugify
 
 from apps.core.models import AuditEvent
 from apps.organization.billing_service import activation_allowed
 from apps.organization.context import current_membership
+from apps.organization.models import Department, EmploymentType, OrganizationMembership, Position
 
 from .models import Employee, EmployeeDocument, EmploymentHistory
 
@@ -24,15 +28,22 @@ def _employee_payload(employee, private=False):
         'name': f'{employee.first_name} {employee.last_name}', 'first_name': employee.first_name, 'last_name': employee.last_name,
         'is_active': employee.is_active, 'status': employee.status,
         'department': employee.department.name if employee.department else None,
+        'department_id': str(employee.department_id) if employee.department_id else None,
         'position': employee.position.title if employee.position else None,
+        'position_id': str(employee.position_id) if employee.position_id else None,
         'employment_type': employee.employment_type.name if employee.employment_type else None,
+        'employment_type_id': str(employee.employment_type_id) if employee.employment_type_id else None,
         'manager': {'id': str(employee.manager.id), 'name': f'{employee.manager.first_name} {employee.manager.last_name}'} if employee.manager else None,
+        'manager_id': str(employee.manager_id) if employee.manager_id else None,
         'hire_date': employee.hire_date.isoformat() if employee.hire_date else None,
         'regularization_date': employee.regularization_date.isoformat() if employee.regularization_date else None,
         'separation_date': employee.separation_date.isoformat() if employee.separation_date else None,
         'assignments': [{'shift': a.shift_template.name, 'client': a.client.name if a.client else None, 'site': a.client_site.name if a.client_site else None, 'start_date': a.start_date.isoformat(), 'end_date': a.end_date.isoformat() if a.end_date else None, 'is_primary': a.is_primary} for a in employee.assignments.all()],
     }
     if private:
+        membership = employee.user.organization_memberships.filter(organization=employee.organization, is_active=True).first()
+        data['account_role'] = membership.role if membership else OrganizationMembership.Role.EMPLOYEE
+        data['account_permissions'] = sorted(OrganizationMembership.ROLE_PERMISSIONS.get(data['account_role'], set()))
         data.update({'birth_date': employee.birth_date.isoformat() if employee.birth_date else None, 'sex': employee.sex, 'personal_email': employee.personal_email, 'work_email': employee.work_email, 'mobile_number': employee.mobile_number, 'address': employee.address, 'emergency_contact_name': employee.emergency_contact_name, 'emergency_contact_phone': employee.emergency_contact_phone})
     return data
 
@@ -46,14 +57,230 @@ def _parse_date(value, field):
         raise ValueError(f'{field} must use YYYY-MM-DD format.')
 
 
+def _json_payload(request):
+    try:
+        payload = json.loads(request.body or '{}')
+    except (TypeError, ValueError, json.JSONDecodeError):
+        raise ValueError('Request body must contain valid JSON.')
+    if not isinstance(payload, dict):
+        raise ValueError('Request body must be a JSON object.')
+    return payload
+
+
+def _organization_relation(model, value, organization, field):
+    if value in (None, ''):
+        return None
+    try:
+        return model.objects.get(id=value, organization=organization)
+    except (model.DoesNotExist, ValueError, TypeError):
+        raise ValidationError({field: 'Select a valid record from your organization.'})
+
+
+def _employee_form_values(payload, organization, *, partial=False, employee=None):
+    allowed = {
+        'employee_number', 'first_name', 'last_name', 'work_email', 'personal_email',
+        'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone', 'sex',
+        'birth_date', 'hire_date', 'department_id', 'position_id',
+        'employment_type_id', 'manager_id',
+    }
+    unknown = set(payload) - allowed
+    if unknown:
+        raise ValidationError({'fields': f'Unsupported fields: {", ".join(sorted(unknown))}.'})
+    values = {}
+    text_fields = (
+        'employee_number', 'first_name', 'last_name', 'work_email', 'personal_email',
+        'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone', 'sex',
+    )
+    for field in text_fields:
+        if field in payload or not partial:
+            values[field] = str(payload.get(field, getattr(employee, field, '') if employee else '') or '').strip()
+    for field in ('birth_date', 'hire_date'):
+        if field in payload or not partial:
+            values[field] = _parse_date(payload.get(field), field)
+    if not partial:
+        values['status'] = Employee.Status.ONBOARDING
+    relations = (
+        ('department_id', Department, 'department'),
+        ('position_id', Position, 'position'),
+        ('employment_type_id', EmploymentType, 'employment_type'),
+        ('manager_id', Employee, 'manager'),
+    )
+    for payload_field, model, field in relations:
+        if payload_field in payload or not partial:
+            relation = _organization_relation(model, payload.get(payload_field), organization, field)
+            if model is Employee and relation and employee and relation.id == employee.id:
+                raise ValidationError({'manager': 'An employee cannot be their own manager.'})
+            values[field] = relation
+    return values
+
+
+def _assignable_employee_roles():
+    return {
+        OrganizationMembership.Role.EMPLOYEE,
+        OrganizationMembership.Role.MANAGER,
+        OrganizationMembership.Role.TEAM_LEADER,
+        OrganizationMembership.Role.SME,
+    }
+
+
+def _employee_role_options():
+    labels = dict(OrganizationMembership.Role.choices)
+    return [
+        {
+            'value': role,
+            'label': labels[role],
+            'permissions': sorted(
+                permission.replace('_', ' ').capitalize()
+                for permission in OrganizationMembership.ROLE_PERMISSIONS.get(role, set())
+            ),
+        }
+        for role in sorted(_assignable_employee_roles())
+    ]
+
+
+def _create_employee_account(employee_values, organization, role=OrganizationMembership.Role.EMPLOYEE):
+    User = get_user_model()
+    username_field = User.USERNAME_FIELD
+    username_base = slugify(employee_values['employee_number'])[:120] or 'employee'
+    username = username_base
+    suffix = 1
+    while User.objects.filter(**{username_field: username}).exists():
+        suffix += 1
+        username = f'{username_base[:110]}-{suffix}'
+    email = employee_values.get('work_email') or employee_values.get('personal_email') or ''
+    user = User.objects.create_user(
+        **{username_field: username},
+        email=email,
+        first_name=employee_values['first_name'],
+        last_name=employee_values['last_name'],
+        password=secrets.token_urlsafe(48),
+    )
+    user.is_active = True
+    user.save(update_fields=('is_active',))
+    OrganizationMembership.objects.create(
+        organization=organization,
+        user=user,
+        role=role,
+        is_active=True,
+    )
+    return user
+
+
 def employee_directory(request):
     if not request.user.is_authenticated:
         return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
     membership = _membership_for(request)
     if membership is None or not (membership.has_permission('view_employees') or membership.has_permission('manage_employees')):
         return JsonResponse({'detail': 'No active organization membership found.'}, status=403)
+    if request.method == 'POST':
+        if not membership.has_permission('manage_employees'):
+            return JsonResponse({'detail': 'Permission denied.'}, status=403)
+        try:
+            payload = _json_payload(request)
+            role = str(payload.get('role', OrganizationMembership.Role.EMPLOYEE)).upper()
+            if role not in _assignable_employee_roles():
+                raise ValidationError({'role': 'Select an employee role that your HR account is allowed to assign.'})
+            employee_payload = {key: value for key, value in payload.items() if key != 'role'}
+            values = _employee_form_values(employee_payload, membership.organization)
+            if Employee.objects.filter(employee_number=values['employee_number']).exists():
+                raise ValidationError({'employee_number': 'This employee number is already in use.'})
+            if not values['employee_number'] or not values['first_name'] or not values['last_name']:
+                raise ValidationError('Employee number, first name, and last name are required.')
+            if not values['work_email'] and not values['personal_email']:
+                raise ValidationError({'work_email': 'Provide a work or personal email so the employee can set up account access.'})
+            User = get_user_model()
+            account_email = values['work_email'] or values['personal_email']
+            if User.objects.filter(email__iexact=account_email).exists():
+                raise ValidationError({'work_email': 'An account already uses this email address. Ask an administrator to review the existing account.'})
+            if not activation_allowed(membership.organization):
+                raise ValidationError('Your organization cannot add another active employee under its current plan or subscription.')
+            with transaction.atomic():
+                user = _create_employee_account(values, membership.organization, role=role)
+                employee = Employee(user=user, organization=membership.organization, **values)
+                employee.is_active = employee.status in {Employee.Status.ONBOARDING, Employee.Status.PROBATIONARY, Employee.Status.REGULAR}
+                employee.full_clean()
+                employee.save()
+                AuditEvent.objects.create(
+                    organization=membership.organization,
+                    actor=request.user,
+                    action='EMPLOYEE_CREATED',
+                    entity_type='Employee',
+                    entity_id=str(employee.id),
+                    details={'employee_number': employee.employee_number, 'status': employee.status},
+                )
+            return JsonResponse({'employee': _employee_payload(employee, private=True)}, status=201)
+        except (ValueError, TypeError, ValidationError) as exc:
+            detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
+            return JsonResponse({'detail': detail}, status=400)
+        except IntegrityError:
+            return JsonResponse({'detail': 'The employee could not be created because a unique account or employee number already exists.'}, status=400)
+    if request.method != 'GET':
+        return JsonResponse({'detail': 'Method not allowed.'}, status=405)
     employees = Employee.objects.filter(organization=membership.organization, is_active=True).select_related('department', 'position', 'employment_type', 'manager').prefetch_related('assignments__shift_template', 'assignments__client', 'assignments__client_site')
-    return JsonResponse({'employees': [_employee_payload(employee) for employee in employees]})
+    data = {'employees': [_employee_payload(employee) for employee in employees]}
+    if membership.has_permission('manage_employees'):
+        organization = membership.organization
+        data['options'] = {
+            'departments': list(Department.objects.filter(organization=organization).order_by('name').values('id', 'name')),
+            'positions': list(Position.objects.filter(organization=organization).order_by('title').values('id', 'title')),
+            'employment_types': list(EmploymentType.objects.filter(organization=organization).order_by('name').values('id', 'name')),
+            'managers': [
+                {'id': str(item.id), 'name': f'{item.first_name} {item.last_name}'}
+                for item in Employee.objects.filter(organization=organization, is_active=True).order_by('last_name', 'first_name')
+            ],
+            'roles': _employee_role_options(),
+        }
+    return JsonResponse(data)
+
+
+def employee_manage_api(request, employee_id):
+    if not request.user.is_authenticated:
+        return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
+    membership = _membership_for(request)
+    if membership is None or not membership.has_permission('manage_employees'):
+        return JsonResponse({'detail': 'Permission denied.'}, status=403)
+    if request.method not in {'PATCH', 'PUT'}:
+        return JsonResponse({'detail': 'Method not allowed.'}, status=405)
+    try:
+        payload = _json_payload(request)
+        with transaction.atomic():
+            employee = Employee.objects.select_for_update().filter(id=employee_id, organization=membership.organization).first()
+            if employee is None:
+                return JsonResponse({'detail': 'Employee not found.'}, status=404)
+            values = _employee_form_values(payload, membership.organization, partial=request.method == 'PATCH', employee=employee)
+            if 'work_email' in values or 'personal_email' in values:
+                account_email = values.get('work_email', employee.work_email) or values.get('personal_email', employee.personal_email)
+                if not account_email:
+                    raise ValidationError({'work_email': 'Keep at least one work or personal email so the employee can recover account access.'})
+                User = get_user_model()
+                if User.objects.filter(email__iexact=account_email).exclude(pk=employee.user_id).exists():
+                    raise ValidationError({'work_email': 'An account already uses this email address. Ask an administrator to review the existing account.'})
+            for field, value in values.items():
+                setattr(employee, field, value)
+            employee.full_clean()
+            employee.save()
+            if 'first_name' in values:
+                employee.user.first_name = employee.first_name
+            if 'last_name' in values:
+                employee.user.last_name = employee.last_name
+            if 'work_email' in values or 'personal_email' in values:
+                employee.user.email = employee.work_email or employee.personal_email
+            if any(field in values for field in ('first_name', 'last_name', 'work_email', 'personal_email')):
+                employee.user.save(update_fields=('first_name', 'last_name', 'email'))
+            AuditEvent.objects.create(
+                organization=membership.organization,
+                actor=request.user,
+                action='EMPLOYEE_UPDATED',
+                entity_type='Employee',
+                entity_id=str(employee.id),
+                details={'updated_fields': sorted(values.keys())},
+            )
+        return JsonResponse({'employee': _employee_payload(employee, private=True)})
+    except (ValueError, TypeError, ValidationError) as exc:
+        detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
+        return JsonResponse({'detail': detail}, status=400)
+    except IntegrityError:
+        return JsonResponse({'detail': 'The employee update conflicts with an existing record.'}, status=400)
 
 
 def employee_profile_api(request, employee_id):
@@ -140,4 +367,4 @@ def employee_directory_page(request):
         from apps.accounts.views import workspace_url_for_user
         return redirect(workspace_url_for_user(request.user))
     from apps.accounts.views import workspace_url_for_user
-    return render(request, 'employees/directory.html', {'workspace_url': workspace_url_for_user(request.user)})
+    return render(request, 'employees/directory.html', {'workspace_url': workspace_url_for_user(request.user), 'can_manage_employees': membership.has_permission('manage_employees')})
