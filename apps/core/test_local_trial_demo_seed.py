@@ -73,6 +73,8 @@ class LocalTrialDemoSeedTests(TransactionTestCase):
         )
 
     def test_rolls_back_all_seed_writes_when_a_later_step_fails(self):
+        organization_count = Organization.objects.count()
+        user_count = get_user_model().objects.count()
         with patch(
             "apps.core.management.commands.seed_local_trial_demo.Command._seed_attendance",
             side_effect=RuntimeError("simulated attendance failure"),
@@ -80,12 +82,14 @@ class LocalTrialDemoSeedTests(TransactionTestCase):
             with self.assertRaisesRegex(RuntimeError, "simulated attendance failure"):
                 self.run_seed()
 
-        self.assertFalse(Organization.objects.exists())
-        self.assertFalse(get_user_model().objects.filter(username="demo_hr").exists())
+        self.assertEqual(Organization.objects.count(), organization_count)
+        self.assertEqual(get_user_model().objects.count(), user_count)
 
     def test_refuses_remote_database_before_writing_data(self):
         from django.conf import settings
 
+        organization_count = Organization.objects.count()
+        user_count = get_user_model().objects.count()
         database = settings.DATABASES["default"].copy()
         database["HOST"] = "db.example.com"
         with override_settings(
@@ -95,7 +99,8 @@ class LocalTrialDemoSeedTests(TransactionTestCase):
             with self.assertRaises(CommandError):
                 call_command("seed_local_trial_demo", verbosity=0)
 
-        self.assertFalse(Organization.objects.exists())
+        self.assertEqual(Organization.objects.count(), organization_count)
+        self.assertEqual(get_user_model().objects.count(), user_count)
 
     def test_seeds_expected_payroll_attendance_leave_and_preserves_passwords_on_rerun(self):
         User = get_user_model()
