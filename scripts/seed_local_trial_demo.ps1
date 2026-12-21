@@ -17,6 +17,8 @@ try {
     # Force the same local-only configuration as setup_local.ps1/run_local.ps1.
     # The command also refuses production mode and remote database hosts.
     $env:DJANGO_ENV = "development"
+    # Local demo accounts use the password configured in .env for predictable sign-in.
+    $env:BIZFLOW_DEMO_RESET_PASSWORDS = "True"
     $env:DJANGO_DEBUG = "True"
     $env:DJANGO_ALLOWED_HOSTS = "127.0.0.1,localhost"
     $env:DJANGO_CSRF_TRUSTED_ORIGINS = ""
