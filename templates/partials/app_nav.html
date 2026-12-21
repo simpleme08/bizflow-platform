@@ -51,7 +51,8 @@
         <a href="/billing/" data-permission="manage_organization" {% if active_page == "billing" %}aria-current="page" class="active"{% endif %}>Billing</a>
       </div>
     </details>
-  </nav></header>
+  </nav>
+</header>
 <script>
 (function () {
   const userLabel = document.getElementById('user');
@@ -79,6 +80,7 @@
     .catch(function () {
       userLabel.textContent = 'Account';
       document.querySelectorAll('[data-permission]').forEach(function (link) { link.hidden = true; });
+      document.querySelectorAll('.biz-nav-more').forEach(function (group) { group.hidden = true; });
     });
 })();
 </script>
