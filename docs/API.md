@@ -120,7 +120,7 @@ Billing webhooks are provider-to-server calls and must be signature-verified bef
 ## Health and readiness
 
 - `GET /health/` returns process availability.
-- `GET /ready/` checks database connectivity and returns HTTP 503 when the database is unavailable.
+- `GET /ready/` checks database and shared-cache connectivity and returns HTTP 503 when either dependency is unavailable.
 
 ## Error handling and security expectations
 
