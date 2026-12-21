@@ -34,6 +34,7 @@ The product is designed around organizations with roughly 10–200 employees, es
 | Reports | Organization-scoped attendance, leave and payroll reporting |
 | Onboarding | Workflows, templates and employee tasks |
 | Talent | Recruiting, performance, benefits and offboarding |
+| Learning & Development | Tenant-scoped course catalogue, sessions, employee self-enrolment, manager nominations, waitlists, completion, competencies and certificate metadata |
 | Operations | Policies/documents, acknowledgements, announcements, approvals, profile changes, compensation, projects/timesheets and connector metadata |
 
 ## Commercial model
