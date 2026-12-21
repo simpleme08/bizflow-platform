@@ -1,5 +1,5 @@
 import json
-from datetime import datetime
+from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 
 from django.core.exceptions import ValidationError
@@ -59,11 +59,20 @@ def training_api(request):
         if not can_manage:
             sessions = sessions.filter(course__status=TrainingCourse.Status.PUBLISHED, status=TrainingSession.Status.SCHEDULED)
         employee = _employee_for_user(request.user, org)
-        enrollments = TrainingEnrollment.objects.filter(session__course__organization=org).select_related('session', 'session__course', 'employee') if can_manage else TrainingEnrollment.objects.filter(employee=employee).select_related('session', 'session__course') if employee else TrainingEnrollment.objects.none()
+        direct_reports = (
+            Employee.objects.filter(organization=org, manager=employee, is_active=True).order_by('last_name', 'first_name')
+            if employee and membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEADER)
+            else Employee.objects.none()
+        )
+        enrollments = TrainingEnrollment.objects.filter(session__course__organization=org).select_related('session', 'session__course', 'employee').prefetch_related('certificate') if can_manage else TrainingEnrollment.objects.filter(employee=employee).select_related('session', 'session__course').prefetch_related('certificate') if employee else TrainingEnrollment.objects.none()
         competency_awards = EmployeeCompetency.objects.filter(employee__organization=org).select_related('employee', 'competency', 'verified_by') if can_manage else EmployeeCompetency.objects.filter(employee=employee).select_related('competency', 'verified_by') if employee else EmployeeCompetency.objects.none()
         return JsonResponse({
             'permissions': {'manage': can_manage, 'nominate': membership.has_permission('nominate_training'), 'self_enroll': membership.has_permission('view_self_training')},
-            'courses': [{'id': str(c.id), 'title': c.title, 'category': c.category, 'description': c.description, 'duration_minutes': c.duration_minutes, 'mandatory': c.mandatory, 'status': c.status, 'competencies': list(c.competencies.values_list('name', flat=True))} for c in courses],
+            'direct_reports': [
+                {'id': str(e.id), 'employee_number': e.employee_number, 'name': f'{e.first_name} {e.last_name}'.strip()}
+                for e in direct_reports
+            ],
+            'courses': [{'id': str(c.id), 'title': c.title, 'category': c.category, 'description': c.description, 'duration_minutes': c.duration_minutes, 'mandatory': c.mandatory, 'status': c.status, 'competencies': list(c.competencies.values_list('name', flat=True)), 'instructor': c.instructor.get_username() if c.instructor_id else None} for c in courses],
             'sessions': [{'id': str(s.id), 'course_id': str(s.course_id), 'course': s.course.title, 'starts_at': s.starts_at.isoformat(), 'ends_at': s.ends_at.isoformat(), 'capacity': s.capacity, 'enrolled': s.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count(), 'location': s.location, 'delivery_mode': s.delivery_mode, 'status': s.status} for s in sessions],
             'competencies': [{'id': str(c.id), 'name': c.name, 'description': c.description} for c in TrainingCompetency.objects.filter(organization=org)],
             'competency_awards': [{'employee': str(a.employee) if can_manage else None, 'competency': a.competency.name, 'proficiency': a.get_proficiency_display(), 'verified_at': a.verified_at.isoformat() if a.verified_at else None, 'verified_by': a.verified_by.get_username() if a.verified_by and can_manage else None} for a in competency_awards],
@@ -81,7 +90,7 @@ def training_api(request):
                 organization=org, title=payload['title'].strip(), category=payload.get('category', '').strip(),
                 description=payload.get('description', ''), learning_objectives=payload.get('learning_objectives', ''),
                 duration_minutes=int(payload.get('duration_minutes', 60)), mandatory=bool(payload.get('mandatory', False)), certificate_valid_days=int(payload['certificate_valid_days']) if payload.get('certificate_valid_days') not in (None, '') else None,
-                status=payload.get('status', TrainingCourse.Status.DRAFT), created_by=request.user,
+                status=payload.get('status', TrainingCourse.Status.DRAFT), instructor=request.user, created_by=request.user,
             )
             item.full_clean()
             with transaction.atomic():
@@ -136,7 +145,7 @@ def training_api(request):
                 except Employee.DoesNotExist:
                     manager_profile = None
                 if membership.role in (OrganizationMembership.Role.MANAGER, OrganizationMembership.Role.TEAM_LEADER):
-                    if manager_profile is None or employee.manager_id != manager_profile.id:
+                    if manager_profile is None or not manager_profile.is_active or manager_profile.organization_id != org.id or employee.manager_id != manager_profile.id:
                         return JsonResponse({'detail': 'You may nominate only your direct reports.'}, status=403)
             else:
                 if not membership.has_permission('view_self_training'):
@@ -255,7 +264,7 @@ def training_api(request):
                         award.source_enrollment = item
                         award.save(update_fields=('proficiency', 'verified_by', 'verified_at', 'source_enrollment', 'updated_at'))
                 certificate_number = f'BF-{item.id.hex[:20].upper()}'
-                expires_at = timezone.now() + timezone.timedelta(days=item.session.course.certificate_valid_days) if item.session.course.certificate_valid_days else None
+                expires_at = timezone.now() + timedelta(days=item.session.course.certificate_valid_days) if item.session.course.certificate_valid_days else None
                 certificate = TrainingCertificate(enrollment=item, certificate_number=certificate_number, issued_at=timezone.now(), expires_at=expires_at)
                 certificate.full_clean()
                 certificate.save()
