@@ -41,7 +41,9 @@ try {
         New-Item -ItemType Directory -Force -Path $backupDirectory | Out-Null
         $stamp = Get-Date -Format "yyyyMMdd-HHmmss"
         $backupPath = Join-Path $backupDirectory "db-$stamp.sqlite3"
-        Copy-Item "db.sqlite3" $backupPath
+        $backupCode = "import sqlite3,sys; source=sqlite3.connect(sys.argv[1]); target=sqlite3.connect(sys.argv[2]); source.backup(target); target.close(); source.close()"
+        & $venvPython -c $backupCode "db.sqlite3" $backupPath
+        if ($LASTEXITCODE -ne 0) { throw "Could not create a consistent SQLite backup. Migrations were not started." }
         Write-Host "Existing SQLite database backed up to: $backupPath" -ForegroundColor Yellow
     } else {
         Write-Host "No existing SQLite database found. A new local database will be created."
