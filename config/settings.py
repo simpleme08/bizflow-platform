@@ -12,7 +12,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 env = AutoConfig(search_path=BASE_DIR)
 
 DJANGO_ENVIRONMENT = env('DJANGO_ENV', '').strip()
-if env('RENDER_EXTERNAL_URL') and not DJANGO_ENVIRONMENT:
+if env('RENDER_EXTERNAL_URL', '') and not DJANGO_ENVIRONMENT:
     raise RuntimeError('DJANGO_ENV must be explicitly set to staging or production on Render-hosted services')
 ENVIRONMENT = (DJANGO_ENVIRONMENT or 'development').lower()
 IS_SECURE_ENVIRONMENT = ENVIRONMENT in SECURE_ENVIRONMENTS
