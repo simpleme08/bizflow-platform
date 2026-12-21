@@ -702,3 +702,42 @@ body.clock-page .camera-button{background:#eaf6ff!important;border-color:#b9def4
 @media(max-width:620px){.biz-mobile-nav .biz-nav-more-menu{grid-template-columns:1fr 1fr}}
 
 .biz-mobile-nav .biz-nav-more[hidden]{display:none!important}
+
+
+/* Learning & Development workspace — uses the shared BizFlow blue/neutral system. */
+.training-page .training-hero{display:flex;align-items:flex-end;justify-content:space-between;gap:1.5rem;margin-bottom:1.25rem}
+.training-page .training-hero h1{margin:.25rem 0 .5rem!important;font-size:clamp(1.8rem,3vw,2.5rem)!important;letter-spacing:-.05em!important}
+.training-page .training-hero p:not(.eyebrow){max-width:62ch;margin:0;color:var(--biz-muted);line-height:1.55}
+.training-access{display:inline-flex;align-items:center;flex:0 0 auto;padding:.5rem .75rem;border:1px solid #b9d8ec;border-radius:999px;background:var(--biz-accent-soft);color:var(--biz-accent-strong);font-size:.68rem;font-weight:850}
+.training-message{margin:0 0 1rem;padding:.8rem 1rem;border:1px solid #b9d8ec;border-radius:10px;background:var(--biz-accent-soft);color:#126dbb}
+.training-message.is-error{border-color:#fecdd3;background:var(--biz-danger-soft);color:#9f1239}
+.training-admin .panel-heading,.training-section .panel-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem;padding:1rem 1.25rem;border-bottom:1px solid var(--biz-line);background:#fff}
+.training-admin .panel-heading h2,.training-section .panel-heading h2{margin:0 0 .2rem!important;font-size:1rem!important}
+.training-admin .panel-heading p,.training-section .panel-heading p{margin:0;color:var(--biz-muted);font-size:.72rem;line-height:1.45}
+.training-admin-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem;padding:1rem}
+.training-form{display:grid;align-content:start;gap:.6rem;min-width:0;padding:1rem;border:1px solid var(--biz-line);border-radius:12px;background:#f9fbfd}
+.training-form h3{margin:0 0 .2rem!important;font-size:.88rem!important}
+.training-form label,.training-nomination label{color:var(--biz-ink-2);font-size:.7rem;font-weight:800}
+.training-form input,.training-form select,.training-form textarea,.training-nomination select{width:100%;min-width:0;padding:.55rem .65rem;border:1px solid #cbd8e4;border-radius:8px;background:#fff;color:var(--biz-ink);font-size:.75rem}
+.training-form textarea{resize:vertical}
+.training-form small{color:var(--biz-muted);font-size:.65rem}
+.training-form-row{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.65rem}
+.training-form-row>div{display:grid;gap:.6rem;min-width:0}
+.training-check{display:flex;align-items:center;gap:.5rem}
+.training-check input{width:auto;margin:0}
+.training-form button{justify-self:start;margin-top:.25rem}
+.training-section{margin-top:1rem}
+.training-section .table-responsive{width:100%;overflow-x:auto}
+.training-nomination{display:flex;align-items:center;gap:.75rem;padding:.75rem 1rem;border-bottom:1px solid var(--biz-line);background:#f8fbfd}
+.training-nomination label{flex:0 0 auto}
+.training-nomination select{max-width:420px}
+.training-table{width:100%;border-collapse:collapse;background:#fff;font-size:.72rem}
+.training-table th,.training-table td{padding:.7rem .8rem;border-bottom:1px solid var(--biz-line);text-align:left;vertical-align:middle}
+.training-table th{background:#eef4f8;color:#344d67;font-size:.64rem;font-weight:850;white-space:nowrap}
+.training-table tbody tr:hover{background:#f8fbfd}
+.training-table td:last-child{min-width:170px}
+.training-table td:last-child .btn{margin:.12rem .25rem .12rem 0;white-space:nowrap}
+.training-empty{margin:0;padding:1.25rem 1rem;color:var(--biz-muted);font-size:.75rem}
+@media(max-width:1024px){.training-admin-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.training-page .training-hero{display:block}.training-access{margin-top:.9rem}.training-admin-grid{grid-template-columns:1fr}.training-nomination{align-items:stretch;flex-direction:column}.training-nomination select{max-width:none}.training-form-row{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.training-table tbody tr{transition:none}}
