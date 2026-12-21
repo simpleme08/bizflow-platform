@@ -242,7 +242,7 @@ class EmployeeManagementApiTests(TestCase):
 
     def test_manager_cannot_create_or_edit_employee(self):
         self.client.login(username='manager-manage', password='password')
-        create = self.client.post('/api/employees/', data=__import__('json').dumps(self.payload), content_type='application/json')
+        create = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
         self.assertEqual(create.status_code, 403)
         employee_user = get_user_model().objects.create_user(username='existing-employee')
         employee = Employee.objects.create(employee_number='EMP-EXIST-01', user=employee_user, organization=self.org, first_name='Existing', last_name='Person')
@@ -298,6 +298,7 @@ class EmployeeManagementApiTests(TestCase):
 
     @patch('apps.employees.views.AuditEvent.objects.create', side_effect=RuntimeError('audit unavailable'))
     def test_employee_creation_rolls_back_when_audit_write_fails(self, _audit_create):
+        self.client.raise_request_exception = False
         self.client.login(username='hr-manage', password='password')
         response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
         self.assertEqual(response.status_code, 500)
