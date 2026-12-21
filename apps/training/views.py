@@ -43,6 +43,21 @@ def _text(payload, field, required=False):
     return value
 
 
+def _lock_enrollment_and_session(enrollment_id, organization):
+    session_id = TrainingEnrollment.objects.filter(
+        id=enrollment_id, session__course__organization=organization
+    ).values_list('session_id', flat=True).first()
+    if session_id is None:
+        raise TrainingEnrollment.DoesNotExist
+    session = TrainingSession.objects.select_for_update().select_related('course').get(
+        id=session_id, course__organization=organization
+    )
+    enrollment = TrainingEnrollment.objects.select_for_update().select_related(
+        'employee', 'session__course'
+    ).get(id=enrollment_id, session_id=session_id, session__course__organization=organization)
+    return session, enrollment
+
+
 def training_page(request):
     membership, error = _access(request)
     if error:
@@ -206,8 +221,11 @@ def training_api(request):
             if not membership.has_permission('manage_training'):
                 return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
             with transaction.atomic():
-                item = TrainingEnrollment.objects.select_for_update().select_related('session').get(id=payload['enrollment_id'], session__course__organization=org, status=TrainingEnrollment.Status.NOMINATED)
-                session = TrainingSession.objects.select_for_update().get(id=item.session_id)
+                session, item = _lock_enrollment_and_session(payload['enrollment_id'], org)
+                if item.status != TrainingEnrollment.Status.NOMINATED:
+                    return JsonResponse({'detail': 'This nomination is no longer pending.'}, status=409)
+                if session.status != TrainingSession.Status.SCHEDULED or session.course.status != TrainingCourse.Status.PUBLISHED:
+                    return JsonResponse({'detail': 'Only scheduled sessions for published courses can be approved.'}, status=409)
                 occupied = session.enrollments.filter(status__in=[TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.COMPLETED]).count()
                 item.status = TrainingEnrollment.Status.WAITLISTED if session.capacity and occupied >= session.capacity else TrainingEnrollment.Status.ENROLLED
                 item.enrolled_at = timezone.now() if item.status == TrainingEnrollment.Status.ENROLLED else None
@@ -217,12 +235,11 @@ def training_api(request):
 
         if kind == 'cancel':
             with transaction.atomic():
-                item = TrainingEnrollment.objects.select_for_update().select_related('session', 'employee').get(id=payload['enrollment_id'], session__course__organization=org)
+                session, item = _lock_enrollment_and_session(payload['enrollment_id'], org)
                 if not membership.has_permission('manage_training') and (not membership.has_permission('view_self_training') or item.employee.user_id != request.user.id):
                     return JsonResponse({'detail': 'You may cancel only your own enrollment.'}, status=403)
                 if item.status not in (TrainingEnrollment.Status.ENROLLED, TrainingEnrollment.Status.WAITLISTED, TrainingEnrollment.Status.NOMINATED):
                     return JsonResponse({'detail': 'This enrollment cannot be cancelled.'}, status=409)
-                session = TrainingSession.objects.select_for_update().get(id=item.session_id)
                 was_enrolled = item.status == TrainingEnrollment.Status.ENROLLED
                 item.status = TrainingEnrollment.Status.CANCELLED
                 item.save(update_fields=('status', 'updated_at'))
@@ -261,13 +278,13 @@ def training_api(request):
             if not membership.has_permission('manage_training'):
                 return JsonResponse({'detail': 'Training administrator access required.'}, status=403)
             with transaction.atomic():
-                item = TrainingEnrollment.objects.select_for_update().select_related('session__course', 'employee').get(
-                    id=payload['enrollment_id'], session__course__organization=org,
-                )
+                session, item = _lock_enrollment_and_session(payload['enrollment_id'], org)
                 if item.status != TrainingEnrollment.Status.ENROLLED:
                     return JsonResponse({'detail': 'Only active enrollments can be completed.'}, status=409)
-                if item.session.status != TrainingSession.Status.COMPLETED and item.session.delivery_mode != 'SELF_PACED':
-                    return JsonResponse({'detail': 'Complete the scheduled session before recording employee completion.'}, status=409)
+                if session.status == TrainingSession.Status.CANCELLED or (
+                    session.status != TrainingSession.Status.COMPLETED and session.delivery_mode != 'SELF_PACED'
+                ):
+                    return JsonResponse({'detail': 'Complete a non-cancelled session before recording employee completion.'}, status=409)
                 item.status = TrainingEnrollment.Status.COMPLETED
                 item.completed_at = timezone.now()
                 item.attendance_minutes = int(payload.get('attendance_minutes', item.session.course.duration_minutes))
@@ -292,7 +309,7 @@ def training_api(request):
                         award.source_enrollment = item
                         award.save(update_fields=('proficiency', 'verified_by', 'verified_at', 'source_enrollment', 'updated_at'))
                 certificate_number = f'BF-{item.id.hex[:20].upper()}'
-                expires_at = timezone.now() + timedelta(days=item.session.course.certificate_valid_days) if item.session.course.certificate_valid_days else None
+                expires_at = timezone.now() + timedelta(days=session.course.certificate_valid_days) if session.course.certificate_valid_days else None
                 certificate = TrainingCertificate(enrollment=item, certificate_number=certificate_number, issued_at=timezone.now(), expires_at=expires_at)
                 certificate.full_clean()
                 certificate.save()
