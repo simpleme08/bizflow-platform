@@ -8,7 +8,7 @@ from apps.attendance.models import AttendanceRecord
 from apps.leave.models import LeaveApplication
 from apps.workforce.scheduling import resolve_schedule
 
-from .models import PayrollHoliday, PayrollRecord, PayrollWageRate
+from .models import PayrollHoliday, PayrollPeriod, PayrollRecord, PayrollWageRate
 
 ZERO = Decimal('0.00')
 
