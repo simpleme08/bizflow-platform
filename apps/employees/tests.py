@@ -83,8 +83,9 @@ class EmployeeLifecycleTests(TestCase):
         self.org = Organization.objects.create(name='Acme', slug='acme')
         OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
         employee_user = User.objects.create_user(username='employee', password='password')
-        self.employee_membership = OrganizationMembership.objects.create(
-            organization=self.org, user=employee_user, role=OrganizationMembership.Role.EMPLOYEE
+        self.employee_membership, _ = OrganizationMembership.objects.get_or_create(
+            organization=self.org, user=employee_user,
+            defaults={'role': OrganizationMembership.Role.EMPLOYEE},
         )
         self.employee = Employee.objects.create(employee_number='EMP-2', user=employee_user, organization=self.org, first_name='Ana', last_name='Santos')
 
@@ -95,7 +96,8 @@ class EmployeeLifecycleTests(TestCase):
         self.employee.refresh_from_db()
         self.assertEqual(self.employee.status, Employee.Status.REGULAR)
         self.assertEqual(str(self.employee.regularization_date), '2026-09-01')
-        self.assertEqual(EmploymentHistory.objects.filter(employee=self.employee, status='REGULAR').count(), 1)        self.assertTrue(self.employee_membership.is_active)
+        self.assertEqual(EmploymentHistory.objects.filter(employee=self.employee, status='REGULAR').count(), 1)
+        self.assertTrue(self.employee_membership.is_active)
 
     def test_suspension_disables_only_the_employee_organization_membership(self):
         other_org = Organization.objects.create(name='Other', slug='other-org')
