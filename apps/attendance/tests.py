@@ -761,7 +761,7 @@ class ClockGeofenceValidationTests(TestCase):
             with self.subTest(latitude=latitude, longitude=longitude):
                 valid, error = self.validate(latitude, longitude)
                 self.assertFalse(valid)
-                self.assertIn('valid coordinates', error.lower())
+                self.assertIn('valid latitude and longitude coordinates', error.lower())
 
     def test_non_finite_coordinates_are_rejected_without_server_error(self):
         for latitude, longitude in (
@@ -772,7 +772,7 @@ class ClockGeofenceValidationTests(TestCase):
             with self.subTest(latitude=latitude, longitude=longitude):
                 valid, error = self.validate(latitude, longitude)
                 self.assertFalse(valid)
-                self.assertIn('valid coordinates', error.lower())
+                self.assertIn('valid latitude and longitude coordinates', error.lower())
 
     def test_valid_antipodal_coordinates_are_rejected_as_outside_not_as_a_server_error(self):
         valid, error = self.validate('-14.599500', '-59.015800')
