@@ -7,13 +7,33 @@ from django.utils.dateparse import parse_datetime
 
 from .models import AuditEvent
 from apps.organization.context import current_membership
+from apps.organization.models import OrganizationMembership
+from apps.organization.models import OrganizationMembership
 
 
+AUDIT_READER_ROLES = {
+    OrganizationMembership.Role.OWNER,
+    OrganizationMembership.Role.SUPER_USER,
+    OrganizationMembership.Role.CEO,
+    OrganizationMembership.Role.HR,
+    OrganizationMembership.Role.ADMIN,
+}
+
+
+def _can_view_audit(membership):
+    return (
+        membership is not None
+        and membership.role in AUDIT_READER_ROLES
+        and membership.has_permission('view_reports')
+    )
+
+
+@require_GET
 def audit_api(request):
     if not request.user.is_authenticated:
         return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
     membership = current_membership(request)
-    if membership is None or not membership.has_permission('view_reports'):
+    if not _can_view_audit(membership):
         return JsonResponse({'detail': 'Audit access required.'}, status=403)
 
     events = AuditEvent.objects.filter(organization=membership.organization).select_related('actor')
