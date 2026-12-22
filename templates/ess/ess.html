@@ -28,7 +28,7 @@ body{background:transparent!important}
 #bizflow-ess .ess-detail span{display:block!important;color:#687d75!important;font-size:10px!important;font-weight:800!important;letter-spacing:.08em;text-transform:uppercase}
 #bizflow-ess .ess-detail strong{display:block;margin-top:6px;color:#29483f!important;font-size:13px!important;font-weight:750;overflow-wrap:anywhere}
 #bizflow-ess .ess-detail .ess-status{display:inline-block!important;margin-top:0!important;color:#176b45!important;background:#e8f6ef!important}
-#bizflow-ess .ess-stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:16px 0 0}
+#bizflow-ess .ess-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px;margin:16px 0 0}
 #bizflow-ess .ess-stat{display:flex;align-items:center;gap:14px;min-height:104px;padding:18px!important}
 #bizflow-ess .ess-stat-icon{width:44px;height:44px;flex:0 0 44px;display:grid;place-items:center;border-radius:13px;background:#e5f5ef;color:#167c68;font-size:17px}
 #bizflow-ess .ess-stat:nth-child(2) .ess-stat-icon{background:#fff6e5;color:#9b6a20}
@@ -108,7 +108,6 @@ body{background:transparent!important}
   <article class="ess-card ess-stat"><div class="ess-stat-icon"><i class="fas fa-calendar-check"></i></div><div><div class="ess-stat-label">Days present</div><strong class="ess-stat-value" id="presentCount">—</strong><div class="ess-stat-note">Recorded attendance</div></div></article>
   <article class="ess-card ess-stat"><div class="ess-stat-icon"><i class="fas fa-clock"></i></div><div><div class="ess-stat-label">Late records</div><strong class="ess-stat-value" id="lateCount">—</strong><div class="ess-stat-note">Days with late time-in</div></div></article>
   <article class="ess-card ess-stat"><div class="ess-stat-icon"><i class="fas fa-envelope-open-text"></i></div><div><div class="ess-stat-label">Pending leave</div><strong class="ess-stat-value" id="pendingLeave">—</strong><div class="ess-stat-note">Awaiting a decision</div></div></article>
-  <article class="ess-card ess-stat"><div class="ess-stat-icon"><i class="fas fa-wallet"></i></div><div><div class="ess-stat-label">Latest net pay</div><strong class="ess-stat-value" id="latestPay">PHP 0.00</strong><div class="ess-stat-note">Most recent payroll record</div></div></article>
  </section>
 
  <section class="ess-columns" aria-label="Attendance and leave overview">
@@ -164,7 +163,7 @@ body{background:transparent!important}
   $('presentCount').textContent=a.filter(x=>x.status==='PRESENT').length;
   $('lateCount').textContent=a.filter(x=>Number(x.late_minutes)>0).length;
   $('pendingLeave').textContent=l.filter(x=>x.status==='PENDING').length;
-  $('latestPay').textContent=money(p[0]?.net_pay);
+  
   $('lateMinutes').textContent=a.reduce((n,x)=>n+Number(x.late_minutes||0),0);
   $('undertime').textContent=a.reduce((n,x)=>n+Number(x.undertime_minutes||0),0);
   $('overtime').textContent=a.reduce((n,x)=>n+Number(x.overtime_minutes||0),0);
