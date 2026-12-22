@@ -152,6 +152,8 @@ def mark_payroll_paid(request, record_id):
         except PayrollRecord.DoesNotExist:
             return JsonResponse({'detail': 'Payroll record was not found.'}, status=404)
         period = PayrollPeriod.objects.select_for_update().get(pk=record.payroll_period_id)
+        if period.status != PayrollPeriod.Status.APPROVED:
+            return JsonResponse({'detail': 'The entire payroll period must be approved before any record can be paid.'}, status=409)
         if period.approved_by_id == request.user.id or period.processed_by_id == request.user.id:
             return JsonResponse({'detail': 'Payment must be performed by a different authority from payroll processing and approval.'}, status=409)
         if record.status != PayrollRecord.Status.APPROVED:
