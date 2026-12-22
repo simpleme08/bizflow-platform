@@ -295,7 +295,9 @@ def clock_action(request):
                     record.full_clean()
                     record.save(update_fields=('time_out','clock_out_photo','updated_at'))
                     saved_photo_name=record.clock_out_photo.name
+                    calculation_started=perf_counter()
                     AttendanceCalculator.update_record(record)
+                    timings['calculation_ms']=round((perf_counter()-calculation_started)*1000,1)
                     audit_started=perf_counter()
                     record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_out',entity=record,details={'photo_required':True})
                     timings['audit_ms']=round((perf_counter()-audit_started)*1000,1)
