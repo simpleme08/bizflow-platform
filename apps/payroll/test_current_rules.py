@@ -64,6 +64,32 @@ class StatutoryRuleRegressionTests(TestCase):
         result = PayrollCalculator.preflight(period, self.org)
         self.assertTrue(any('effective regional wage rate' in error for error in result['errors']))
 
+    def test_second_semi_monthly_period_blocks_until_prior_period_is_approved(self):
+        prior = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='September 1-15',
+            start_date=date(2026, 9, 1),
+            end_date=date(2026, 9, 15),
+            status=PayrollPeriod.Status.CALCULATED,
+        )
+        current = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='September 16-30',
+            start_date=date(2026, 9, 16),
+            end_date=date(2026, 9, 30),
+            status=PayrollPeriod.Status.OPEN,
+        )
+
+        preflight = PayrollCalculator.preflight(current, self.org)
+
+        self.assertFalse(preflight['ok'])
+        self.assertTrue(any('September 1-15' in error and 'approved or paid' in error for error in preflight['errors']))
+        with self.assertRaisesRegex(ValueError, 'prior semi-monthly payroll period'):
+            PayrollCalculator.process_period(current, self.org)
+        self.assertFalse(PayrollRecord.objects.filter(payroll_period=current).exists())
+        current.refresh_from_db()
+        self.assertEqual(current.status, PayrollPeriod.Status.OPEN)
+
     def test_unpaid_leave_is_prorated_to_the_dates_in_each_payroll_period(self):
         leave_type = LeaveType.objects.create(name='Cross-period unpaid', code='CROSS-UL', annual_credits=Decimal('0.00'), is_paid=False)
         LeaveApplication.objects.create(
