@@ -1,6 +1,6 @@
 import csv
 from calendar import monthrange
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 from io import StringIO
 
@@ -148,6 +148,19 @@ def payroll_remittance_export(request, period_id, export_type):
         start_date__year=period_month_start.year,
         start_date__month=period_month_start.month,
     )
+    expected_start = period_month_start
+    for monthly_period in monthly_periods.order_by('start_date', 'end_date'):
+        if monthly_period.start_date != expected_start or monthly_period.end_date > month_end:
+            return JsonResponse(
+                {'detail': 'BIR 1601-C export requires payroll periods to cover the complete calendar month without gaps or overlaps.'},
+                status=409,
+            )
+        expected_start = monthly_period.end_date + timedelta(days=1)
+    if expected_start != month_end + timedelta(days=1):
+        return JsonResponse(
+            {'detail': 'BIR 1601-C export requires payroll periods to cover the complete calendar month without gaps or overlaps.'},
+            status=409,
+        )
     if monthly_periods.exclude(
         status__in=(PayrollPeriod.Status.APPROVED, PayrollPeriod.Status.PAID)
     ).exists():
