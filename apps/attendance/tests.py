@@ -1,4 +1,5 @@
 from datetime import date, datetime, time, timedelta
+import json
 from io import BytesIO
 
 from django.contrib.auth import get_user_model
@@ -494,3 +495,96 @@ class ClockPhotoUploadValidationTests(TestCase):
         uploaded = SimpleUploadedFile('clock.png', b'<script>alert(1)</script>', content_type='image/png')
         with self.assertRaisesMessage(ValueError, 'not a valid image'):
             _validate_clock_photo(uploaded)
+
+
+class ManualAttendanceWriteAtomicityTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.hr = User.objects.create_user(username='manual-attendance-hr', password='clock-password')
+        self.organization = Organization.objects.create(
+            name='Manual Attendance Org',
+            slug='manual-attendance-org',
+        )
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.hr,
+            role=OrganizationMembership.Role.HR,
+            is_active=True,
+        )
+        employee_user = User.objects.create_user(username='manual-attendance-employee')
+        self.employee = Employee.objects.create(
+            employee_number='MAN-001',
+            user=employee_user,
+            organization=self.organization,
+            first_name='Manual',
+            last_name='Employee',
+        )
+        shift = ShiftTemplate.objects.create(
+            name='Manual Day Shift',
+            start_time=time(8),
+            end_time=time(17),
+        )
+        self.assignment = EmployeeAssignment.objects.create(
+            employee=self.employee,
+            shift_template=shift,
+            start_date=date(2026, 1, 1),
+            is_primary=True,
+        )
+        self.client.force_login(self.hr)
+        self.attendance_date = timezone.localdate()
+
+    def payload(self, start=time(8), end=time(17)):
+        return {
+            'employee_id': str(self.employee.id),
+            'attendance_date': self.attendance_date.isoformat(),
+            'segment_number': 1,
+            'time_in': timezone.make_aware(datetime.combine(self.attendance_date, start)).isoformat(),
+            'time_out': timezone.make_aware(datetime.combine(self.attendance_date, end)).isoformat(),
+            'status': AttendanceRecord.Status.PRESENT,
+            'remarks': 'HR correction',
+        }
+
+    @patch('apps.attendance.views.record_audit', side_effect=RuntimeError('audit store unavailable'))
+    def test_manual_attendance_creation_rolls_back_when_audit_fails(self, _audit):
+        client = Client(raise_request_exception=False)
+        client.force_login(self.hr)
+
+        response = client.post(
+            '/api/attendance/',
+            data=json.dumps(self.payload()),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(AttendanceRecord.objects.filter(
+            employee=self.employee,
+            attendance_date=self.attendance_date,
+            segment_number=1,
+        ).exists())
+
+    @patch('apps.attendance.views.record_audit', side_effect=RuntimeError('audit store unavailable'))
+    def test_manual_attendance_update_rolls_back_when_audit_fails(self, _audit):
+        original_in = timezone.make_aware(datetime.combine(self.attendance_date, time(8)))
+        original_out = timezone.make_aware(datetime.combine(self.attendance_date, time(17)))
+        record = AttendanceRecord.objects.create(
+            employee=self.employee,
+            assignment=self.assignment,
+            attendance_date=self.attendance_date,
+            time_in=original_in,
+            time_out=original_out,
+            status=AttendanceRecord.Status.PRESENT,
+        )
+        client = Client(raise_request_exception=False)
+        client.force_login(self.hr)
+
+        response = client.post(
+            '/api/attendance/',
+            data=json.dumps(self.payload(start=time(9), end=time(18))),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 500)
+        record.refresh_from_db()
+        self.assertEqual(record.time_in, original_in)
+        self.assertEqual(record.time_out, original_out)
+
