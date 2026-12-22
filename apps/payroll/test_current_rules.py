@@ -90,6 +90,38 @@ class StatutoryRuleRegressionTests(TestCase):
         current.refresh_from_db()
         self.assertEqual(current.status, PayrollPeriod.Status.OPEN)
 
+    def test_second_semi_monthly_period_uses_only_remaining_statutory_contributions_after_approval(self):
+        prior = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='October 1-15',
+            start_date=date(2026, 10, 1),
+            end_date=date(2026, 10, 15),
+            status=PayrollPeriod.Status.APPROVED,
+        )
+        PayrollRecord.objects.create(
+            employee=self.employee,
+            payroll_period=prior,
+            sss_employee=Decimal('625.00'),
+            philhealth_employee=Decimal('312.50'),
+            pagibig_employee=Decimal('100.00'),
+            status=PayrollRecord.Status.APPROVED,
+        )
+        current = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='October 16-31',
+            start_date=date(2026, 10, 16),
+            end_date=date(2026, 10, 31),
+            status=PayrollPeriod.Status.OPEN,
+        )
+
+        preflight = PayrollCalculator.preflight(current, self.org)
+        result = PayrollCalculator.calculate(self.employee, current)
+
+        self.assertTrue(preflight['ok'], preflight['errors'])
+        self.assertEqual(result['sss_employee'], Decimal('625.00'))
+        self.assertEqual(result['philhealth_employee'], Decimal('312.50'))
+        self.assertEqual(result['pagibig_employee'], Decimal('100.00'))
+
     def test_unpaid_leave_is_prorated_to_the_dates_in_each_payroll_period(self):
         leave_type = LeaveType.objects.create(name='Cross-period unpaid', code='CROSS-UL', annual_credits=Decimal('0.00'), is_paid=False)
         LeaveApplication.objects.create(
