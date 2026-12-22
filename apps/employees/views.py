@@ -86,6 +86,12 @@ def _employee_form_values(payload, organization, *, partial=False, employee=None
     unknown = set(payload) - allowed
     if unknown:
         raise ValidationError({'fields': f'Unsupported fields: {", ".join(sorted(unknown))}.'})
+    if employee is not None and 'employee_number' in payload:
+        requested_number = str(payload.get('employee_number') or '').strip()
+        if requested_number != employee.employee_number:
+            raise ValidationError({
+                'employee_number': 'Employee numbers cannot be changed after the employee account is created.'
+            })
     values = {}
     text_fields = (
         'employee_number', 'first_name', 'last_name', 'work_email', 'personal_email',
