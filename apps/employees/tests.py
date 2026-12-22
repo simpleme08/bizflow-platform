@@ -378,6 +378,59 @@ class EmployeeManagementApiTests(TestCase):
         self.assertEqual(employee.first_name, 'After')
         self.assertTrue(AuditEvent.objects.filter(organization=self.org, actor=self.hr, action='EMPLOYEE_UPDATED', entity_id=str(employee.id)).exists())
 
+    def test_full_profile_update_preserves_suspended_employee_lifecycle_and_access(self):
+        employee_user = get_user_model().objects.create_user(
+            username='suspended-profile',
+            email='suspended@example.test',
+        )
+        employee = Employee.objects.create(
+            employee_number='EMP-SUSPENDED-01',
+            user=employee_user,
+            organization=self.org,
+            first_name='Suspended',
+            last_name='Employee',
+            work_email='suspended@example.test',
+            status=Employee.Status.SUSPENDED,
+            is_active=False,
+        )
+        membership = OrganizationMembership.objects.create(
+            organization=self.org,
+            user=employee_user,
+            role=OrganizationMembership.Role.EMPLOYEE,
+            is_active=False,
+        )
+        self.client.login(username='hr-manage', password='password')
+
+        response = self.client.put(
+            f'/api/employees/{employee.id}/manage/',
+            data=json.dumps({
+                'employee_number': 'EMP-SUSPENDED-01',
+                'first_name': 'Updated',
+                'last_name': 'Employee',
+                'work_email': 'suspended@example.test',
+                'personal_email': '',
+                'mobile_number': '',
+                'address': '',
+                'emergency_contact_name': '',
+                'emergency_contact_phone': '',
+                'sex': '',
+                'birth_date': None,
+                'hire_date': None,
+                'department_id': None,
+                'position_id': None,
+                'employment_type_id': None,
+                'manager_id': None,
+            }),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 200, response.content)
+        employee.refresh_from_db()
+        membership.refresh_from_db()
+        self.assertEqual(employee.status, Employee.Status.SUSPENDED)
+        self.assertFalse(employee.is_active)
+        self.assertFalse(membership.is_active)
+
     def test_employee_number_cannot_be_changed_after_creation(self):
         employee_user = get_user_model().objects.create_user(username='immutable-number')
         employee = Employee.objects.create(
