@@ -1,5 +1,6 @@
 from datetime import date
 
+from django.db.models import Case, IntegerField, Max, Sum, Value, When
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -53,6 +54,22 @@ def reports_api(request):
         payroll = payroll.filter(payroll_period__start_date__lte=end_date)
         periods = periods.filter(start_date__lte=end_date)
 
+    attendance_days = attendance.order_by().values('employee_id', 'attendance_date').annotate(
+        has_present=Max(Case(
+            When(status=AttendanceRecord.Status.PRESENT, then=Value(1)),
+            default=Value(0),
+            output_field=IntegerField(),
+        )),
+        has_absent=Max(Case(
+            When(status=AttendanceRecord.Status.ABSENT, then=Value(1)),
+            default=Value(0),
+            output_field=IntegerField(),
+        )),
+    )
+    attendance_metrics = attendance.aggregate(
+        late_minutes=Sum('late_minutes'),
+        overtime_minutes=Sum('overtime_minutes'),
+    )
     open_punches = attendance.filter(time_in__isnull=False, time_out__isnull=True).count()
     cover_or_unscheduled = attendance.filter(clock_in_mode__in=(AttendanceRecord.ClockInMode.COVER, AttendanceRecord.ClockInMode.UNSCHEDULED)).count()
     payroll_exceptions = periods.filter(confidence_status__in=('REVIEW', 'BLOCKED')).count()
@@ -61,11 +78,11 @@ def reports_api(request):
         'date': today.isoformat(),
         'filters': {'start': start_date.isoformat() if start_date else None, 'end': end_date.isoformat() if end_date else None},
         'attendance': {
-            'total': attendance.count(),
-            'present': attendance.filter(status=AttendanceRecord.Status.PRESENT).count(),
-            'absent': attendance.filter(status=AttendanceRecord.Status.ABSENT).count(),
-            'late_minutes': sum(record.late_minutes for record in attendance),
-            'overtime_minutes': sum(record.overtime_minutes for record in attendance),
+            'total': attendance_days.count(),
+            'present': attendance_days.filter(has_present=1).count(),
+            'absent': attendance_days.filter(has_present=0, has_absent=1).count(),
+            'late_minutes': attendance_metrics['late_minutes'] or 0,
+            'overtime_minutes': attendance_metrics['overtime_minutes'] or 0,
         },
         'leave': {
             'total': leave.count(),
