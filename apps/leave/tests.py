@@ -120,6 +120,52 @@ class LeaveLifecycleIntegrationTests(TestCase):
         balance = EmployeeLeaveBalance.objects.get(employee=self.employee, leave_type=self.leave_type, year=2026)
         self.assertEqual(balance.used, 2)
 
+    def test_overlapping_request_with_another_leave_type_is_rejected(self):
+        sick_leave = LeaveType.objects.create(code='SL', name='Sick Leave', annual_credits=10)
+        LeaveApplication.objects.create(
+            employee=self.employee,
+            leave_type=self.leave_type,
+            start_date='2026-09-15',
+            end_date='2026-09-16',
+            total_days=2,
+            reason='Existing vacation request',
+        )
+
+        response = self.client.post(
+            '/api/leave/me/',
+            data={'leave_type_id': str(sick_leave.id), 'start_date': '2026-09-16', 'end_date': '2026-09-17', 'reason': 'Sick leave'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertEqual(LeaveApplication.objects.filter(employee=self.employee).count(), 1)
+
+    def test_overlapping_pending_leave_of_another_type_cannot_be_approved(self):
+        sick_leave = LeaveType.objects.create(code='SL', name='Sick Leave', annual_credits=10)
+        first = LeaveApplication.objects.create(
+            employee=self.employee,
+            leave_type=self.leave_type,
+            start_date='2026-09-15',
+            end_date='2026-09-17',
+            total_days=3,
+            reason='Vacation request',
+        )
+        second = LeaveApplication.objects.create(
+            employee=self.employee,
+            leave_type=sick_leave,
+            start_date='2026-09-16',
+            end_date='2026-09-18',
+            total_days=3,
+            reason='Sick leave request',
+        )
+
+        first.approve(self.approver)
+        with self.assertRaisesMessage(ValidationError, 'overlaps an already approved'):
+            second.approve(self.approver)
+
+        second.refresh_from_db()
+        self.assertEqual(second.status, LeaveApplication.Status.PENDING)
+
 class LeaveDecisionAuthorizationTests(TestCase):
     def setUp(self):
         self.organization = Organization.objects.create(slug='leave-scope-org', name='Leave Scope Org')
