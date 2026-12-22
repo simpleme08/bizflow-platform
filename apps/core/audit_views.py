@@ -100,7 +100,7 @@ def retention_status(request):
     if not request.user.is_authenticated:
         return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
     membership = current_membership(request)
-    if membership is None or not membership.has_permission('view_reports'):
+    if not _can_view_audit(membership):
         return JsonResponse({'detail': 'Audit access required.'}, status=403)
     cutoff = datetime.now().astimezone() - timedelta(days=membership.organization.audit_retention_days)
     oldest = AuditEvent.objects.filter(organization=membership.organization).order_by('created_at').values_list('created_at', flat=True).first()
