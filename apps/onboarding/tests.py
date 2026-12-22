@@ -95,6 +95,54 @@ class OnboardingTests(TestCase):
         self.assertFalse(EmployeeOnboarding.objects.filter(employee=self.employee).exists())
         self.assertFalse(OnboardingTask.objects.filter(onboarding__employee=self.employee).exists())
 
+
+    @patch('apps.onboarding.views.record_audit', side_effect=RuntimeError('audit unavailable'))
+    def test_onboarding_status_update_rolls_back_when_audit_fails(self, _audit):
+        onboarding = EmployeeOnboarding.objects.create(
+            employee=self.employee,
+            workflow=self.workflow,
+            status=EmployeeOnboarding.Status.NOT_STARTED,
+        )
+        self.client.raise_request_exception = False
+        self.client.login(username='hr_manager', password='password')
+
+        response = self.client.patch(
+            f'/api/onboarding/{onboarding.id}/status/',
+            {'status': 'IN_PROGRESS'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 500)
+        onboarding.refresh_from_db()
+        self.assertEqual(onboarding.status, EmployeeOnboarding.Status.NOT_STARTED)
+
+    @patch('apps.onboarding.views.record_audit', side_effect=RuntimeError('audit unavailable'))
+    def test_onboarding_task_update_rolls_back_when_audit_fails(self, _audit):
+        onboarding = EmployeeOnboarding.objects.create(
+            employee=self.employee,
+            workflow=self.workflow,
+            status=EmployeeOnboarding.Status.IN_PROGRESS,
+        )
+        task = OnboardingTask.objects.create(
+            onboarding=onboarding,
+            template=self.template,
+            title=self.template.title,
+            status=OnboardingTask.Status.PENDING,
+        )
+        self.client.raise_request_exception = False
+        self.client.login(username='hr_manager', password='password')
+
+        response = self.client.patch(
+            f'/api/onboarding/{onboarding.id}/tasks/{task.id}/',
+            {'status': 'COMPLETED'},
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 500)
+        task.refresh_from_db()
+        self.assertEqual(task.status, OnboardingTask.Status.PENDING)
+        self.assertIsNone(task.completed_at)
+
     def test_employee_cannot_manage_onboarding_without_permission(self):
         self.client.login(username='new_employee', password='password')
         response = self.client.get('/api/onboarding/')
