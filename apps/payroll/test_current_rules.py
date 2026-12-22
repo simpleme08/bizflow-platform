@@ -8,6 +8,7 @@ from apps.employees.models import Employee
 from apps.organization.models import Organization
 from apps.payroll.models import EmployeeSalary, PayrollPeriod, PayrollRecord, PayrollWageRate
 from apps.payroll.services import PhilippinePayrollRules, PayrollCalculator
+from apps.leave.models import LeaveApplication, LeaveType
 
 
 class StatutoryRuleRegressionTests(TestCase):
@@ -62,6 +63,63 @@ class StatutoryRuleRegressionTests(TestCase):
         )
         result = PayrollCalculator.preflight(period, self.org)
         self.assertTrue(any('effective regional wage rate' in error for error in result['errors']))
+
+    def test_unpaid_leave_is_prorated_to_the_dates_in_each_payroll_period(self):
+        leave_type = LeaveType.objects.create(name='Cross-period unpaid', code='CROSS-UL', annual_credits=Decimal('0.00'), is_paid=False)
+        LeaveApplication.objects.create(
+            employee=self.employee, leave_type=leave_type,
+            start_date=date(2026, 8, 12), end_date=date(2026, 8, 17),
+            total_days=Decimal('6.00'), reason='Crosses payroll periods',
+            status=LeaveApplication.Status.APPROVED,
+        )
+        first_period = PayrollPeriod.objects.create(
+            organization=self.org, name='August 1-15',
+            start_date=date(2026, 8, 1), end_date=date(2026, 8, 15),
+        )
+        second_period = PayrollPeriod.objects.create(
+            organization=self.org, name='August 16-31',
+            start_date=date(2026, 8, 16), end_date=date(2026, 8, 31),
+        )
+
+        first_deduction = PayrollCalculator._unpaid_leave(self.employee, first_period, Decimal('25000.00') / Decimal('22'))
+        second_deduction = PayrollCalculator._unpaid_leave(self.employee, second_period, Decimal('25000.00') / Decimal('22'))
+
+        self.assertEqual(first_deduction, Decimal('4545.45'))
+        self.assertEqual(second_deduction, Decimal('2272.73'))
+
+    def test_unpaid_leave_proration_preserves_fractional_total_days(self):
+        leave_type = LeaveType.objects.create(name='Fractional unpaid', code='FRAC-UL', annual_credits=Decimal('0.00'), is_paid=False)
+        LeaveApplication.objects.create(
+            employee=self.employee, leave_type=leave_type,
+            start_date=date(2026, 8, 12), end_date=date(2026, 8, 17),
+            total_days=Decimal('3.00'), reason='Half-day average across dates',
+            status=LeaveApplication.Status.APPROVED,
+        )
+        period = PayrollPeriod.objects.create(
+            organization=self.org, name='August 16-31',
+            start_date=date(2026, 8, 16), end_date=date(2026, 8, 31),
+        )
+
+        deduction = PayrollCalculator._unpaid_leave(self.employee, period, Decimal('25000.00') / Decimal('22'))
+
+        self.assertEqual(deduction, Decimal('1136.36'))
+
+    def test_unpaid_leave_outside_payroll_period_is_not_deducted(self):
+        leave_type = LeaveType.objects.create(name='Outside period unpaid', code='OUT-UL', annual_credits=Decimal('0.00'), is_paid=False)
+        LeaveApplication.objects.create(
+            employee=self.employee, leave_type=leave_type,
+            start_date=date(2026, 7, 20), end_date=date(2026, 7, 21),
+            total_days=Decimal('2.00'), reason='Outside payroll period',
+            status=LeaveApplication.Status.APPROVED,
+        )
+        period = PayrollPeriod.objects.create(
+            organization=self.org, name='August 1-15',
+            start_date=date(2026, 8, 1), end_date=date(2026, 8, 15),
+        )
+
+        deduction = PayrollCalculator._unpaid_leave(self.employee, period, Decimal('25000.00') / Decimal('22'))
+
+        self.assertEqual(deduction, Decimal('0.00'))
 
     def test_13th_month_audit_lists_calendar_year_basic_pay(self):
         period = PayrollPeriod.objects.create(
