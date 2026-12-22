@@ -2,7 +2,7 @@ from django.contrib.auth import get_user_model
 from django.test import TestCase
 from django.urls import reverse
 
-from apps.organization.models import Organization
+from apps.organization.models import Organization, OrganizationMembership
 
 from .services import record_audit
 
@@ -23,6 +23,63 @@ class AuditEventTests(TestCase):
         self.assertEqual(event.actor, actor)
         self.assertEqual(event.entity_type, 'Organization')
         self.assertEqual(event.details, {'source': 'test'})
+
+
+
+class AuditApiAccessTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(name='Audit Org', slug='audit-org')
+        self.hr = get_user_model().objects.create_user(username='audit-hr', password='password')
+        self.sme = get_user_model().objects.create_user(username='audit-sme', password='password')
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.hr,
+            role=OrganizationMembership.Role.HR,
+        )
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.sme,
+            role=OrganizationMembership.Role.SME,
+        )
+        record_audit(
+            organization=self.organization,
+            actor=self.hr,
+            action='employee.updated',
+            entity=self.organization,
+            details={'field': 'personal_email'},
+        )
+
+    def test_hr_can_read_organization_audit_events(self):
+        self.client.force_login(self.hr)
+
+        response = self.client.get('/api/audit/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()['count'], 1)
+        self.assertEqual(response.json()['results'][0]['action'], 'employee.updated')
+
+    def test_sme_cannot_read_audit_events_even_with_report_permission(self):
+        membership = self.organization.memberships.get(user=self.sme)
+        self.assertTrue(membership.has_permission('view_reports'))
+        self.client.force_login(self.sme)
+
+        response = self.client.get('/api/audit/')
+
+        self.assertEqual(response.status_code, 403)
+
+    def test_audit_api_rejects_non_get_methods(self):
+        self.client.force_login(self.hr)
+
+        response = self.client.post('/api/audit/')
+
+        self.assertEqual(response.status_code, 405)
+
+    def test_sme_cannot_read_audit_retention_details(self):
+        self.client.force_login(self.sme)
+
+        response = self.client.get('/api/audit/retention/')
+
+        self.assertEqual(response.status_code, 403)
 
 
 class HealthCheckTests(TestCase):
