@@ -9,9 +9,10 @@ from time import perf_counter
 from zipfile import BadZipFile, ZipFile
 
 from django.contrib.auth import authenticate, login
+from django.core.exceptions import ValidationError
 from django.conf import settings
 from django.core.cache import cache
-from django.db import connection, transaction
+from django.db import IntegrityError, connection, transaction
 from django.db.models import Q
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
@@ -330,33 +331,116 @@ def dashboard(request):
 
 @require_http_methods(['POST'])
 def record_attendance(request):
-    if not request.user.is_authenticated: return JsonResponse({'detail':'Authentication credentials were not provided.'},status=401)
-    membership=current_membership(request)
-    if membership is None or not membership.has_permission('manage_attendance'): return JsonResponse({'detail':'No active selected organization with attendance-management access.'},status=403)
+    if not request.user.is_authenticated:
+        return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
+    membership = current_membership(request)
+    if membership is None or not membership.has_permission('manage_attendance'):
+        return JsonResponse({'detail': 'No active selected organization with attendance-management access.'}, status=403)
+
     try:
-        payload=json.loads(request.body); attendance_date=datetime.strptime(payload['attendance_date'],'%Y-%m-%d').date(); employee=Employee.objects.get(id=payload['employee_id'],organization=membership.organization,is_active=True)
-    except (KeyError,TypeError,ValueError,json.JSONDecodeError): return JsonResponse({'detail':'Provide employee_id and attendance_date in valid format.'},status=400)
-    except Employee.DoesNotExist: return JsonResponse({'detail':'Employee was not found in your organization.'},status=404)
-    assignment=employee.assignments.filter(start_date__lte=attendance_date).filter(Q(end_date__isnull=True)|Q(end_date__gte=attendance_date)).order_by('-is_primary','-start_date').select_related('shift_template').first()
-    if assignment is None: return JsonResponse({'detail':'Employee has no active assignment for this date.'},status=400)
+        payload = json.loads(request.body)
+        attendance_date = datetime.strptime(payload['attendance_date'], '%Y-%m-%d').date()
+        employee = Employee.objects.get(
+            id=payload['employee_id'],
+            organization=membership.organization,
+            is_active=True,
+        )
+    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+        return JsonResponse({'detail': 'Provide employee_id and attendance_date in valid format.'}, status=400)
+    except Employee.DoesNotExist:
+        return JsonResponse({'detail': 'Employee was not found in your organization.'}, status=404)
+
     segment_number = payload.get('segment_number', 1)
     if type(segment_number) is not int or segment_number < 1:
-        return JsonResponse({'detail':'segment_number must be a positive integer.'},status=400)
+        return JsonResponse({'detail': 'segment_number must be a positive integer.'}, status=400)
     status = payload.get('status', AttendanceRecord.Status.PRESENT)
     if status not in {choice.value for choice in AttendanceRecord.Status}:
-        return JsonResponse({'detail':'Invalid attendance status.'},status=400)
+        return JsonResponse({'detail': 'Invalid attendance status.'}, status=400)
     remarks = payload.get('remarks', '')
     if not isinstance(remarks, str):
-        return JsonResponse({'detail':'remarks must be text.'},status=400)
+        return JsonResponse({'detail': 'remarks must be text.'}, status=400)
+
     def parse_datetime(field_name):
-        value=payload.get(field_name)
-        if not value: return None
-        parsed=datetime.fromisoformat(value); return timezone.make_aware(parsed) if timezone.is_naive(parsed) else parsed
-    try: time_in=parse_datetime('time_in'); time_out=parse_datetime('time_out')
-    except (TypeError,ValueError): return JsonResponse({'detail':'time_in and time_out must be ISO datetime values.'},status=400)
-    if time_in and timezone.localtime(time_in).date()!=attendance_date: return JsonResponse({'detail':'time_in must use the attendance date in Asia/Manila.'},status=400)
-    if time_in and time_out and time_out<=time_in: return JsonResponse({'detail':'time_out must be later than time_in.'},status=400)
-    record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,segment_number=segment_number,defaults={'assignment':assignment,'clock_shift':assignment.shift_template,'clock_in_mode':AttendanceRecord.ClockInMode.SCHEDULED,'time_in':time_in,'time_out':time_out,'status':status,'remarks':remarks}); AttendanceCalculator.update_record(record); record_audit(organization=membership.organization,actor=request.user,action='attendance.recorded',entity=record,details={'employee':record.employee.employee_number,'attendance_date':attendance_date.isoformat(),'segment_number':segment_number}); return JsonResponse({'id':str(record.id),'employee_id':str(employee.id),'attendance_date':attendance_date.isoformat(),'segment_number':record.segment_number,'status':record.status,'late_minutes':record.late_minutes,'undertime_minutes':record.undertime_minutes,'overtime_minutes':record.overtime_minutes},status=201)
+        value = payload.get(field_name)
+        if not value:
+            return None
+        parsed = datetime.fromisoformat(value)
+        return timezone.make_aware(parsed) if timezone.is_naive(parsed) else parsed
+
+    try:
+        time_in = parse_datetime('time_in')
+        time_out = parse_datetime('time_out')
+    except (TypeError, ValueError):
+        return JsonResponse({'detail': 'time_in and time_out must be ISO datetime values.'}, status=400)
+    if time_in and timezone.localtime(time_in).date() != attendance_date:
+        return JsonResponse({'detail': 'time_in must use the attendance date in Asia/Manila.'}, status=400)
+    if time_in and time_out and time_out <= time_in:
+        return JsonResponse({'detail': 'time_out must be later than time_in.'}, status=400)
+
+    try:
+        with transaction.atomic():
+            # Serialize manual corrections with clock-in/out, which locks this same
+            # employee row before changing attendance segments.
+            employee = Employee.objects.select_for_update().get(
+                pk=employee.pk,
+                organization=membership.organization,
+                is_active=True,
+            )
+            assignment = (
+                employee.assignments.filter(start_date__lte=attendance_date)
+                .filter(Q(end_date__isnull=True) | Q(end_date__gte=attendance_date))
+                .order_by('-is_primary', '-start_date')
+                .select_related('shift_template')
+                .first()
+            )
+            if assignment is None:
+                return JsonResponse({'detail': 'Employee has no active assignment for this date.'}, status=400)
+
+            record, _ = AttendanceRecord.objects.update_or_create(
+                employee=employee,
+                attendance_date=attendance_date,
+                segment_number=segment_number,
+                defaults={
+                    'assignment': assignment,
+                    'clock_shift': assignment.shift_template,
+                    'clock_in_mode': AttendanceRecord.ClockInMode.SCHEDULED,
+                    'time_in': time_in,
+                    'time_out': time_out,
+                    'status': status,
+                    'remarks': remarks,
+                },
+            )
+            record.full_clean()
+            AttendanceCalculator.update_record(record)
+            record_audit(
+                organization=membership.organization,
+                actor=request.user,
+                action='attendance.recorded',
+                entity=record,
+                details={
+                    'employee': record.employee.employee_number,
+                    'attendance_date': attendance_date.isoformat(),
+                    'segment_number': segment_number,
+                },
+            )
+    except Employee.DoesNotExist:
+        return JsonResponse({'detail': 'Employee was not found in your organization.'}, status=404)
+    except ValidationError as exc:
+        detail = exc.message_dict if hasattr(exc, 'message_dict') else exc.messages
+        return JsonResponse({'detail': detail}, status=400)
+    except IntegrityError:
+        return JsonResponse({'detail': 'The attendance segment changed concurrently. Refresh and try again.'}, status=409)
+
+    return JsonResponse({
+        'id': str(record.id),
+        'employee_id': str(employee.id),
+        'attendance_date': attendance_date.isoformat(),
+        'segment_number': record.segment_number,
+        'status': record.status,
+        'late_minutes': record.late_minutes,
+        'undertime_minutes': record.undertime_minutes,
+        'overtime_minutes': record.overtime_minutes,
+    }, status=201)
 
 
 @require_http_methods(['GET'])
