@@ -14,7 +14,7 @@ from PIL import Image
 
 from apps.attendance.models import AttendanceRecord
 from apps.attendance.services import AttendanceCalculator
-from apps.attendance.views import _validate_clock_photo
+from apps.attendance.views import _clock_controls_valid, _validate_clock_photo
 from apps.employees.models import Employee, EmployeeAssignment
 from apps.organization.models import Organization, OrganizationMembership
 from apps.workforce.models import ShiftTemplate
@@ -723,3 +723,59 @@ class ManualAttendanceWriteAtomicityTests(TestCase):
         self.assertEqual(record.time_in, original_in)
         self.assertEqual(record.time_out, original_out)
 
+
+
+class ClockGeofenceValidationTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name='Geofence Test Org',
+            slug='geofence-test-org',
+            clock_geofence_enabled=True,
+            clock_geofence_latitude=Decimal('14.599500'),
+            clock_geofence_longitude=Decimal('120.984200'),
+            clock_geofence_radius_meters=250,
+        )
+        from django.test import RequestFactory
+        self.request_factory = RequestFactory()
+
+    def validate(self, latitude, longitude):
+        request = self.request_factory.post('/clock/action/', {
+            'latitude': str(latitude),
+            'longitude': str(longitude),
+        })
+        return _clock_controls_valid(request, self.organization)
+
+    def test_valid_coordinates_inside_geofence_are_accepted(self):
+        valid, error = self.validate('14.599500', '120.984200')
+        self.assertTrue(valid)
+        self.assertEqual(error, '')
+
+    def test_latitude_and_longitude_outside_geographic_ranges_are_rejected(self):
+        for latitude, longitude in (
+            ('90.000001', '120.984200'),
+            ('-90.000001', '120.984200'),
+            ('14.599500', '180.000001'),
+            ('14.599500', '-180.000001'),
+        ):
+            with self.subTest(latitude=latitude, longitude=longitude):
+                valid, error = self.validate(latitude, longitude)
+                self.assertFalse(valid)
+                self.assertIn('valid coordinates', error.lower())
+
+    def test_non_finite_coordinates_are_rejected_without_server_error(self):
+        for latitude, longitude in (
+            ('nan', '120.984200'),
+            ('inf', '120.984200'),
+            ('14.599500', '-inf'),
+        ):
+            with self.subTest(latitude=latitude, longitude=longitude):
+                valid, error = self.validate(latitude, longitude)
+                self.assertFalse(valid)
+                self.assertIn('valid coordinates', error.lower())
+
+    def test_invalid_configured_geofence_fails_closed(self):
+        self.organization.clock_geofence_latitude = Decimal('91.000000')
+        self.organization.save(update_fields=('clock_geofence_latitude',))
+        valid, error = self.validate('14.599500', '120.984200')
+        self.assertFalse(valid)
+        self.assertIn('configured geofence', error.lower())
