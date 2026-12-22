@@ -65,7 +65,7 @@ class AttendanceCalculator:
         with transaction.atomic():
             Employee.objects.select_for_update().get(pk=record.employee_id)
             records = list(
-                AttendanceRecord.objects.select_for_update()
+                AttendanceRecord.objects.select_for_update(of=('self',))
                 .filter(employee_id=record.employee_id, attendance_date=record.attendance_date)
                 .select_related('assignment__shift_template', 'clock_shift')
                 .order_by('time_in', 'segment_number')
