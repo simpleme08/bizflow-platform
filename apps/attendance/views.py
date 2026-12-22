@@ -13,7 +13,7 @@ from django.core.exceptions import ValidationError
 from django.conf import settings
 from django.core.cache import cache
 from django.db import IntegrityError, connection, transaction
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Max, Q, Sum, Value, When
 from django.http import HttpResponse, JsonResponse
 from django.shortcuts import redirect, render
 from django.utils import timezone
@@ -329,11 +329,69 @@ def clock_action(request):
 
 
 def dashboard(request):
-    if not request.user.is_authenticated: return JsonResponse({'detail':'Authentication credentials were not provided.'},status=401)
-    membership=current_membership(request)
-    if membership is None: return JsonResponse({'detail':'No active organization membership found. Select an organization first.'},status=403)
-    attendance_date=timezone.localdate(); today_records=AttendanceRecord.objects.filter(employee__organization=membership.organization,attendance_date=attendance_date).select_related('employee')
-    return JsonResponse({'role':membership.role,'role_label':membership.get_role_display(),'is_maintenance_user':_is_maintenance_user(request,membership),'sections':_dashboard_sections(membership),'date':attendance_date.isoformat(),'active_employee_count':Employee.objects.filter(organization=membership.organization,is_active=True).count(),'today_attendance_count':today_records.count(),'today_present_count':today_records.filter(status=AttendanceRecord.Status.PRESENT).count(),'today_absent_count':today_records.filter(status=AttendanceRecord.Status.ABSENT).count(),'records':[{'employee_number':r.employee.employee_number,'employee_name':f'{r.employee.first_name} {r.employee.last_name}','status':r.status,'late_minutes':r.late_minutes,'undertime_minutes':r.undertime_minutes,'overtime_minutes':r.overtime_minutes} for r in today_records]})
+    if not request.user.is_authenticated:
+        return JsonResponse({'detail': 'Authentication credentials were not provided.'}, status=401)
+    membership = current_membership(request)
+    if membership is None:
+        return JsonResponse({'detail': 'No active organization membership found. Select an organization first.'}, status=403)
+
+    attendance_date = timezone.localdate()
+    today_records = AttendanceRecord.objects.filter(
+        employee__organization=membership.organization,
+        attendance_date=attendance_date,
+    )
+    today_days = today_records.values(
+        'employee_id',
+        'employee__employee_number',
+        'employee__first_name',
+        'employee__last_name',
+    ).annotate(
+        has_present=Max(Case(
+            When(status=AttendanceRecord.Status.PRESENT, then=Value(1)),
+            default=Value(0),
+            output_field=IntegerField(),
+        )),
+        has_absent=Max(Case(
+            When(status=AttendanceRecord.Status.ABSENT, then=Value(1)),
+            default=Value(0),
+            output_field=IntegerField(),
+        )),
+        other_status=Max('status'),
+        late_minutes=Sum('late_minutes'),
+        undertime_minutes=Sum('undertime_minutes'),
+        overtime_minutes=Sum('overtime_minutes'),
+    ).order_by('employee__last_name', 'employee__first_name')
+    records = []
+    for day in today_days:
+        status = (
+            AttendanceRecord.Status.PRESENT if day['has_present']
+            else AttendanceRecord.Status.ABSENT if day['has_absent']
+            else day['other_status']
+        )
+        records.append({
+            'employee_number': day['employee__employee_number'],
+            'employee_name': f"{day['employee__first_name']} {day['employee__last_name']}",
+            'status': status,
+            'late_minutes': day['late_minutes'] or 0,
+            'undertime_minutes': day['undertime_minutes'] or 0,
+            'overtime_minutes': day['overtime_minutes'] or 0,
+        })
+
+    return JsonResponse({
+        'role': membership.role,
+        'role_label': membership.get_role_display(),
+        'is_maintenance_user': _is_maintenance_user(request, membership),
+        'sections': _dashboard_sections(membership),
+        'date': attendance_date.isoformat(),
+        'active_employee_count': Employee.objects.filter(
+            organization=membership.organization,
+            is_active=True,
+        ).count(),
+        'today_attendance_count': today_days.count(),
+        'today_present_count': today_days.filter(has_present=1).count(),
+        'today_absent_count': today_days.filter(has_present=0, has_absent=1).count(),
+        'records': records,
+    })
 
 
 @require_http_methods(['POST'])
