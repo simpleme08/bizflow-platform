@@ -71,7 +71,7 @@ class PayrollRemittanceExportTests(TestCase):
         response = self.client.get(self.url)
 
         self.assertEqual(response.status_code, 409)
-        self.assertIn('every payroll record', response.json()['detail'])
+        self.assertIn('every payroll record', response.json()['detail'].lower())
 
     def test_approved_period_exports_only_finalized_records_without_caching(self):
         self.period.status = PayrollPeriod.Status.APPROVED
