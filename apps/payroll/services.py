@@ -240,9 +240,27 @@ class PayrollCalculator:
 
     @classmethod
     def _unpaid_leave(cls, employee, period, daily_rate):
-        applications = LeaveApplication.objects.filter(employee=employee, status=LeaveApplication.Status.APPROVED, leave_type__is_paid=False, start_date__lte=period.end_date, end_date__gte=period.start_date)
-        total_days = sum((application.total_days for application in applications), ZERO)
-        return cls_money(total_days * daily_rate)
+        applications = LeaveApplication.objects.filter(
+            employee=employee,
+            status=LeaveApplication.Status.APPROVED,
+            leave_type__is_paid=False,
+            start_date__lte=period.end_date,
+            end_date__gte=period.start_date,
+        )
+        prorated_days = ZERO
+        for application in applications:
+            overlap_start = max(application.start_date, period.start_date)
+            overlap_end = min(application.end_date, period.end_date)
+            application_calendar_days = (application.end_date - application.start_date).days + 1
+            overlapping_calendar_days = (overlap_end - overlap_start).days + 1
+            if application_calendar_days <= 0 or overlapping_calendar_days <= 0:
+                continue
+            prorated_days += (
+                application.total_days
+                * Decimal(overlapping_calendar_days)
+                / Decimal(application_calendar_days)
+            )
+        return cls_money(prorated_days * daily_rate)
 
     @classmethod
     def _taxable_thirteenth_for_period(cls, employee, period, thirteenth_month):
