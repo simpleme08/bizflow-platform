@@ -11,13 +11,14 @@ from .models import AttendanceRecord
 class AttendanceCalculator:
     @staticmethod
     def calculate(record, records=None):
+        is_saved = not record._state.adding
         if records is None:
             records = (
                 list(AttendanceRecord.objects.filter(
                     employee_id=record.employee_id,
                     attendance_date=record.attendance_date,
                 ).order_by('time_in', 'segment_number'))
-                if record.pk else [record]
+                if is_saved else [record]
             )
         completed = [item for item in records if item.time_in and item.time_out]
         if not completed:
@@ -29,14 +30,15 @@ class AttendanceCalculator:
         late = undertime = overtime = 0
 
         first_shift = first.effective_shift
-        if first_shift and (record.pk == first.pk if record.pk else record is first):
+        is_first = record.pk == first.pk if is_saved else record is first
+        if first_shift and is_first:
             scheduled_start = timezone.make_aware(
                 datetime.combine(first.attendance_date, first_shift.start_time)
             )
             late = max(0, int((first.time_in - scheduled_start).total_seconds() // 60))
 
         last_shift = last.effective_shift
-        is_last = record.pk == last.pk if record.pk else record is last
+        is_last = record.pk == last.pk if is_saved else record is last
         if last_shift and is_last and not has_open_segment:
             scheduled_end = timezone.make_aware(
                 datetime.combine(last.attendance_date, last_shift.end_time)
@@ -54,7 +56,7 @@ class AttendanceCalculator:
 
     @classmethod
     def update_record(cls, record):
-        if not record.pk:
+        if record._state.adding:
             metrics = cls.calculate(record, records=[record])
             for field, value in metrics.items():
                 setattr(record, field, value)
