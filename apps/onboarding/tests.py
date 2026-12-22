@@ -143,6 +143,43 @@ class OnboardingTests(TestCase):
         self.assertEqual(task.status, OnboardingTask.Status.PENDING)
         self.assertIsNone(task.completed_at)
 
+
+    def test_existing_onboarding_cannot_switch_workflow_after_tasks_have_started(self):
+        onboarding = EmployeeOnboarding.objects.create(
+            employee=self.employee,
+            workflow=self.workflow,
+            status=EmployeeOnboarding.Status.IN_PROGRESS,
+        )
+        old_task = OnboardingTask.objects.create(
+            onboarding=onboarding,
+            template=self.template,
+            title=self.template.title,
+            status=OnboardingTask.Status.COMPLETED,
+        )
+        replacement = OnboardingWorkflow.objects.create(
+            organization=self.organization,
+            name='Replacement onboarding',
+        )
+        replacement_template = OnboardingTaskTemplate.objects.create(
+            workflow=replacement,
+            title='Replacement task',
+            order=1,
+        )
+        self.client.login(username='hr_manager', password='password')
+
+        response = self.client.post('/api/onboarding/', {
+            'employee_id': str(self.employee.id),
+            'workflow_id': str(replacement.id),
+            'start_date': '2026-09-01',
+            'expected_completion_date': '2026-09-10',
+        }, content_type='application/json')
+
+        self.assertEqual(response.status_code, 409)
+        onboarding.refresh_from_db()
+        self.assertEqual(onboarding.workflow_id, self.workflow.id)
+        self.assertTrue(OnboardingTask.objects.filter(pk=old_task.pk).exists())
+        self.assertFalse(OnboardingTask.objects.filter(onboarding=onboarding, template=replacement_template).exists())
+
     def test_employee_cannot_manage_onboarding_without_permission(self):
         self.client.login(username='new_employee', password='password')
         response = self.client.get('/api/onboarding/')
