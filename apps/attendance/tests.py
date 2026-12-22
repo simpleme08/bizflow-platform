@@ -87,6 +87,27 @@ class AttendanceCalculatorTests(TestCase):
         self.assertGreaterEqual(record.hours_worked.total_seconds(), 0)
         self.assertEqual(AttendanceRecord.objects.filter(employee=self.assignment.employee).count(), 1)
 
+    def test_clock_in_after_clock_out_preserves_prior_segment(self):
+        first_clock_in = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
+        self.assertEqual(first_clock_in.status_code, 200)
+        first_clock_out = self.client.post('/clock/action/', {'action': 'CLOCK_OUT', 'photo': self.photo('first-clock-out.jpg')})
+        self.assertEqual(first_clock_out.status_code, 200)
+
+        second_clock_in = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo('second-clock-in.jpg')})
+        self.assertEqual(second_clock_in.status_code, 200)
+
+        records = AttendanceRecord.objects.filter(
+            employee=self.assignment.employee,
+            attendance_date=timezone.localdate(),
+        ).order_by('segment_number')
+        self.assertEqual(records.count(), 2)
+        first, second = list(records)
+        self.assertEqual(first.segment_number, 1)
+        self.assertIsNotNone(first.time_out)
+        self.assertEqual(second.segment_number, 2)
+        self.assertIsNotNone(second.time_in)
+        self.assertIsNone(second.time_out)
+
     def test_clock_action_uses_rotated_csrf_token_after_clock_login(self):
         client = Client(enforce_csrf_checks=True)
         client.get('/clock/')
