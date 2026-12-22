@@ -36,7 +36,7 @@ The command must refuse production mode, remote database hosts, and a default or
 - [x] Local demo seed, configured-password authentication for the demo roles, local server startup, health/readiness/login/clock/training routes and custom CSS static-file smoke checks passed in Windows CI.
 - [x] PRs #116, #118 and #119 passed Django CI, the separate Django test workflow, and Windows local-trial checks before merge.
 - [ ] Confirm the post-merge `main` workflow run for the latest merged commit.
-- [ ] Safely retarget the Render staging service to current `main` or create a separate staging service; preserve the legacy staging branch until a backup and cutover are agreed.
+- [ ] In Render, retarget the existing `bizflow-hris-staging` service to the clean `staging/ceo-demo` branch created from current `main` (preserving the legacy branch `audit/leave-authorization-hardening-2026-11-24` unchanged). Confirm a current Supabase staging backup/restore point before triggering the deployment and migrations.
 - [ ] Work-PC browser validation: visual layout, camera permission, photo capture, clock-in/out and proof storage.
 - [ ] Login: HR, SME, Manager, Employee and Super User accounts authenticate.
 - [ ] Employee directory and profile load without missing static assets.
@@ -96,7 +96,7 @@ See `docs/master-checklist.md`, `docs/production-launch.md`, and `docs/FIRST_CUS
 
 ## Staging cutover blocker
 
-The current Render staging service is configured to deploy from a legacy branch with substantial two-way divergence from `main`. Rewriting or force-updating that shared branch risks losing history and is not an acceptable automatic fix. The safe next step is to point a new or existing staging service at a clean branch based on current `main`, while preserving the old service/branch for rollback. Until that is done, login, clock-in/out, ESS visual layout, and other live staging behaviors remain unverified against the latest code.
+The current Render staging service (`bizflow-hris-staging`) is configured to deploy from the legacy branch `audit/leave-authorization-hardening-2026-11-24`, with substantial two-way divergence from `main`. I created `staging/ceo-demo` directly from current `main` as a clean, additive cutover target. The old branch remains untouched for rollback. The Render connector does not expose a service-branch update operation, so the branch setting must be changed in the Render Dashboard. Before deploying, confirm a current Supabase staging backup/restore point because the service start command applies migrations. Until the branch is switched and the new deploy is verified, login, clock-in/out, ESS visual layout, and other live staging behaviors remain unverified against the latest code.
 
 ## Production remains a separate gate
 
