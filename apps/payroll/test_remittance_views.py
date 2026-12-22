@@ -111,7 +111,7 @@ class PayrollRemittanceExportTests(TestCase):
             withholding_tax=Decimal('500.00'),
         )
         self.client.login(username='remittance-hr', password='test-password')
-        url = f'/api/payroll/remittance/{self.period.id}/bir-1601c/'
+        url = f'/api/payroll/remittance/{second_period.id}/bir-1601c/'
 
         blocked = self.client.get(url)
 
@@ -188,7 +188,7 @@ class PayrollRemittanceExportTests(TestCase):
         self.client.login(username='remittance-hr', password='test-password')
 
         response = self.client.get(
-            f'/api/payroll/remittance/{self.period.id}/bir-1601c/'
+            f'/api/payroll/remittance/{second_period.id}/bir-1601c/'
         )
 
         self.assertEqual(response.status_code, 200)
