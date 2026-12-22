@@ -389,6 +389,7 @@ class DashboardViewTests(TestCase):
     def test_dashboard_returns_today_summary(self):
         today = timezone.localdate()
         AttendanceRecord.objects.create(employee=self.assignment.employee, assignment=self.assignment, attendance_date=today, status=AttendanceRecord.Status.PRESENT, late_minutes=12)
+        AttendanceRecord.objects.create(employee=self.assignment.employee, assignment=self.assignment, attendance_date=today, segment_number=2, status=AttendanceRecord.Status.PRESENT, overtime_minutes=30)
         self.client.login(username='manager', password='test-password')
         response = self.client.get('/api/dashboard/')
         self.assertEqual(response.status_code, 200)
@@ -396,7 +397,7 @@ class DashboardViewTests(TestCase):
         self.assertEqual(data['role'], 'MANAGER')
         self.assertFalse(data['is_maintenance_user'])
         self.assertEqual([section['key'] for section in data['sections']], ['employee_directory', 'attendance', 'scheduling', 'leave'])
-        self.assertEqual({key: value for key, value in data.items() if key not in ('role', 'role_label', 'is_maintenance_user', 'sections')}, {'date': today.isoformat(), 'active_employee_count': 1, 'today_attendance_count': 1, 'today_present_count': 1, 'today_absent_count': 0, 'records': [{'employee_number': 'EMP-000001', 'employee_name': 'Juan Cruz', 'status': 'PRESENT', 'late_minutes': 12, 'undertime_minutes': 0, 'overtime_minutes': 0}]})
+        self.assertEqual({key: value for key, value in data.items() if key not in ('role', 'role_label', 'is_maintenance_user', 'sections')}, {'date': today.isoformat(), 'active_employee_count': 1, 'today_attendance_count': 1, 'today_present_count': 1, 'today_absent_count': 0, 'records': [{'employee_number': 'EMP-000001', 'employee_name': 'Juan Cruz', 'status': 'PRESENT', 'late_minutes': 12, 'undertime_minutes': 0, 'overtime_minutes': 30}]})
 
     def test_management_roles_see_modules_they_manage(self):
         membership = self.user.organization_memberships.get()
