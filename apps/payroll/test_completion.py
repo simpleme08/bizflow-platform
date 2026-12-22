@@ -91,12 +91,11 @@ class PayrollCompletionTests(TestCase):
             basic_salary=Decimal('11110.00'),
             effective_date=date(2026, 1, 1),
         )
-        PayrollProfile.objects.create(
-            employee=self.employee,
-            minimum_wage_earner=True,
-            wage_region='CAR',
-            wage_category='NON_AGRICULTURE',
-        )
+        profile = self.employee.payroll_profile
+        profile.minimum_wage_earner = True
+        profile.wage_region = 'CAR'
+        profile.wage_category = 'NON_AGRICULTURE'
+        profile.save(update_fields=('minimum_wage_earner', 'wage_region', 'wage_category', 'updated_at'))
         PayrollWageRate.objects.create(
             organization=self.organization,
             region_code='CAR',
