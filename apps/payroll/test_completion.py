@@ -72,7 +72,11 @@ class PayrollCompletionTests(TestCase):
         self.assertEqual(loan.balance, Decimal('0.00'))
         self.assertEqual(loan.status, EmployeeLoan.Status.PAID)
 
-    def test_remittance_exports_are_organization_scoped(self):
+    def test_finalized_remittance_export_includes_organization_scoped_records(self):
+        self.period.status = PayrollPeriod.Status.APPROVED
+        self.period.save(update_fields=('status', 'updated_at'))
+        self.record.status = PayrollRecord.Status.APPROVED
+        self.record.save(update_fields=('status', 'updated_at'))
         self.client.login(username='completion-manager', password='password')
         response = self.client.get(f'/api/payroll/remittance/{self.period.id}/sss/')
         self.assertEqual(response.status_code, 200)
