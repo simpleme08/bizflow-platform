@@ -54,7 +54,7 @@ def reports_api(request):
         payroll = payroll.filter(payroll_period__start_date__lte=end_date)
         periods = periods.filter(start_date__lte=end_date)
 
-    attendance_days = attendance.values('employee_id', 'attendance_date').annotate(
+    attendance_days = attendance.order_by().values('employee_id', 'attendance_date').annotate(
         has_present=Max(Case(
             When(status=AttendanceRecord.Status.PRESENT, then=Value(1)),
             default=Value(0),
