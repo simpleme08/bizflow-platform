@@ -241,7 +241,6 @@ def clock_action(request):
     photo_size=getattr(photo, 'size', 0)
     now=timezone.now(); attendance_date=timezone.localdate()
     if action=='CLOCK_IN':
-        if employee.attendance_records.filter(attendance_date=attendance_date,time_in__isnull=False,time_out__isnull=True).exists(): return JsonResponse({'detail':'You are already clocked in.'},status=409)
         assignment=employee.assignments.filter(start_date__lte=attendance_date).filter(Q(end_date__isnull=True)|Q(end_date__gte=attendance_date)).order_by('-is_primary','-start_date').select_related('shift_template').first()
         if assignment is None:
             requested_mode=request.POST.get('clock_in_mode','').upper()
@@ -252,7 +251,14 @@ def clock_action(request):
         database_metrics={}
         try:
             with connection.execute_wrapper(_clock_database_timer(database_metrics)):
-                record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,defaults={'assignment':assignment,'clock_shift':assignment.shift_template if assignment else None,'clock_in_mode':mode,'time_in':now,'time_out':None,'clock_in_photo':photo,'clock_out_photo':None,'status':AttendanceRecord.Status.PRESENT,'remarks':'' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.'})
+                with transaction.atomic():
+                    locked_employee=Employee.objects.select_for_update().get(pk=employee.pk)
+                    daily_records=AttendanceRecord.objects.filter(employee=locked_employee,attendance_date=attendance_date)
+                    if daily_records.filter(time_in__isnull=False,time_out__isnull=True).exists():
+                        return JsonResponse({'detail':'You are already clocked in.'},status=409)
+                    previous_record=daily_records.order_by('-segment_number').first()
+                    next_segment=previous_record.segment_number+1 if previous_record else 1
+                    record=AttendanceRecord.objects.create(employee=locked_employee,segment_number=next_segment,assignment=assignment,clock_shift=assignment.shift_template if assignment else None,clock_in_mode=mode,attendance_date=attendance_date,time_in=now,clock_in_photo=photo,status=AttendanceRecord.Status.PRESENT,remarks='' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.')
         except Exception:
             logger.exception('Attendance clock-in could not be persisted')
             return JsonResponse({'detail':'Clock-in could not be saved. No successful attendance confirmation was recorded. Please try again or contact HR.'}, status=503)
