@@ -1,4 +1,6 @@
+import csv
 from datetime import date
+from io import StringIO
 from decimal import Decimal
 
 from django.contrib.auth import get_user_model
@@ -86,6 +88,141 @@ class PayrollRemittanceExportTests(TestCase):
         self.assertIn('private, no-store', response['Cache-Control'])
         self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
         self.assertIn('625.00', response.content.decode())
+
+
+    def test_bir_export_requires_every_payroll_period_in_the_month_to_be_finalized_and_aggregates_them(self):
+        self.period.status = PayrollPeriod.Status.APPROVED
+        self.period.save(update_fields=('status', 'updated_at'))
+        self.record.status = PayrollRecord.Status.APPROVED
+        self.record.save(update_fields=('status', 'updated_at'))
+        second_period = PayrollPeriod.objects.create(
+            organization=self.organization,
+            name='September 16-30',
+            start_date=date(2026, 9, 16),
+            end_date=date(2026, 9, 30),
+            status=PayrollPeriod.Status.OPEN,
+        )
+        second_record = PayrollRecord.objects.create(
+            employee=self.employee,
+            payroll_period=second_period,
+            basic_pay=Decimal('30000.00'),
+            gross_pay=Decimal('30000.00'),
+            net_pay=Decimal('29000.00'),
+            withholding_tax=Decimal('500.00'),
+        )
+        self.client.login(username='remittance-hr', password='test-password')
+        url = f'/api/payroll/remittance/{second_period.id}/bir-1601c/'
+
+        blocked = self.client.get(url)
+
+        self.assertEqual(blocked.status_code, 409)
+        self.assertIn('month', blocked.json()['detail'].lower())
+
+        second_period.status = PayrollPeriod.Status.APPROVED
+        second_period.save(update_fields=('status', 'updated_at'))
+        second_record.status = PayrollRecord.Status.APPROVED
+        second_record.save(update_fields=('status', 'updated_at'))
+
+        response = self.client.get(url)
+
+        self.assertEqual(response.status_code, 200)
+        rows = list(csv.reader(StringIO(response.content.decode())))
+        self.assertEqual(rows[1][1], '55000.00')
+        self.assertEqual(rows[1][10], '500.00')
+
+
+
+    def test_bir_export_requires_contiguous_coverage_from_the_first_day_of_the_month(self):
+        second_period = PayrollPeriod.objects.create(
+            organization=self.organization,
+            name='October 16-31',
+            start_date=date(2026, 10, 16),
+            end_date=date(2026, 10, 31),
+            status=PayrollPeriod.Status.APPROVED,
+        )
+        PayrollRecord.objects.create(
+            employee=self.employee,
+            payroll_period=second_period,
+            status=PayrollRecord.Status.APPROVED,
+            basic_pay=Decimal('25000.00'),
+            gross_pay=Decimal('25000.00'),
+            net_pay=Decimal('22000.00'),
+        )
+        self.client.login(username='remittance-hr', password='test-password')
+
+        response = self.client.get(
+            f'/api/payroll/remittance/{second_period.id}/bir-1601c/'
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('complete calendar month', response.json()['detail'].lower())
+
+
+    def test_bir_export_requires_the_month_end_payroll_period(self):
+        self.period.status = PayrollPeriod.Status.APPROVED
+        self.period.save(update_fields=('status', 'updated_at'))
+        self.record.status = PayrollRecord.Status.APPROVED
+        self.record.save(update_fields=('status', 'updated_at'))
+        self.client.login(username='remittance-hr', password='test-password')
+
+        response = self.client.get(
+            f'/api/payroll/remittance/{self.period.id}/bir-1601c/'
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('month-end', response.json()['detail'].lower())
+
+
+    def test_bir_export_applies_the_remaining_annual_thirteenth_month_exemption(self):
+        prior_period = PayrollPeriod.objects.create(
+            organization=self.organization,
+            name='August 16-31',
+            start_date=date(2026, 8, 16),
+            end_date=date(2026, 8, 31),
+            status=PayrollPeriod.Status.APPROVED,
+        )
+        PayrollRecord.objects.create(
+            employee=self.employee,
+            payroll_period=prior_period,
+            status=PayrollRecord.Status.APPROVED,
+            basic_pay=Decimal('25000.00'),
+            gross_pay=Decimal('105000.00'),
+            net_pay=Decimal('105000.00'),
+            thirteenth_month=Decimal('80000.00'),
+        )
+        self.period.status = PayrollPeriod.Status.APPROVED
+        self.period.save(update_fields=('status', 'updated_at'))
+        self.record.status = PayrollRecord.Status.APPROVED
+        self.record.thirteenth_month = Decimal('10000.00')
+        self.record.gross_pay = Decimal('35000.00')
+        self.record.save(update_fields=('status', 'thirteenth_month', 'gross_pay', 'updated_at'))
+        second_period = PayrollPeriod.objects.create(
+            organization=self.organization,
+            name='September 16-30',
+            start_date=date(2026, 9, 16),
+            end_date=date(2026, 9, 30),
+            status=PayrollPeriod.Status.APPROVED,
+        )
+        PayrollRecord.objects.create(
+            employee=self.employee,
+            payroll_period=second_period,
+            status=PayrollRecord.Status.APPROVED,
+            basic_pay=Decimal('25000.00'),
+            gross_pay=Decimal('35000.00'),
+            net_pay=Decimal('35000.00'),
+            thirteenth_month=Decimal('10000.00'),
+        )
+        self.client.login(username='remittance-hr', password='test-password')
+
+        response = self.client.get(
+            f'/api/payroll/remittance/{second_period.id}/bir-1601c/'
+        )
+
+        self.assertEqual(response.status_code, 200)
+        rows = list(csv.reader(StringIO(response.content.decode())))
+        self.assertEqual(rows[1][1], '70000.00')
+        self.assertEqual(rows[1][4], '20000.00')
+        self.assertEqual(rows[1][8], '10625.00')
 
     def test_foreign_organization_remittance_export_is_not_found(self):
         User = get_user_model()
