@@ -11,6 +11,7 @@ from apps.attendance.models import AttendanceRecord
 from apps.core.services import record_audit
 from apps.organization.context import current_membership
 from .models import PayrollAdjustment, PayrollRecord
+from .services import PayrollCalculator
 
 
 def _money(value):
@@ -72,13 +73,13 @@ def payslip(request, record_id):
     total_hours = Decimal('0.00')
     overtime_hours = Decimal('0.00')
     night_hours = Decimal('0.00')
-    days_worked = 0
+    worked_dates = set()
     for item in attendance:
         if not (item.time_in and item.time_out):
             continue
         hours = Decimal(str((item.time_out - item.time_in).total_seconds() / 3600)).quantize(Decimal('0.01'))
         total_hours += max(hours, Decimal('0'))
-        days_worked += 1
+        worked_dates.add(item.attendance_date)
         overtime_hours += Decimal(item.overtime_minutes) / Decimal('60')
         cursor = timezone.localtime(item.time_in)
         end = timezone.localtime(item.time_out)
@@ -89,6 +90,8 @@ def payslip(request, record_id):
     total_hours = total_hours.quantize(Decimal('0.01'))
     overtime_hours = overtime_hours.quantize(Decimal('0.01'))
     night_hours = night_hours.quantize(Decimal('0.01'))
+    day_hours = max(total_hours - night_hours, Decimal('0')).quantize(Decimal('0.01'))
+    days_worked = len(worked_dates)
     regular_hours = max(total_hours - overtime_hours, Decimal('0')).quantize(Decimal('0.01'))
 
     # Applied adjustments are already included in gross_pay and other_deductions.
@@ -98,6 +101,9 @@ def payslip(request, record_id):
 
     response = HttpResponse(content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="Payslip-{employee.employee_number}-{record.payroll_period.name}.pdf"'
+    response['Cache-Control'] = 'private, no-store'
+    response['Pragma'] = 'no-cache'
+    response['X-Content-Type-Options'] = 'nosniff'
     pdf = canvas.Canvas(response, pagesize=A4)
     pdf.setTitle(f'Payslip {employee.employee_number}')
     page_width, page_height = A4
@@ -121,12 +127,13 @@ def payslip(request, record_id):
     _label_value(pdf, left, y, 'EMPLOYEE CODE:', employee.employee_number, left + 80)
     _label_value(pdf, mid, y, 'POSITION:', getattr(employee.position, 'title', '') or '—', mid + 62)
     y -= 15
-    salary = getattr(getattr(employee, 'salary', None), 'basic_salary', Decimal('0'))
+    salary_record = PayrollCalculator._salary_for_period(employee, record.payroll_period)
+    salary = salary_record.basic_salary if salary_record else Decimal('0')
     _label_value(pdf, left, y, 'MONTHLY SALARY:', _money(salary), left + 80)
-    pay_date = record.updated_at.astimezone(timezone.get_current_timezone()).strftime('%B %d, %Y') if record.updated_at else '—'
+    pay_date = timezone.localtime(record.updated_at).strftime('%B %d, %Y') if record.status == PayrollRecord.Status.PAID and record.updated_at else 'Not yet paid'
     _label_value(pdf, mid, y, 'PAY DATE:', pay_date, mid + 62)
     y -= 15
-    _label_value(pdf, left, y, 'STATUS:', getattr(employee.employment_type, 'name', '') or '—', left + 80)
+    _label_value(pdf, left, y, 'EMPLOYMENT TYPE:', getattr(employee.employment_type, 'name', '') or '—', left + 80)
     _label_value(pdf, mid, y, 'DEPARTMENT:', getattr(employee.department, 'name', '') or '—', mid + 62)
     y -= 22
 
@@ -138,7 +145,7 @@ def payslip(request, record_id):
         ('Holiday Pay', record.holiday_pay),
         ('Night Shift Differential', record.night_differential),
         ('De Minimis Benefits', Decimal('0')),
-        ('Non-taxable Allowances', record.allowances),
+        ('Allowances', record.allowances),
         ('Reimbursements', Decimal('0')),
         ('Adjustments (+)', adjustment_earnings),
     ]
@@ -169,7 +176,7 @@ def payslip(request, record_id):
     _section(pdf, left, y, width, 'WORK DETAILS')
     y -= 18
     _label_value(pdf, left, y, 'TOTAL DAYS WORKED:', days_worked, left + 105)
-    _label_value(pdf, left + 225, y, 'DAY SHIFT:', total_hours, left + 285)
+    _label_value(pdf, left + 225, y, 'DAY SHIFT:', f'{day_hours:.2f}', left + 285)
     y -= 15
     _label_value(pdf, left, y, 'TOTAL HOURS WORKED:', f'{total_hours:.2f}', left + 105)
     _label_value(pdf, left + 225, y, 'NIGHT SHIFT:', f'{night_hours:.2f}', left + 285)
