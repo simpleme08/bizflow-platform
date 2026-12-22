@@ -304,6 +304,32 @@ class PayrollCalculator:
         }
 
     @classmethod
+    def _minimum_wage_earner_exemption(
+        cls, employee, period, basic_pay, overtime_pay, holiday_pay, night_differential
+    ):
+        profile = getattr(employee, 'payroll_profile', None)
+        if profile is None or not profile.minimum_wage_earner:
+            return ZERO
+
+        wage_rate = cls._wage_rate_for_employee(employee, period)
+        salary = cls._salary_for_period(employee, period)
+        if wage_rate is None or salary is None:
+            return ZERO
+
+        daily_rate = salary.basic_salary / cls.WORKING_DAYS
+        if daily_rate > wage_rate.daily_rate:
+            return ZERO
+
+        standard_period_days = cls.WORKING_DAYS / Decimal(cls.periods_per_month(period))
+        qualifying_regular = min(
+            basic_pay,
+            PhilippinePayrollRules.money(wage_rate.daily_rate * standard_period_days),
+        )
+        return PhilippinePayrollRules.money(
+            qualifying_regular + overtime_pay + holiday_pay + night_differential
+        )
+
+    @classmethod
     def calculate(cls, employee, period, other_deductions=ZERO, leave_without_pay=None, loan_deductions=ZERO, allowances=ZERO, commissions=ZERO, bonuses=ZERO, holiday_pay=None, night_differential=None, thirteenth_month=ZERO):
         if employee.organization_id != period.organization_id:
             raise ValueError('Employee and payroll period must belong to the same organization.')
@@ -336,14 +362,9 @@ class PayrollCalculator:
         taxable_regular = money(basic_pay + allowances - statutory['sss_employee'] - statutory['philhealth_employee'] - statutory['pagibig_employee'])
         taxable_supplementary = money(commissions + bonuses + overtime_pay + holiday_pay + night_differential + cls._taxable_thirteenth_for_period(employee, period, thirteenth_month))
         taxable_before_mwe = money(taxable_regular + taxable_supplementary)
-        mwe_exempt = ZERO
-        profile = getattr(employee, 'payroll_profile', None)
-        if profile and profile.minimum_wage_earner:
-            wage_rate = cls._wage_rate_for_employee(employee, period)
-            if wage_rate and daily_rate <= wage_rate.daily_rate:
-                standard_period_days = cls.WORKING_DAYS / Decimal(periods)
-                qualifying_regular = min(basic_pay, money(wage_rate.daily_rate * standard_period_days))
-                mwe_exempt = money(qualifying_regular + overtime_pay + holiday_pay + night_differential)
+        mwe_exempt = cls._minimum_wage_earner_exemption(
+            employee, period, basic_pay, overtime_pay, holiday_pay, night_differential
+        )
         withholding_tax = PhilippineWithholdingTax.calculate(max(ZERO, taxable_before_mwe - mwe_exempt), period.frequency)
         net_pay = money(gross_pay - late_deduction - undertime_deduction - leave_without_pay - loan_deductions - statutory['sss_employee'] - statutory['philhealth_employee'] - statutory['pagibig_employee'] - withholding_tax - other_deductions)
         if net_pay < ZERO:
