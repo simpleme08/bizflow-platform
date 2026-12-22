@@ -77,6 +77,11 @@ def onboarding_api(request):
             )
             if not created:
                 onboarding = EmployeeOnboarding.objects.select_for_update().get(pk=onboarding.pk)
+                if onboarding.workflow_id != workflow.id and onboarding.tasks.exists():
+                    return JsonResponse(
+                        {'detail': 'The onboarding workflow cannot be changed after tasks have been created.'},
+                        status=409,
+                    )
                 if start_date:
                     onboarding.start_date = start_date
                 if expected_completion_date:
