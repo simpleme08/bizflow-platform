@@ -9,7 +9,8 @@ from apps.organization.models import Organization, OrganizationMembership
 
 from .completion import apply_record_adjustments, loan_deduction_for_record, settle_loans_for_record
 from .loan_models import EmployeeLoan
-from .models import PayrollAdjustment, PayrollPeriod, PayrollProfile, PayrollRecord
+from .models import EmployeeSalary, PayrollAdjustment, PayrollPeriod, PayrollProfile, PayrollRecord, PayrollWageRate
+from .services import PhilippineWithholdingTax
 
 
 class PayrollCompletionTests(TestCase):
@@ -56,6 +57,80 @@ class PayrollCompletionTests(TestCase):
         self.record.refresh_from_db()
         self.assertEqual(self.record.gross_pay, Decimal('10500.00'))
         self.assertEqual(self.record.net_pay, first_net)
+
+
+    def test_taxable_adjustment_preserves_existing_taxable_supplementary_income(self):
+        self.record.basic_pay = Decimal('15000.00')
+        self.record.taxable_supplementary = Decimal('2000.00')
+        self.record.gross_pay = Decimal('17000.00')
+        self.record.withholding_tax = PhilippineWithholdingTax.calculate(Decimal('17000.00'))
+        self.record.net_pay = self.record.gross_pay - self.record.withholding_tax
+        self.record.save()
+        adjustment = PayrollAdjustment.objects.create(
+            payroll_record=self.record,
+            kind=PayrollAdjustment.Kind.EARNING,
+            description='Taxable additional compensation',
+            amount=Decimal('1000.00'),
+            taxable=True,
+            approved=True,
+        )
+
+        apply_record_adjustments(self.record)
+
+        self.record.refresh_from_db()
+        self.assertTrue(PayrollAdjustment.objects.get(pk=adjustment.pk).applied)
+        self.assertEqual(self.record.taxable_supplementary, Decimal('3000.00'))
+        self.assertEqual(
+            self.record.withholding_tax,
+            PhilippineWithholdingTax.calculate(Decimal('18000.00')),
+        )
+
+    def test_taxable_adjustment_applies_only_to_taxable_income_after_mwe_exemptions(self):
+        EmployeeSalary.objects.create(
+            employee=self.employee,
+            basic_salary=Decimal('11110.00'),
+            effective_date=date(2026, 1, 1),
+        )
+        profile = self.employee.payroll_profile
+        profile.minimum_wage_earner = True
+        profile.wage_region = 'CAR'
+        profile.wage_category = 'NON_AGRICULTURE'
+        profile.save(update_fields=('minimum_wage_earner', 'wage_region', 'wage_category', 'updated_at'))
+        PayrollWageRate.objects.create(
+            organization=self.organization,
+            region_code='CAR',
+            category='NON_AGRICULTURE',
+            daily_rate=Decimal('505.00'),
+            effective_from=date(2026, 1, 1),
+            wage_order='CAR-24',
+        )
+        self.record.basic_pay = Decimal('5555.00')
+        self.record.overtime_pay = Decimal('100.00')
+        self.record.holiday_pay = Decimal('200.00')
+        self.record.night_differential = Decimal('50.00')
+        self.record.taxable_supplementary = Decimal('350.00')
+        self.record.gross_pay = Decimal('5905.00')
+        self.record.withholding_tax = Decimal('0.00')
+        self.record.net_pay = Decimal('5905.00')
+        self.record.save()
+        adjustment = PayrollAdjustment.objects.create(
+            payroll_record=self.record,
+            kind=PayrollAdjustment.Kind.EARNING,
+            description='Taxable MWE supplementary earning',
+            amount=Decimal('11000.00'),
+            taxable=True,
+            approved=True,
+        )
+
+        apply_record_adjustments(self.record)
+
+        self.record.refresh_from_db()
+        self.assertTrue(PayrollAdjustment.objects.get(pk=adjustment.pk).applied)
+        self.assertEqual(
+            self.record.withholding_tax,
+            PhilippineWithholdingTax.calculate(Decimal('11000.00')),
+        )
+
 
     def test_loan_preview_and_settlement_respect_balance(self):
         loan = EmployeeLoan.objects.create(
