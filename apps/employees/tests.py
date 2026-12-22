@@ -143,6 +143,7 @@ class EmployeeLifecycleTests(TestCase):
         response = self.client.post(f'/api/employees/{self.employee.id}/lifecycle/', data='{"status":"TERMINATED","effective_date":"2026-09-10","reason":"End of employment"}', content_type='application/json')
         self.assertEqual(response.status_code, 200)
         self.employee.refresh_from_db()
+        self.employee_membership.refresh_from_db()
         self.assertFalse(self.employee.is_active)
         self.assertFalse(self.employee_membership.is_active)
         self.assertTrue(self.employee.user.is_active)
