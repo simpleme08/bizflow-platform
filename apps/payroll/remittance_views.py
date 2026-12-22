@@ -1,4 +1,5 @@
 import csv
+from calendar import monthrange
 from datetime import date
 from io import StringIO
 
@@ -127,6 +128,17 @@ def payroll_remittance_export(request, period_id, export_type):
     # eFPS upload layout. A semi-monthly export must include both finalized
     # periods so the same monthly return is not generated from half a month.
     period_month_start = period.start_date.replace(day=1)
+    month_end = date(
+        period_month_start.year,
+        period_month_start.month,
+        monthrange(period_month_start.year, period_month_start.month)[1],
+    )
+    if period.end_date != month_end:
+        return JsonResponse(
+            {'detail': 'BIR 1601-C export requires the month-end payroll period to be finalized.'},
+            status=409,
+        )
+
     monthly_periods = PayrollPeriod.objects.filter(
         organization=period.organization,
         frequency=period.frequency,
