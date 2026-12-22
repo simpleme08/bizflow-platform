@@ -83,6 +83,10 @@ class EmployeeLifecycleTests(TestCase):
         self.org = Organization.objects.create(name='Acme', slug='acme')
         OrganizationMembership.objects.create(organization=self.org, user=self.hr, role='HR')
         employee_user = User.objects.create_user(username='employee', password='password')
+        self.employee_membership, _ = OrganizationMembership.objects.get_or_create(
+            organization=self.org, user=employee_user,
+            defaults={'role': OrganizationMembership.Role.EMPLOYEE},
+        )
         self.employee = Employee.objects.create(employee_number='EMP-2', user=employee_user, organization=self.org, first_name='Ana', last_name='Santos')
 
     def test_regularization_updates_employee_and_history(self):
@@ -93,13 +97,56 @@ class EmployeeLifecycleTests(TestCase):
         self.assertEqual(self.employee.status, Employee.Status.REGULAR)
         self.assertEqual(str(self.employee.regularization_date), '2026-09-01')
         self.assertEqual(EmploymentHistory.objects.filter(employee=self.employee, status='REGULAR').count(), 1)
+        self.assertTrue(self.employee_membership.is_active)
+
+    def test_suspension_disables_only_the_employee_organization_membership(self):
+        other_org = Organization.objects.create(name='Other', slug='other-org')
+        other_membership = OrganizationMembership.objects.create(
+            organization=other_org, user=self.employee.user, role=OrganizationMembership.Role.EMPLOYEE
+        )
+        self.client.login(username='hr', password='password')
+        response = self.client.post(
+            f'/api/employees/{self.employee.id}/lifecycle/',
+            data='{"status":"SUSPENDED","effective_date":"2026-09-05"}',
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.employee.refresh_from_db()
+        self.employee_membership.refresh_from_db()
+        other_membership.refresh_from_db()
+        self.assertFalse(self.employee.is_active)
+        self.assertFalse(self.employee_membership.is_active)
+        self.assertTrue(other_membership.is_active)
+        self.assertTrue(self.employee.user.is_active)
+
+    def test_reactivation_restores_the_employee_organization_membership(self):
+        self.employee.is_active = False
+        self.employee.status = Employee.Status.SUSPENDED
+        self.employee.save(update_fields=('is_active', 'status', 'updated_at'))
+        self.employee_membership.is_active = False
+        self.employee_membership.save(update_fields=('is_active', 'updated_at'))
+        self.client.login(username='hr', password='password')
+        response = self.client.post(
+            f'/api/employees/{self.employee.id}/lifecycle/',
+            data='{"status":"REGULAR","effective_date":"2026-09-12"}',
+            content_type='application/json',
+        )
+        self.assertEqual(response.status_code, 200)
+        self.employee.refresh_from_db()
+        self.employee_membership.refresh_from_db()
+        self.assertTrue(self.employee.is_active)
+        self.assertTrue(self.employee_membership.is_active)
+        self.assertTrue(self.employee.user.is_active)
 
     def test_termination_deactivates_employee(self):
         self.client.login(username='hr', password='password')
         response = self.client.post(f'/api/employees/{self.employee.id}/lifecycle/', data='{"status":"TERMINATED","effective_date":"2026-09-10","reason":"End of employment"}', content_type='application/json')
         self.assertEqual(response.status_code, 200)
         self.employee.refresh_from_db()
+        self.employee_membership.refresh_from_db()
         self.assertFalse(self.employee.is_active)
+        self.assertFalse(self.employee_membership.is_active)
+        self.assertTrue(self.employee.user.is_active)
         self.assertEqual(self.employee.status, Employee.Status.TERMINATED)
         self.assertEqual(str(self.employee.separation_date), '2026-09-10')
 
