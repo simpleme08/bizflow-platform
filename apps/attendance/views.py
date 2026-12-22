@@ -266,6 +266,9 @@ def clock_action(request):
                     next_segment=previous_record.segment_number+1 if previous_record else 1
                     record=AttendanceRecord.objects.create(employee=locked_employee,segment_number=next_segment,assignment=assignment,clock_shift=assignment.shift_template if assignment else None,clock_in_mode=mode,attendance_date=attendance_date,time_in=now,clock_in_photo=photo,status=AttendanceRecord.Status.PRESENT,remarks='' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.')
                     saved_photo_name=record.clock_in_photo.name
+                    calculation_started=perf_counter()
+                    AttendanceCalculator.update_record(record)
+                    timings['calculation_ms']=round((perf_counter()-calculation_started)*1000,1)
                     audit_started=perf_counter()
                     record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_in',entity=record,details={'photo_required':True,'clock_in_mode':mode})
                     timings['audit_ms']=round((perf_counter()-audit_started)*1000,1)
