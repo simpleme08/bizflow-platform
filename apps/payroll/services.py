@@ -166,8 +166,13 @@ class PayrollCalculator:
 
     @classmethod
     def _salary_for_period(cls, employee, period):
-        history = employee.salary_history.filter(effective_date__lte=period.end_date).order_by('-effective_date').first()
-        return history or getattr(employee, 'salary', None)
+        candidates = list(
+            employee.salary_history.filter(effective_date__lte=period.end_date).order_by('-effective_date')[:1]
+        )
+        current_salary = getattr(employee, 'salary', None)
+        if current_salary and current_salary.effective_date <= period.end_date:
+            candidates.append(current_salary)
+        return max(candidates, key=lambda salary: salary.effective_date) if candidates else None
 
     @classmethod
     def _wage_rate_for_employee(cls, employee, period):
