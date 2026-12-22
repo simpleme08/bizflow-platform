@@ -1,6 +1,7 @@
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
 from django.test import TestCase, Client
+from unittest.mock import patch
 
 from apps.employees.models import Employee
 from apps.leave.models import EmployeeLeaveBalance, LeaveType, LeaveApplication
@@ -33,6 +34,41 @@ class LeaveLifecycleIntegrationTests(TestCase):
         self.employee.save(update_fields=('separation_date', 'updated_at'))
         response = self.client.post('/api/leave/me/', data={'leave_type_id': str(self.leave_type.id), 'start_date': '2026-09-15', 'end_date': '2026-09-16', 'reason': 'Rest'}, content_type='application/json')
         self.assertEqual(response.status_code, 409)
+        self.assertFalse(LeaveApplication.objects.filter(employee=self.employee).exists())
+
+
+    @patch('apps.leave.views.record_audit', side_effect=RuntimeError('audit unavailable'))
+    def test_self_service_leave_submission_rolls_back_when_audit_fails(self, _audit):
+        self.client.raise_request_exception = False
+        response = self.client.post(
+            '/api/leave/me/',
+            data={
+                'leave_type_id': str(self.leave_type.id),
+                'start_date': '2026-09-15',
+                'end_date': '2026-09-16',
+                'reason': 'Audit rollback test',
+            },
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(LeaveApplication.objects.filter(employee=self.employee).exists())
+
+    @patch('apps.leave.views.record_audit', side_effect=RuntimeError('audit unavailable'))
+    def test_leave_api_submission_rolls_back_when_audit_fails(self, _audit):
+        self.client.raise_request_exception = False
+        response = self.client.post(
+            '/api/leave/',
+            data={
+                'leave_type_id': str(self.leave_type.id),
+                'start_date': '2026-09-20',
+                'end_date': '2026-09-21',
+                'reason': 'Audit rollback test',
+            },
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 500)
         self.assertFalse(LeaveApplication.objects.filter(employee=self.employee).exists())
 
     def test_active_employee_can_submit_leave(self):

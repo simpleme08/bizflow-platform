@@ -109,10 +109,22 @@ def my_leave_api(request):
             )
             if balance.remaining - pending_days < total_days:
                 return JsonResponse({'detail': 'Insufficient leave balance after accounting for pending requests.'}, status=400)
-            application = LeaveApplication.objects.create(employee=employee, leave_type=leave_type, start_date=start_date, end_date=end_date, total_days=total_days, reason=payload.get('reason', ''))
+            application = LeaveApplication.objects.create(
+                employee=employee,
+                leave_type=leave_type,
+                start_date=start_date,
+                end_date=end_date,
+                total_days=total_days,
+                reason=payload.get('reason', ''),
+            )
+            record_audit(
+                organization=employee.organization,
+                actor=request.user,
+                action='leave.submitted',
+                entity=application,
+            )
     except (KeyError, TypeError, ValueError, json.JSONDecodeError, LeaveType.DoesNotExist):
         return JsonResponse({'detail': 'Provide a valid leave type and date range.'}, status=400)
-    record_audit(organization=employee.organization, actor=request.user, action='leave.submitted', entity=application)
     return JsonResponse({'id': str(application.id), 'status': application.status, 'total_days': str(application.total_days)}, status=201)
 
 
@@ -170,10 +182,22 @@ def leave_api(request):
             )
             if balance.remaining - pending_days < total_days:
                 return JsonResponse({'detail': 'Insufficient leave balance after accounting for pending requests.'}, status=400)
-            application = LeaveApplication.objects.create(employee=employee, leave_type=leave_type, start_date=start_date, end_date=end_date, total_days=total_days, reason=payload.get('reason', ''))
+            application = LeaveApplication.objects.create(
+                employee=employee,
+                leave_type=leave_type,
+                start_date=start_date,
+                end_date=end_date,
+                total_days=total_days,
+                reason=payload.get('reason', ''),
+            )
+            record_audit(
+                organization=employee.organization,
+                actor=request.user,
+                action='leave.submitted',
+                entity=application,
+            )
     except (KeyError, TypeError, ValueError, LeaveType.DoesNotExist, AttributeError, Employee.DoesNotExist, json.JSONDecodeError):
         return JsonResponse({'detail': 'Provide a valid leave type, date range, and employee profile.'}, status=400)
-    record_audit(organization=employee.organization, actor=request.user, action='leave.submitted', entity=application)
     return JsonResponse({'id': str(application.id), 'status': application.status, 'total_days': str(application.total_days)}, status=201)
 
 
