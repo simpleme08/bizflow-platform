@@ -170,6 +170,32 @@ class AttendanceCalculatorTests(TestCase):
         self.assertIsNotNone(second.time_in)
         self.assertIsNone(second.time_out)
 
+    def test_clock_in_new_segment_clears_premature_undertime_on_prior_segment(self):
+        today = timezone.localdate()
+        now = timezone.localtime(timezone.now())
+        first = AttendanceRecord.objects.create(
+            employee=self.assignment.employee,
+            assignment=self.assignment,
+            attendance_date=today,
+            segment_number=1,
+            time_in=now - timedelta(hours=4),
+            time_out=now - timedelta(minutes=5),
+            status=AttendanceRecord.Status.PRESENT,
+        )
+        AttendanceCalculator.update_record(first)
+        first.refresh_from_db()
+        self.assertGreater(first.undertime_minutes + first.overtime_minutes, 0)
+
+        response = self.client.post(
+            '/clock/action/',
+            {'action': 'CLOCK_IN', 'photo': self.photo('second-segment.jpg')},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        first.refresh_from_db()
+        self.assertEqual(first.undertime_minutes, 0)
+        self.assertEqual(first.overtime_minutes, 0)
+
     def test_repeated_clock_in_while_segment_open_returns_conflict(self):
         first = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
         self.assertEqual(first.status_code, 200)
