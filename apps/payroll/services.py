@@ -395,7 +395,7 @@ class PayrollCalculator:
     @classmethod
     def preflight(cls, period, organization):
         errors, warnings = [], []
-        if period.frequency == period.Frequency.SEMI_MONTHLY and period.start_date.day > 15:
+        if period.frequency == period.Frequency.SEMI_MONTHLY:
             unfinished_prior_periods = PayrollPeriod.objects.filter(
                 organization=organization,
                 frequency=period.Frequency.SEMI_MONTHLY,
