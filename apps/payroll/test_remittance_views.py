@@ -135,9 +135,9 @@ class PayrollRemittanceExportTests(TestCase):
     def test_bir_export_requires_contiguous_coverage_from_the_first_day_of_the_month(self):
         second_period = PayrollPeriod.objects.create(
             organization=self.organization,
-            name='September 16-30',
-            start_date=date(2026, 9, 16),
-            end_date=date(2026, 9, 30),
+            name='October 16-31',
+            start_date=date(2026, 10, 16),
+            end_date=date(2026, 10, 31),
             status=PayrollPeriod.Status.APPROVED,
         )
         PayrollRecord.objects.create(
