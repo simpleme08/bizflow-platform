@@ -38,7 +38,7 @@ class PayslipMembershipTests(TestCase):
             basic_pay=Decimal('10000.00'),
             gross_pay=Decimal('10000.00'),
             net_pay=Decimal('9000.00'),
-            status=PayrollRecord.Status.APPROVED,
+            status=PayrollRecord.Status.DRAFT,
         )
 
 
