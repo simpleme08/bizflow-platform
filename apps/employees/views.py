@@ -97,7 +97,7 @@ def _employee_form_values(payload, organization, *, partial=False, employee=None
     for field in ('birth_date', 'hire_date'):
         if field in payload or not partial:
             values[field] = _parse_date(payload.get(field), field)
-    if not partial:
+    if employee is None:
         values['status'] = Employee.Status.ONBOARDING
     relations = (
         ('department_id', Department, 'department'),
