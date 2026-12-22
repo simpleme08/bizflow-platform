@@ -510,10 +510,53 @@ def import_timekeeping(request):
     imported=0
     try:
         with transaction.atomic():
-            for employee,assignment,attendance_day,time_in,time_out,status,remarks in prepared:
-                if time_in and timezone.localtime(time_in).date()!=attendance_day: raise ValueError(f'{employee.employee_number}: Time In must match Attendance Date.')
-                if time_in and time_out and time_out<=time_in: raise ValueError(f'{employee.employee_number}: Time Out must be later than Time In.')
-                record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_day,segment_number=1,defaults={'assignment':assignment,'clock_shift':assignment.shift_template,'clock_in_mode':AttendanceRecord.ClockInMode.SCHEDULED,'time_in':time_in,'time_out':time_out,'status':status,'remarks':remarks}); record.full_clean(); AttendanceCalculator.update_record(record); imported+=1; record_audit(organization=membership.organization,actor=request.user,action='attendance.imported',entity=record,details={'source':uploaded.name,'row_count':len(prepared)})
+            for employee, _prepared_assignment, attendance_day, time_in, time_out, status, remarks in prepared:
+                employee_number = employee.employee_number
+                if time_in and timezone.localtime(time_in).date() != attendance_day:
+                    raise ValueError(f'{employee_number}: Time In must match Attendance Date.')
+                if time_in and time_out and time_out <= time_in:
+                    raise ValueError(f'{employee_number}: Time Out must be later than Time In.')
+                try:
+                    employee = Employee.objects.select_for_update().get(
+                        pk=employee.pk,
+                        organization=membership.organization,
+                        is_active=True,
+                    )
+                except Employee.DoesNotExist:
+                    raise ValueError(f'{employee_number}: Employee is no longer active in this organization.')
+                assignment = (
+                    employee.assignments.filter(start_date__lte=attendance_day)
+                    .filter(Q(end_date__isnull=True) | Q(end_date__gte=attendance_day))
+                    .order_by('-is_primary', '-start_date')
+                    .select_related('shift_template')
+                    .first()
+                )
+                if assignment is None:
+                    raise ValueError(f'{employee_number}: Employee has no active shift assignment on this date.')
+                record, _ = AttendanceRecord.objects.update_or_create(
+                    employee=employee,
+                    attendance_date=attendance_day,
+                    segment_number=1,
+                    defaults={
+                        'assignment': assignment,
+                        'clock_shift': assignment.shift_template,
+                        'clock_in_mode': AttendanceRecord.ClockInMode.SCHEDULED,
+                        'time_in': time_in,
+                        'time_out': time_out,
+                        'status': status,
+                        'remarks': remarks,
+                    },
+                )
+                record.full_clean()
+                AttendanceCalculator.update_record(record)
+                imported += 1
+                record_audit(
+                    organization=membership.organization,
+                    actor=request.user,
+                    action='attendance.imported',
+                    entity=record,
+                    details={'source': uploaded.name, 'row_count': len(prepared)},
+                )
     except ValueError as error: return JsonResponse({'detail':f'No records were imported: {error}'},status=400)
     return JsonResponse({'imported':imported,'updated_or_created':imported,'source':uploaded.name})
 
