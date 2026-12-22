@@ -64,6 +64,34 @@ class PayrollAuthoritySeparationTests(TestCase):
         self.assertEqual(self.period.paid_by_id, self.payer.id)
         self.assertEqual(self.period.status, PayrollPeriod.Status.PAID)
 
+    def test_cannot_pay_an_approved_record_before_the_entire_period_is_approved(self):
+        User = get_user_model()
+        second_user = User.objects.create_user(username='authority-employee-two', password='password')
+        second_employee = Employee.objects.create(
+            employee_number='AUTH-002', user=second_user, organization=self.organization,
+            first_name='Second', last_name='Employee',
+        )
+        PayrollRecord.objects.create(
+            employee=second_employee,
+            payroll_period=self.period,
+            basic_pay=Decimal('12000.00'),
+            gross_pay=Decimal('12000.00'),
+            net_pay=Decimal('12000.00'),
+        )
+        self.record.status = PayrollRecord.Status.APPROVED
+        self.record.save(update_fields=('status', 'updated_at'))
+        self.period.approved_by = self.approver
+        self.period.save(update_fields=('approved_by', 'updated_at'))
+
+        self.client.login(username='payer', password='password')
+        response = self.client.post(f'/api/payroll/{self.record.id}/pay/')
+
+        self.assertEqual(response.status_code, 409)
+        self.record.refresh_from_db()
+        self.period.refresh_from_db()
+        self.assertEqual(self.record.status, PayrollRecord.Status.APPROVED)
+        self.assertEqual(self.period.status, PayrollPeriod.Status.CALCULATED)
+
     def test_cross_tenant_record_cannot_be_approved(self):
         User = get_user_model()
         foreign_employee_user = User.objects.create_user(username='foreign-employee', password='password')
