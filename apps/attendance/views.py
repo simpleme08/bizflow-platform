@@ -323,11 +323,8 @@ def record_attendance(request):
     except Employee.DoesNotExist: return JsonResponse({'detail':'Employee was not found in your organization.'},status=404)
     assignment=employee.assignments.filter(start_date__lte=attendance_date).filter(Q(end_date__isnull=True)|Q(end_date__gte=attendance_date)).order_by('-is_primary','-start_date').select_related('shift_template').first()
     if assignment is None: return JsonResponse({'detail':'Employee has no active assignment for this date.'},status=400)
-    try:
-        segment_number = int(payload.get('segment_number', 1))
-        if segment_number < 1:
-            raise ValueError
-    except (TypeError, ValueError):
+    segment_number = payload.get('segment_number', 1)
+    if type(segment_number) is not int or segment_number < 1:
         return JsonResponse({'detail':'segment_number must be a positive integer.'},status=400)
     status = payload.get('status', AttendanceRecord.Status.PRESENT)
     if status not in {choice.value for choice in AttendanceRecord.Status}:
