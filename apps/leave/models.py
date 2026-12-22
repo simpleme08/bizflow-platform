@@ -67,6 +67,8 @@ class LeaveApplication(BaseModel):
 
 	def approve(self, approver):
 		with transaction.atomic():
+			# Serialize approvals for the same employee before checking date overlaps.
+			Employee.objects.select_for_update().get(pk=self.employee_id)
 			application = LeaveApplication.objects.select_for_update().select_related(
 				'employee', 'leave_type'
 			).get(pk=self.pk)
