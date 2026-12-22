@@ -64,6 +64,105 @@ class StatutoryRuleRegressionTests(TestCase):
         result = PayrollCalculator.preflight(period, self.org)
         self.assertTrue(any('effective regional wage rate' in error for error in result['errors']))
 
+    def test_second_semi_monthly_period_blocks_until_prior_period_is_approved(self):
+        prior = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='September 1-15',
+            start_date=date(2026, 9, 1),
+            end_date=date(2026, 9, 15),
+            status=PayrollPeriod.Status.CALCULATED,
+        )
+        current = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='September 16-30',
+            start_date=date(2026, 9, 16),
+            end_date=date(2026, 9, 30),
+            status=PayrollPeriod.Status.OPEN,
+        )
+
+        preflight = PayrollCalculator.preflight(current, self.org)
+
+        self.assertFalse(preflight['ok'])
+        self.assertTrue(any('September 1-15' in error and 'approved or paid' in error for error in preflight['errors']))
+        with self.assertRaisesRegex(ValueError, 'prior semi-monthly payroll period'):
+            PayrollCalculator.process_period(current, self.org)
+        self.assertFalse(PayrollRecord.objects.filter(payroll_period=current).exists())
+        current.refresh_from_db()
+        self.assertEqual(current.status, PayrollPeriod.Status.OPEN)
+
+    def test_second_semi_monthly_period_requires_an_existing_approved_first_period(self):
+        current = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='November 16-30',
+            start_date=date(2026, 11, 16),
+            end_date=date(2026, 11, 30),
+            status=PayrollPeriod.Status.OPEN,
+        )
+
+        preflight = PayrollCalculator.preflight(current, self.org)
+
+        self.assertFalse(preflight['ok'])
+        self.assertTrue(any('first semi-monthly payroll period' in error for error in preflight['errors']))
+        with self.assertRaisesRegex(ValueError, 'first semi-monthly payroll period'):
+            PayrollCalculator.process_period(current, self.org)
+        self.assertFalse(PayrollRecord.objects.filter(payroll_period=current).exists())
+
+    def test_first_semi_monthly_period_cannot_be_processed_after_later_period(self):
+        later = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='December 16-31',
+            start_date=date(2026, 12, 16),
+            end_date=date(2026, 12, 31),
+            status=PayrollPeriod.Status.CALCULATED,
+        )
+        current = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='December 1-15',
+            start_date=date(2026, 12, 1),
+            end_date=date(2026, 12, 15),
+            status=PayrollPeriod.Status.OPEN,
+        )
+
+        preflight = PayrollCalculator.preflight(current, self.org)
+
+        self.assertFalse(preflight['ok'])
+        self.assertTrue(any('later semi-monthly payroll period' in error for error in preflight['errors']))
+        with self.assertRaisesRegex(ValueError, 'later semi-monthly payroll period'):
+            PayrollCalculator.process_period(current, self.org)
+        self.assertFalse(PayrollRecord.objects.filter(payroll_period=current).exists())
+
+    def test_second_semi_monthly_period_uses_only_remaining_statutory_contributions_after_approval(self):
+        prior = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='October 1-15',
+            start_date=date(2026, 10, 1),
+            end_date=date(2026, 10, 15),
+            status=PayrollPeriod.Status.APPROVED,
+        )
+        PayrollRecord.objects.create(
+            employee=self.employee,
+            payroll_period=prior,
+            sss_employee=Decimal('625.00'),
+            philhealth_employee=Decimal('312.50'),
+            pagibig_employee=Decimal('100.00'),
+            status=PayrollRecord.Status.APPROVED,
+        )
+        current = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='October 16-31',
+            start_date=date(2026, 10, 16),
+            end_date=date(2026, 10, 31),
+            status=PayrollPeriod.Status.OPEN,
+        )
+
+        preflight = PayrollCalculator.preflight(current, self.org)
+        result = PayrollCalculator.calculate(self.employee, current)
+
+        self.assertTrue(preflight['ok'], preflight['errors'])
+        self.assertEqual(result['sss_employee'], Decimal('625.00'))
+        self.assertEqual(result['philhealth_employee'], Decimal('312.50'))
+        self.assertEqual(result['pagibig_employee'], Decimal('100.00'))
+
     def test_unpaid_leave_is_prorated_to_the_dates_in_each_payroll_period(self):
         leave_type = LeaveType.objects.create(name='Cross-period unpaid', code='CROSS-UL', annual_credits=Decimal('0.00'), is_paid=False)
         LeaveApplication.objects.create(
