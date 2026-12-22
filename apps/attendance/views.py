@@ -345,7 +345,7 @@ def record_attendance(request):
             organization=membership.organization,
             is_active=True,
         )
-    except (KeyError, TypeError, ValueError, json.JSONDecodeError):
+    except (KeyError, TypeError, ValueError, ValidationError, json.JSONDecodeError):
         return JsonResponse({'detail': 'Provide employee_id and attendance_date in valid format.'}, status=400)
     except Employee.DoesNotExist:
         return JsonResponse({'detail': 'Employee was not found in your organization.'}, status=404)
