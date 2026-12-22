@@ -357,6 +357,19 @@ class DashboardViewTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('segment_number', response.json()['detail'])
 
+    def test_record_attendance_rejects_non_integer_segment_number(self):
+        self.client.login(username='manager', password='test-password')
+        for invalid_value in (1.5, True, '1.5'):
+            with self.subTest(segment_number=invalid_value):
+                response = self.client.post('/api/attendance/', data={
+                    'employee_id': str(self.assignment.employee_id),
+                    'attendance_date': '2026-08-10',
+                    'segment_number': invalid_value,
+                }, content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('segment_number', response.json()['detail'])
+        self.assertFalse(AttendanceRecord.objects.filter(employee=self.assignment.employee, attendance_date=date(2026, 8, 10)).exists())
+
     def test_timekeeping_import_updates_segment_one_without_overwriting_segment_two(self):
         from openpyxl import Workbook
 
