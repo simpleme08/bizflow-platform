@@ -159,15 +159,16 @@ class PayrollRemittanceExportTests(TestCase):
             payroll_period=prior_period,
             status=PayrollRecord.Status.APPROVED,
             basic_pay=Decimal('25000.00'),
-            gross_pay=Decimal('25000.00'),
-            net_pay=Decimal('25000.00'),
+            gross_pay=Decimal('105000.00'),
+            net_pay=Decimal('105000.00'),
             thirteenth_month=Decimal('80000.00'),
         )
         self.period.status = PayrollPeriod.Status.APPROVED
         self.period.save(update_fields=('status', 'updated_at'))
         self.record.status = PayrollRecord.Status.APPROVED
         self.record.thirteenth_month = Decimal('10000.00')
-        self.record.save(update_fields=('status', 'thirteenth_month', 'updated_at'))
+        self.record.gross_pay = Decimal('35000.00')
+        self.record.save(update_fields=('status', 'thirteenth_month', 'gross_pay', 'updated_at'))
         second_period = PayrollPeriod.objects.create(
             organization=self.organization,
             name='September 16-30',
@@ -180,8 +181,8 @@ class PayrollRemittanceExportTests(TestCase):
             payroll_period=second_period,
             status=PayrollRecord.Status.APPROVED,
             basic_pay=Decimal('25000.00'),
-            gross_pay=Decimal('25000.00'),
-            net_pay=Decimal('25000.00'),
+            gross_pay=Decimal('35000.00'),
+            net_pay=Decimal('35000.00'),
             thirteenth_month=Decimal('10000.00'),
         )
         self.client.login(username='remittance-hr', password='test-password')
@@ -192,7 +193,7 @@ class PayrollRemittanceExportTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         rows = list(csv.reader(StringIO(response.content.decode())))
-        self.assertEqual(rows[1][1], '50000.00')
+        self.assertEqual(rows[1][1], '70000.00')
         self.assertEqual(rows[1][4], '20000.00')
         self.assertEqual(rows[1][8], '10625.00')
 
