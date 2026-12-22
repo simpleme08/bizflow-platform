@@ -544,6 +544,18 @@ class ManualAttendanceWriteAtomicityTests(TestCase):
             'remarks': 'HR correction',
         }
 
+    def test_manual_attendance_rejects_malformed_employee_id(self):
+        payload = self.payload()
+        payload['employee_id'] = 'not-a-uuid'
+
+        response = self.client.post(
+            '/api/attendance/',
+            data=json.dumps(payload),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+
     def test_manual_attendance_rejects_non_text_status_without_server_error(self):
         payload = self.payload()
         payload['status'] = []
