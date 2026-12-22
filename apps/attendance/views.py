@@ -30,6 +30,10 @@ from .models import AttendanceRecord
 from .services import AttendanceCalculator
 
 TIMEKEEPING_HEADERS = ('Employee Number', 'Attendance Date', 'Time In', 'Time Out', 'Status', 'Remarks')
+
+
+class _AttendanceSegmentConflict(Exception):
+    pass
 MAX_CLOCK_PHOTO_BYTES = 5 * 1024 * 1024
 CLOCK_LOGIN_FAILURE_LIMIT = 5
 CLOCK_LOGIN_FAILURE_WINDOW = 15 * 60
@@ -396,20 +400,23 @@ def record_attendance(request):
             if assignment is None:
                 return JsonResponse({'detail': 'Employee has no active assignment for this date.'}, status=400)
 
-            record, _ = AttendanceRecord.objects.update_or_create(
-                employee=employee,
-                attendance_date=attendance_date,
-                segment_number=segment_number,
-                defaults={
-                    'assignment': assignment,
-                    'clock_shift': assignment.shift_template,
-                    'clock_in_mode': AttendanceRecord.ClockInMode.SCHEDULED,
-                    'time_in': time_in,
-                    'time_out': time_out,
-                    'status': status,
-                    'remarks': remarks,
-                },
-            )
+            try:
+                record, _ = AttendanceRecord.objects.update_or_create(
+                    employee=employee,
+                    attendance_date=attendance_date,
+                    segment_number=segment_number,
+                    defaults={
+                        'assignment': assignment,
+                        'clock_shift': assignment.shift_template,
+                        'clock_in_mode': AttendanceRecord.ClockInMode.SCHEDULED,
+                        'time_in': time_in,
+                        'time_out': time_out,
+                        'status': status,
+                        'remarks': remarks,
+                    },
+                )
+            except IntegrityError as exc:
+                raise _AttendanceSegmentConflict from exc
             record.full_clean()
             AttendanceCalculator.update_record(record)
             record_audit(
@@ -428,7 +435,7 @@ def record_attendance(request):
     except ValidationError as exc:
         detail = exc.message_dict if hasattr(exc, 'message_dict') else exc.messages
         return JsonResponse({'detail': detail}, status=400)
-    except IntegrityError:
+    except _AttendanceSegmentConflict:
         return JsonResponse({'detail': 'The attendance segment changed concurrently. Refresh and try again.'}, status=409)
 
     return JsonResponse({
