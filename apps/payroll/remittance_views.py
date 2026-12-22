@@ -21,6 +21,9 @@ def _csv_response(filename, headers, rows):
     writer.writerows(rows)
     response = HttpResponse(buffer.getvalue(), content_type='text/csv; charset=utf-8')
     response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    response['Cache-Control'] = 'private, no-store'
+    response['Pragma'] = 'no-cache'
+    response['X-Content-Type-Options'] = 'nosniff'
     return response
 
 
@@ -49,7 +52,19 @@ def payroll_remittance_export(request, period_id, export_type):
     except PayrollPeriod.DoesNotExist:
         return JsonResponse({'detail': 'Payroll period not found.'}, status=404)
 
-    records = list(_period_records(period))
+    if period.status not in (PayrollPeriod.Status.APPROVED, PayrollPeriod.Status.PAID):
+        return JsonResponse(
+            {'detail': 'Payroll remittance exports are available only after the entire period is approved or paid.'},
+            status=409,
+        )
+
+    records_queryset = _period_records(period)
+    if records_queryset.exclude(status__in=(PayrollRecord.Status.APPROVED, PayrollRecord.Status.PAID)).exists():
+        return JsonResponse(
+            {'detail': 'Every payroll record must be approved or paid before remittance export.'},
+            status=409,
+        )
+    records = list(records_queryset)
     if export_type == 'sss':
         rows = []
         for record in records:
