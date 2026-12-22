@@ -87,6 +87,7 @@ def my_leave_api(request):
             return JsonResponse({'detail': 'Leave dates must fall within the employee active employment period.'}, status=409)
         total_days = Decimal((end_date - start_date).days + 1)
         with transaction.atomic():
+            employee = Employee.objects.select_for_update().get(pk=employee.pk, organization=membership.organization)
             balance, _ = EmployeeLeaveBalance.objects.get_or_create(employee=employee, leave_type=leave_type, year=start_date.year, defaults={'credits': leave_type.annual_credits})
             balance = EmployeeLeaveBalance.objects.select_for_update().get(pk=balance.pk)
             overlapping = LeaveApplication.objects.filter(
@@ -147,6 +148,7 @@ def leave_api(request):
             raise ValueError
         total_days = Decimal((end_date - start_date).days + 1)
         with transaction.atomic():
+            employee = Employee.objects.select_for_update().get(pk=employee.pk, organization=membership.organization)
             balance, _ = EmployeeLeaveBalance.objects.get_or_create(employee=employee, leave_type=leave_type, year=start_date.year, defaults={'credits': leave_type.annual_credits})
             balance = EmployeeLeaveBalance.objects.select_for_update().get(pk=balance.pk)
             overlapping = LeaveApplication.objects.filter(
@@ -205,6 +207,17 @@ def leave_decision(request, application_id):
 
     try:
         with transaction.atomic():
+            application = (
+                LeaveApplication.objects.select_related('employee', 'leave_type')
+                .get(id=application_id, employee__organization=membership.organization)
+            )
+            # Serialize all leave submissions and approvals for this employee.
+            # Lock the employee before the application to prevent concurrent
+            # overlapping requests from both passing the conflict check.
+            Employee.objects.select_for_update().get(
+                pk=application.employee_id,
+                organization=membership.organization,
+            )
             application = (
                 LeaveApplication.objects.select_for_update()
                 .select_related('employee', 'leave_type')
