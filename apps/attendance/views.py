@@ -192,7 +192,24 @@ def _clock_controls_valid(request, organization):
         target_lon = float(organization.clock_geofence_longitude)
     except (TypeError, ValueError):
         return False, 'Location is required for this organization time clock.'
+
+    coordinates = (latitude, longitude, target_lat, target_lon)
+    if (
+        not all(math.isfinite(value) for value in coordinates)
+        or not -90 <= latitude <= 90
+        or not -180 <= longitude <= 180
+    ):
+        return False, 'Provide valid latitude and longitude coordinates.'
+
+    if not -90 <= target_lat <= 90 or not -180 <= target_lon <= 180:
+        logger.error('Attendance geofence has invalid configured coordinates for organization %s', organization.pk)
+        return False, 'The organization has an invalid configured geofence. Contact HR.'
+
     radius = organization.clock_geofence_radius_meters
+    if radius <= 0:
+        logger.error('Attendance geofence has an invalid radius for organization %s', organization.pk)
+        return False, 'The organization has an invalid configured geofence. Contact HR.'
+
     earth_radius = 6371000
     dlat = math.radians(latitude - target_lat)
     dlon = math.radians(longitude - target_lon)
