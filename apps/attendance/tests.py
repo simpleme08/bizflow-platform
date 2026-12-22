@@ -5,6 +5,7 @@ from io import BytesIO
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError
 from django.test import Client, TestCase, override_settings
 from unittest.mock import patch
 from django.utils import timezone
@@ -575,6 +576,24 @@ class ManualAttendanceWriteAtomicityTests(TestCase):
 
     @patch('apps.attendance.views.record_audit', side_effect=RuntimeError('audit store unavailable'))
     def test_manual_attendance_creation_rolls_back_when_audit_fails(self, _audit):
+        client = Client(raise_request_exception=False)
+        client.force_login(self.hr)
+
+        response = client.post(
+            '/api/attendance/',
+            data=json.dumps(self.payload()),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(AttendanceRecord.objects.filter(
+            employee=self.employee,
+            attendance_date=self.attendance_date,
+            segment_number=1,
+        ).exists())
+
+    @patch('apps.attendance.views.record_audit', side_effect=IntegrityError('audit store unavailable'))
+    def test_audit_integrity_failure_is_not_misreported_as_attendance_conflict(self, _audit):
         client = Client(raise_request_exception=False)
         client.force_login(self.hr)
 
