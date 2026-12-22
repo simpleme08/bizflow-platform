@@ -395,6 +395,18 @@ class PayrollCalculator:
     @classmethod
     def preflight(cls, period, organization):
         errors, warnings = [], []
+        if period.frequency == period.Frequency.SEMI_MONTHLY and period.start_date.day > 15:
+            unfinished_prior_periods = PayrollPeriod.objects.filter(
+                organization=organization,
+                frequency=period.Frequency.SEMI_MONTHLY,
+                start_date__year=period.start_date.year,
+                start_date__month=period.start_date.month,
+                end_date__lt=period.start_date,
+            ).exclude(status__in=(PayrollPeriod.Status.APPROVED, PayrollPeriod.Status.PAID)).order_by('end_date')
+            for prior_period in unfinished_prior_periods:
+                errors.append(
+                    f'{prior_period.name}: prior semi-monthly payroll period must be approved or paid before processing {period.name}'
+                )
         employees = organization.employees.filter(is_active=True).select_related('salary', 'payroll_profile')
         for employee in employees:
             if cls._salary_for_period(employee, period) is None:
