@@ -774,6 +774,11 @@ class ClockGeofenceValidationTests(TestCase):
                 self.assertFalse(valid)
                 self.assertIn('valid coordinates', error.lower())
 
+    def test_valid_antipodal_coordinates_are_rejected_as_outside_not_as_a_server_error(self):
+        valid, error = self.validate('-14.599500', '-59.015800')
+        self.assertFalse(valid)
+        self.assertIn('outside', error.lower())
+
     def test_invalid_configured_geofence_fails_closed(self):
         self.organization.clock_geofence_latitude = Decimal('91.000000')
         self.organization.save(update_fields=('clock_geofence_latitude',))
