@@ -131,6 +131,33 @@ class PayrollRemittanceExportTests(TestCase):
         self.assertEqual(rows[1][10], '500.00')
 
 
+
+    def test_bir_export_requires_contiguous_coverage_from_the_first_day_of_the_month(self):
+        second_period = PayrollPeriod.objects.create(
+            organization=self.organization,
+            name='September 16-30',
+            start_date=date(2026, 9, 16),
+            end_date=date(2026, 9, 30),
+            status=PayrollPeriod.Status.APPROVED,
+        )
+        PayrollRecord.objects.create(
+            employee=self.employee,
+            payroll_period=second_period,
+            status=PayrollRecord.Status.APPROVED,
+            basic_pay=Decimal('25000.00'),
+            gross_pay=Decimal('25000.00'),
+            net_pay=Decimal('22000.00'),
+        )
+        self.client.login(username='remittance-hr', password='test-password')
+
+        response = self.client.get(
+            f'/api/payroll/remittance/{second_period.id}/bir-1601c/'
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('complete calendar month', response.json()['detail'].lower())
+
+
     def test_bir_export_requires_the_month_end_payroll_period(self):
         self.period.status = PayrollPeriod.Status.APPROVED
         self.period.save(update_fields=('status', 'updated_at'))
