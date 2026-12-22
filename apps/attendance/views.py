@@ -244,11 +244,12 @@ def clock_action(request):
         assignment=employee.assignments.filter(start_date__lte=attendance_date).filter(Q(end_date__isnull=True)|Q(end_date__gte=attendance_date)).order_by('-is_primary','-start_date').select_related('shift_template').first()
         if assignment is None:
             requested_mode=request.POST.get('clock_in_mode','').upper()
-            if requested_mode not in (AttendanceRecord.ClockInMode.COVER, AttendanceRecord.ClockInMode.UNSCHEDULED): return JsonResponse({'detail':'No scheduled shift is assigned. Confirm this is a cover or unscheduled work shift and try again.'},status=400)
+            if requested_mode not in (AttendanceRecord.ClockInMode.COVER,AttendanceRecord.ClockInMode.UNSCHEDULED): return JsonResponse({'detail':'No scheduled shift is assigned. Confirm this is a cover or unscheduled work shift and try again.'},status=400)
             mode=requested_mode
         else: mode=AttendanceRecord.ClockInMode.SCHEDULED
         stage_started=perf_counter()
         database_metrics={}
+        saved_photo_name=None
         try:
             with connection.execute_wrapper(_clock_database_timer(database_metrics)):
                 with transaction.atomic():
@@ -259,43 +260,58 @@ def clock_action(request):
                     previous_record=daily_records.order_by('-segment_number').first()
                     next_segment=previous_record.segment_number+1 if previous_record else 1
                     record=AttendanceRecord.objects.create(employee=locked_employee,segment_number=next_segment,assignment=assignment,clock_shift=assignment.shift_template if assignment else None,clock_in_mode=mode,attendance_date=attendance_date,time_in=now,clock_in_photo=photo,status=AttendanceRecord.Status.PRESENT,remarks='' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.')
+                    saved_photo_name=record.clock_in_photo.name
+                    audit_started=perf_counter()
+                    record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_in',entity=record,details={'photo_required':True,'clock_in_mode':mode})
+                    timings['audit_ms']=round((perf_counter()-audit_started)*1000,1)
         except Exception:
-            logger.exception('Attendance clock-in could not be persisted')
+            if saved_photo_name:
+                try:
+                    record.clock_in_photo.storage.delete(saved_photo_name)
+                except Exception:
+                    logger.exception('Unable to remove orphaned clock-in photo after transaction rollback')
+            logger.exception('Attendance clock-in and audit could not be committed')
             return JsonResponse({'detail':'Clock-in could not be saved. No successful attendance confirmation was recorded. Please try again or contact HR.'}, status=503)
         timings['record_write_ms']=round((perf_counter()-stage_started)*1000,1)
         timings['database_sql_ms']=round(database_metrics.get('database_sql_ms',0.0),1)
         timings['database_sql_queries']=database_metrics.get('database_sql_queries',0)
-        stage_started=perf_counter()
-        record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_in',entity=record,details={'photo_required':True,'clock_in_mode':mode})
-        timings['audit_ms']=round((perf_counter()-stage_started)*1000,1)
         stage_started=perf_counter()
         response_state=_clock_state(employee)
         timings['response_state_ms']=round((perf_counter()-stage_started)*1000,1)
         _log_clock_performance(action, action_started, photo_size, timings)
         return JsonResponse(response_state)
     if action=='CLOCK_OUT':
-        record=employee.attendance_records.filter(time_in__isnull=False,time_out__isnull=True).order_by('-attendance_date','-time_in').first()
-        if record is None: return JsonResponse({'detail':'You are not currently clocked in.'},status=409)
-        stage_started=perf_counter()
-        record.time_out=now; record.clock_out_photo=photo; record.full_clean()
-        timings['validation_ms']=round((perf_counter()-stage_started)*1000,1)
         stage_started=perf_counter()
         database_metrics={}
+        saved_photo_name=None
         try:
             with connection.execute_wrapper(_clock_database_timer(database_metrics)):
-                record.save(update_fields=('time_out','clock_out_photo','updated_at'))
+                with transaction.atomic():
+                    locked_employee=Employee.objects.select_for_update().get(pk=employee.pk)
+                    record=AttendanceRecord.objects.select_for_update().filter(employee=locked_employee,time_in__isnull=False,time_out__isnull=True).order_by('-attendance_date','-time_in').first()
+                    if record is None: return JsonResponse({'detail':'You are not currently clocked in.'},status=409)
+                    record.time_out=now
+                    record.clock_out_photo=photo
+                    record.full_clean()
+                    record.save(update_fields=('time_out','clock_out_photo','updated_at'))
+                    saved_photo_name=record.clock_out_photo.name
+                    calculation_started=perf_counter()
+                    AttendanceCalculator.update_record(record)
+                    timings['calculation_ms']=round((perf_counter()-calculation_started)*1000,1)
+                    audit_started=perf_counter()
+                    record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_out',entity=record,details={'photo_required':True})
+                    timings['audit_ms']=round((perf_counter()-audit_started)*1000,1)
         except Exception:
-            logger.exception('Attendance clock-out could not be persisted')
+            if saved_photo_name:
+                try:
+                    record.clock_out_photo.storage.delete(saved_photo_name)
+                except Exception:
+                    logger.exception('Unable to remove orphaned clock-out photo after transaction rollback')
+            logger.exception('Attendance clock-out and audit could not be committed')
             return JsonResponse({'detail':'Clock-out could not be saved. Your attendance record remains unchanged. Please try again or contact HR.'}, status=503)
         timings['record_write_ms']=round((perf_counter()-stage_started)*1000,1)
         timings['database_sql_ms']=round(database_metrics.get('database_sql_ms',0.0),1)
         timings['database_sql_queries']=database_metrics.get('database_sql_queries',0)
-        stage_started=perf_counter()
-        AttendanceCalculator.update_record(record)
-        timings['calculation_ms']=round((perf_counter()-stage_started)*1000,1)
-        stage_started=perf_counter()
-        record_audit(organization=employee.organization,actor=request.user,action='attendance.clocked_out',entity=record,details={'photo_required':True})
-        timings['audit_ms']=round((perf_counter()-stage_started)*1000,1)
         stage_started=perf_counter()
         response_state=_clock_state(employee)
         timings['response_state_ms']=round((perf_counter()-stage_started)*1000,1)

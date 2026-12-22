@@ -165,6 +165,39 @@ class AttendanceCalculatorTests(TestCase):
         record.refresh_from_db()
         self.assertIsNone(record.time_out)
 
+    @patch('apps.attendance.views.record_audit', side_effect=RuntimeError('audit store unavailable'))
+    def test_clock_in_rolls_back_when_audit_write_fails(self, _audit):
+        client = Client(raise_request_exception=False)
+        client.force_login(self.assignment.employee.user)
+
+        response = client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
+
+        self.assertEqual(response.status_code, 503)
+        self.assertFalse(AttendanceRecord.objects.filter(
+            employee=self.assignment.employee,
+            attendance_date=timezone.localdate(),
+        ).exists())
+
+    @patch('apps.attendance.views.record_audit', side_effect=RuntimeError('audit store unavailable'))
+    def test_clock_out_rolls_back_when_audit_write_fails(self, _audit):
+        today = timezone.localdate()
+        record = AttendanceRecord.objects.create(
+            employee=self.assignment.employee,
+            assignment=self.assignment,
+            attendance_date=today,
+            time_in=timezone.now(),
+            status=AttendanceRecord.Status.PRESENT,
+        )
+        client = Client(raise_request_exception=False)
+        client.force_login(self.assignment.employee.user)
+
+        response = client.post('/clock/action/', {'action': 'CLOCK_OUT', 'photo': self.photo('clock-out-proof.jpg')})
+
+        self.assertEqual(response.status_code, 503)
+        record.refresh_from_db()
+        self.assertIsNone(record.time_out)
+        self.assertFalse(record.clock_out_photo)
+
     def test_clocking_requires_photo(self):
         response = self.client.post('/clock/action/', {'action': 'CLOCK_IN'})
         self.assertEqual(response.status_code, 400)
