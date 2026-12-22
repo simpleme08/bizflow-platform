@@ -431,6 +431,28 @@ class EmployeeManagementApiTests(TestCase):
         self.assertFalse(employee.is_active)
         self.assertFalse(membership.is_active)
 
+    def test_employee_number_cannot_be_changed_after_creation(self):
+        employee_user = get_user_model().objects.create_user(username='immutable-number')
+        employee = Employee.objects.create(
+            employee_number='EMP-IMMUTABLE-01',
+            user=employee_user,
+            organization=self.org,
+            first_name='Before',
+            last_name='Number',
+        )
+        self.client.login(username='hr-manage', password='password')
+
+        response = self.client.patch(
+            f'/api/employees/{employee.id}/manage/',
+            data=json.dumps({'employee_number': 'EMP-CHANGED-01'}),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        employee.refresh_from_db()
+        self.assertEqual(employee.employee_number, 'EMP-IMMUTABLE-01')
+        self.assertFalse(Employee.objects.filter(employee_number='EMP-CHANGED-01').exists())
+
     def test_unauthenticated_user_cannot_create_employee(self):
         response = self.client.post('/api/employees/', data=__import__('json').dumps(self.payload), content_type='application/json')
         self.assertEqual(response.status_code, 401)
