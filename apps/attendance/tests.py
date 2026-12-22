@@ -357,6 +357,41 @@ class DashboardViewTests(TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertIn('segment_number', response.json()['detail'])
 
+    def test_timekeeping_import_updates_segment_one_without_overwriting_segment_two(self):
+        from openpyxl import Workbook
+
+        employee = self.assignment.employee
+        first = AttendanceRecord.objects.create(
+            employee=employee, assignment=self.assignment, attendance_date=date(2026, 8, 10),
+            segment_number=1, time_in=timezone.make_aware(datetime(2026, 8, 10, 8)),
+            time_out=timezone.make_aware(datetime(2026, 8, 10, 12)), status=AttendanceRecord.Status.PRESENT,
+        )
+        second = AttendanceRecord.objects.create(
+            employee=employee, assignment=self.assignment, attendance_date=date(2026, 8, 10),
+            segment_number=2, time_in=timezone.make_aware(datetime(2026, 8, 10, 13)),
+            time_out=timezone.make_aware(datetime(2026, 8, 10, 17)), status=AttendanceRecord.Status.PRESENT,
+        )
+        membership = self.user.organization_memberships.get()
+        membership.role = OrganizationMembership.Role.HR
+        membership.save(update_fields=['role'])
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(['Employee Number', 'Attendance Date', 'Time In', 'Time Out', 'Status', 'Remarks'])
+        sheet.append([employee.employee_number, date(2026, 8, 10), time(8, 30), time(12), 'PRESENT', 'Imported correction'])
+        buffer = BytesIO()
+        workbook.save(buffer)
+        upload = SimpleUploadedFile(
+            'attendance.xlsx', buffer.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        self.client.login(username='manager', password='test-password')
+        response = self.client.post('/api/attendance/import/', {'file': upload})
+        self.assertEqual(response.status_code, 200, response.content)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.time_in, timezone.make_aware(datetime(2026, 8, 10, 8, 30)))
+        self.assertEqual(second.time_in, timezone.make_aware(datetime(2026, 8, 10, 13)))
+
     def test_record_attendance_rejects_invalid_status_without_saving(self):
         self.client.login(username='manager', password='test-password')
         response = self.client.post('/api/attendance/', data={'employee_id': str(self.assignment.employee_id), 'attendance_date': '2026-08-10', 'status': 'PAYROLL_APPROVED'}, content_type='application/json')
