@@ -1,6 +1,7 @@
 import csv
 from calendar import monthrange
 from datetime import date
+from decimal import Decimal
 from io import StringIO
 
 from django.db.models import Sum
@@ -13,6 +14,7 @@ from .views import _membership
 
 
 EXPORT_TYPES = {'sss', 'philhealth', 'pagibig', 'bir-1601c'}
+ZERO = Decimal('0.00')
 
 
 def _csv_response(filename, headers, rows):
@@ -53,19 +55,20 @@ def payroll_remittance_export(request, period_id, export_type):
     except PayrollPeriod.DoesNotExist:
         return JsonResponse({'detail': 'Payroll period not found.'}, status=404)
 
-    if period.status not in (PayrollPeriod.Status.APPROVED, PayrollPeriod.Status.PAID):
-        return JsonResponse(
-            {'detail': 'Payroll remittance exports are available only after the entire period is approved or paid.'},
-            status=409,
-        )
+    if export_type != 'bir-1601c':
+        if period.status not in (PayrollPeriod.Status.APPROVED, PayrollPeriod.Status.PAID):
+            return JsonResponse(
+                {'detail': 'Payroll remittance exports are available only after the entire period is approved or paid.'},
+                status=409,
+            )
 
-    records_queryset = _period_records(period)
-    if records_queryset.exclude(status__in=(PayrollRecord.Status.APPROVED, PayrollRecord.Status.PAID)).exists():
-        return JsonResponse(
-            {'detail': 'Every payroll record must be approved or paid before remittance export.'},
-            status=409,
-        )
-    records = list(records_queryset)
+        records_queryset = _period_records(period)
+        if records_queryset.exclude(status__in=(PayrollRecord.Status.APPROVED, PayrollRecord.Status.PAID)).exists():
+            return JsonResponse(
+                {'detail': 'Every payroll record must be approved or paid before remittance export.'},
+                status=409,
+            )
+        records = list(records_queryset)
     if export_type == 'sss':
         rows = []
         for record in records:
