@@ -4,7 +4,7 @@ from django.db import transaction
 
 from .loan_models import EmployeeLoan
 from .models import PayrollAdjustment, PayrollRecord
-from .services import PhilippineWithholdingTax
+from .services import PayrollCalculator, PhilippineWithholdingTax
 
 ZERO = Decimal('0.00')
 
@@ -69,18 +69,29 @@ def apply_record_adjustments(record):
         earnings = sum((a.amount for a in adjustments if a.kind == PayrollAdjustment.Kind.EARNING), ZERO)
         deductions = sum((a.amount for a in adjustments if a.kind == PayrollAdjustment.Kind.DEDUCTION), ZERO)
         taxable_earnings = sum((a.amount for a in adjustments if a.kind == PayrollAdjustment.Kind.EARNING and a.taxable), ZERO)
-        original_taxable = money(
-            record.basic_pay
-            + record.allowances
-            + record.commissions
-            + record.bonuses
-            + record.overtime_pay
-            + record.holiday_pay
-            + record.night_differential
-            - record.statutory_deductions
+        mwe_exempt = PayrollCalculator._minimum_wage_earner_exemption(
+            record.employee,
+            record.payroll_period,
+            record.basic_pay,
+            record.overtime_pay,
+            record.holiday_pay,
+            record.night_differential,
+        )
+        original_taxable = max(
+            ZERO,
+            money(
+                record.basic_pay
+                + record.allowances
+                - record.statutory_deductions
+                + record.taxable_supplementary
+                - mwe_exempt
+            ),
         )
         original_tax = record.withholding_tax
-        new_tax = PhilippineWithholdingTax.calculate(original_taxable + taxable_earnings, record.payroll_period.frequency)
+        new_tax = PhilippineWithholdingTax.calculate(
+            original_taxable + taxable_earnings,
+            record.payroll_period.frequency,
+        )
         incremental_tax = max(ZERO, money(new_tax - original_tax))
 
         record.loan_deductions = loan_deduction_for_record(record)
