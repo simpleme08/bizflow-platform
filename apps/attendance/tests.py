@@ -54,6 +54,66 @@ class AttendanceCalculatorTests(TestCase):
         self.assertEqual(metrics['undertime_minutes'], 0)
         self.assertEqual(metrics['overtime_minutes'], 60)
 
+    def saved_segment(self, segment_number, start, end=None):
+        attendance_date = date(2026, 8, 10)
+        return AttendanceRecord.objects.create(
+            employee=self.assignment.employee,
+            assignment=self.assignment,
+            attendance_date=attendance_date,
+            segment_number=segment_number,
+            time_in=timezone.make_aware(datetime.combine(attendance_date, start)),
+            time_out=timezone.make_aware(datetime.combine(attendance_date, end)) if end else None,
+        )
+
+    def test_split_segments_assign_daily_lateness_and_overtime_once(self):
+        first = self.saved_segment(1, time(8, 15), time(12))
+        last = self.saved_segment(2, time(13), time(17, 30))
+
+        AttendanceCalculator.update_record(last)
+
+        first.refresh_from_db()
+        last.refresh_from_db()
+        self.assertEqual(first.late_minutes, 15)
+        self.assertEqual(first.undertime_minutes, 0)
+        self.assertEqual(first.overtime_minutes, 0)
+        self.assertEqual(last.late_minutes, 0)
+        self.assertEqual(last.undertime_minutes, 0)
+        self.assertEqual(last.overtime_minutes, 30)
+
+    def test_open_later_segment_suppresses_premature_undertime_on_earlier_segment(self):
+        first = self.saved_segment(1, time(8, 15), time(12))
+        later = self.saved_segment(2, time(13))
+
+        AttendanceCalculator.update_record(later)
+
+        first.refresh_from_db()
+        self.assertEqual(first.late_minutes, 15)
+        self.assertEqual(first.undertime_minutes, 0)
+        self.assertEqual(first.overtime_minutes, 0)
+
+        later.time_out = timezone.make_aware(datetime.combine(date(2026, 8, 10), time(17)))
+        later.save(update_fields=('time_out', 'updated_at'))
+        AttendanceCalculator.update_record(later)
+
+        first.refresh_from_db()
+        later.refresh_from_db()
+        self.assertEqual(first.undertime_minutes, 0)
+        self.assertEqual(later.undertime_minutes, 0)
+        self.assertEqual(later.overtime_minutes, 0)
+
+    def test_early_departure_is_assigned_only_to_last_daily_segment(self):
+        first = self.saved_segment(1, time(8), time(12))
+        last = self.saved_segment(2, time(13), time(16, 30))
+
+        AttendanceCalculator.update_record(last)
+
+        first.refresh_from_db()
+        last.refresh_from_db()
+        self.assertEqual(first.undertime_minutes, 0)
+        self.assertEqual(last.undertime_minutes, 30)
+        self.assertEqual(first.overtime_minutes, 0)
+        self.assertEqual(last.overtime_minutes, 0)
+
     def test_invalid_time_order_is_rejected(self):
         with self.assertRaises(ValidationError):
             self.record(time(9), time(8, 59)).full_clean()
