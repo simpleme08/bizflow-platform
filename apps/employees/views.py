@@ -348,6 +348,14 @@ def employee_lifecycle_api(request, employee_id):
             elif status == EmploymentHistory.Status.SUSPENDED:
                 employee.is_active = False
             employee.save()
+            # Employee access is scoped to the organization membership. Keep the
+            # global user active so memberships in other organizations are unaffected.
+            employee_membership = OrganizationMembership.objects.select_for_update().filter(
+                organization=employee.organization, user=employee.user
+            ).first()
+            if employee_membership is not None:
+                employee_membership.is_active = activating
+                employee_membership.save(update_fields=('is_active', 'updated_at'))
             history = EmploymentHistory(employee=employee, status=status, effective_date=effective_date, end_date=end_date, department=employee.department, position=employee.position, employment_type=employee.employment_type, manager=employee.manager, reason=payload.get('reason', ''))
             history.full_clean()
             history.save()
