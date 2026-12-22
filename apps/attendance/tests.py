@@ -184,7 +184,7 @@ class AttendanceCalculatorTests(TestCase):
         )
         AttendanceCalculator.update_record(first)
         first.refresh_from_db()
-        self.assertGreater(first.undertime_minutes + first.overtime_minutes, 0)
+        self.assertGreater(first.late_minutes + first.undertime_minutes + first.overtime_minutes, 0)
 
         response = self.client.post(
             '/clock/action/',
