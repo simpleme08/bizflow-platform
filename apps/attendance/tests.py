@@ -1,9 +1,11 @@
 from datetime import date, datetime, time, timedelta
+import json
 from io import BytesIO
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
+from django.db import IntegrityError
 from django.test import Client, TestCase, override_settings
 from unittest.mock import patch
 from django.utils import timezone
@@ -51,6 +53,66 @@ class AttendanceCalculatorTests(TestCase):
         self.assertEqual(metrics['late_minutes'], 20)
         self.assertEqual(metrics['undertime_minutes'], 0)
         self.assertEqual(metrics['overtime_minutes'], 60)
+
+    def saved_segment(self, segment_number, start, end=None):
+        attendance_date = date(2026, 8, 10)
+        return AttendanceRecord.objects.create(
+            employee=self.assignment.employee,
+            assignment=self.assignment,
+            attendance_date=attendance_date,
+            segment_number=segment_number,
+            time_in=timezone.make_aware(datetime.combine(attendance_date, start)),
+            time_out=timezone.make_aware(datetime.combine(attendance_date, end)) if end else None,
+        )
+
+    def test_split_segments_assign_daily_lateness_and_overtime_once(self):
+        first = self.saved_segment(1, time(8, 15), time(12))
+        last = self.saved_segment(2, time(13), time(17, 30))
+
+        AttendanceCalculator.update_record(last)
+
+        first.refresh_from_db()
+        last.refresh_from_db()
+        self.assertEqual(first.late_minutes, 15)
+        self.assertEqual(first.undertime_minutes, 0)
+        self.assertEqual(first.overtime_minutes, 0)
+        self.assertEqual(last.late_minutes, 0)
+        self.assertEqual(last.undertime_minutes, 0)
+        self.assertEqual(last.overtime_minutes, 30)
+
+    def test_open_later_segment_suppresses_premature_undertime_on_earlier_segment(self):
+        first = self.saved_segment(1, time(8, 15), time(12))
+        later = self.saved_segment(2, time(13))
+
+        AttendanceCalculator.update_record(later)
+
+        first.refresh_from_db()
+        self.assertEqual(first.late_minutes, 15)
+        self.assertEqual(first.undertime_minutes, 0)
+        self.assertEqual(first.overtime_minutes, 0)
+
+        later.time_out = timezone.make_aware(datetime.combine(date(2026, 8, 10), time(17)))
+        later.save(update_fields=('time_out', 'updated_at'))
+        AttendanceCalculator.update_record(later)
+
+        first.refresh_from_db()
+        later.refresh_from_db()
+        self.assertEqual(first.undertime_minutes, 0)
+        self.assertEqual(later.undertime_minutes, 0)
+        self.assertEqual(later.overtime_minutes, 0)
+
+    def test_early_departure_is_assigned_only_to_last_daily_segment(self):
+        first = self.saved_segment(1, time(8), time(12))
+        last = self.saved_segment(2, time(13), time(16, 30))
+
+        AttendanceCalculator.update_record(last)
+
+        first.refresh_from_db()
+        last.refresh_from_db()
+        self.assertEqual(first.undertime_minutes, 0)
+        self.assertEqual(last.undertime_minutes, 30)
+        self.assertEqual(first.overtime_minutes, 0)
+        self.assertEqual(last.overtime_minutes, 0)
 
     def test_invalid_time_order_is_rejected(self):
         with self.assertRaises(ValidationError):
@@ -107,6 +169,32 @@ class AttendanceCalculatorTests(TestCase):
         self.assertEqual(second.segment_number, 2)
         self.assertIsNotNone(second.time_in)
         self.assertIsNone(second.time_out)
+
+    def test_clock_in_new_segment_clears_premature_undertime_on_prior_segment(self):
+        today = timezone.localdate()
+        now = timezone.localtime(timezone.now())
+        first = AttendanceRecord.objects.create(
+            employee=self.assignment.employee,
+            assignment=self.assignment,
+            attendance_date=today,
+            segment_number=1,
+            time_in=now - timedelta(hours=4),
+            time_out=now - timedelta(minutes=5),
+            status=AttendanceRecord.Status.PRESENT,
+        )
+        AttendanceCalculator.update_record(first)
+        first.refresh_from_db()
+        self.assertGreater(first.undertime_minutes + first.overtime_minutes, 0)
+
+        response = self.client.post(
+            '/clock/action/',
+            {'action': 'CLOCK_IN', 'photo': self.photo('second-segment.jpg')},
+        )
+
+        self.assertEqual(response.status_code, 200)
+        first.refresh_from_db()
+        self.assertEqual(first.undertime_minutes, 0)
+        self.assertEqual(first.overtime_minutes, 0)
 
     def test_repeated_clock_in_while_segment_open_returns_conflict(self):
         first = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
@@ -494,3 +582,143 @@ class ClockPhotoUploadValidationTests(TestCase):
         uploaded = SimpleUploadedFile('clock.png', b'<script>alert(1)</script>', content_type='image/png')
         with self.assertRaisesMessage(ValueError, 'not a valid image'):
             _validate_clock_photo(uploaded)
+
+
+class ManualAttendanceWriteAtomicityTests(TestCase):
+    def setUp(self):
+        User = get_user_model()
+        self.hr = User.objects.create_user(username='manual-attendance-hr', password='clock-password')
+        self.organization = Organization.objects.create(
+            name='Manual Attendance Org',
+            slug='manual-attendance-org',
+        )
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=self.hr,
+            role=OrganizationMembership.Role.HR,
+            is_active=True,
+        )
+        employee_user = User.objects.create_user(username='manual-attendance-employee')
+        self.employee = Employee.objects.create(
+            employee_number='MAN-001',
+            user=employee_user,
+            organization=self.organization,
+            first_name='Manual',
+            last_name='Employee',
+        )
+        shift = ShiftTemplate.objects.create(
+            name='Manual Day Shift',
+            start_time=time(8),
+            end_time=time(17),
+        )
+        self.assignment = EmployeeAssignment.objects.create(
+            employee=self.employee,
+            shift_template=shift,
+            start_date=date(2026, 1, 1),
+            is_primary=True,
+        )
+        self.client.force_login(self.hr)
+        self.attendance_date = timezone.localdate()
+
+    def payload(self, start=time(8), end=time(17)):
+        return {
+            'employee_id': str(self.employee.id),
+            'attendance_date': self.attendance_date.isoformat(),
+            'segment_number': 1,
+            'time_in': timezone.make_aware(datetime.combine(self.attendance_date, start)).isoformat(),
+            'time_out': timezone.make_aware(datetime.combine(self.attendance_date, end)).isoformat(),
+            'status': AttendanceRecord.Status.PRESENT,
+            'remarks': 'HR correction',
+        }
+
+    def test_manual_attendance_rejects_malformed_employee_id(self):
+        payload = self.payload()
+        payload['employee_id'] = 'not-a-uuid'
+
+        response = self.client.post(
+            '/api/attendance/',
+            data=json.dumps(payload),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_manual_attendance_rejects_non_text_status_without_server_error(self):
+        payload = self.payload()
+        payload['status'] = []
+
+        response = self.client.post(
+            '/api/attendance/',
+            data=json.dumps(payload),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertFalse(AttendanceRecord.objects.filter(
+            employee=self.employee,
+            attendance_date=self.attendance_date,
+            segment_number=1,
+        ).exists())
+
+    @patch('apps.attendance.views.record_audit', side_effect=RuntimeError('audit store unavailable'))
+    def test_manual_attendance_creation_rolls_back_when_audit_fails(self, _audit):
+        client = Client(raise_request_exception=False)
+        client.force_login(self.hr)
+
+        response = client.post(
+            '/api/attendance/',
+            data=json.dumps(self.payload()),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(AttendanceRecord.objects.filter(
+            employee=self.employee,
+            attendance_date=self.attendance_date,
+            segment_number=1,
+        ).exists())
+
+    @patch('apps.attendance.views.record_audit', side_effect=IntegrityError('audit store unavailable'))
+    def test_audit_integrity_failure_is_not_misreported_as_attendance_conflict(self, _audit):
+        client = Client(raise_request_exception=False)
+        client.force_login(self.hr)
+
+        response = client.post(
+            '/api/attendance/',
+            data=json.dumps(self.payload()),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 500)
+        self.assertFalse(AttendanceRecord.objects.filter(
+            employee=self.employee,
+            attendance_date=self.attendance_date,
+            segment_number=1,
+        ).exists())
+
+    @patch('apps.attendance.views.record_audit', side_effect=RuntimeError('audit store unavailable'))
+    def test_manual_attendance_update_rolls_back_when_audit_fails(self, _audit):
+        original_in = timezone.make_aware(datetime.combine(self.attendance_date, time(8)))
+        original_out = timezone.make_aware(datetime.combine(self.attendance_date, time(17)))
+        record = AttendanceRecord.objects.create(
+            employee=self.employee,
+            assignment=self.assignment,
+            attendance_date=self.attendance_date,
+            time_in=original_in,
+            time_out=original_out,
+            status=AttendanceRecord.Status.PRESENT,
+        )
+        client = Client(raise_request_exception=False)
+        client.force_login(self.hr)
+
+        response = client.post(
+            '/api/attendance/',
+            data=json.dumps(self.payload(start=time(9), end=time(18))),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 500)
+        record.refresh_from_db()
+        self.assertEqual(record.time_in, original_in)
+        self.assertEqual(record.time_out, original_out)
+
