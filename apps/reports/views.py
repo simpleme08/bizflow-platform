@@ -44,7 +44,7 @@ def reports_api(request):
     periods = PayrollPeriod.objects.filter(organization=organization)
     if start_date:
         attendance = attendance.filter(attendance_date__gte=start_date)
-        leave = leave.filter(start_date__gte=start_date)
+        leave = leave.filter(end_date__gte=start_date)
         payroll = payroll.filter(payroll_period__end_date__gte=start_date)
         periods = periods.filter(end_date__gte=start_date)
     if end_date:
