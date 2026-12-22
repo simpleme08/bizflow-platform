@@ -91,9 +91,10 @@ def payslip(request, record_id):
     night_hours = night_hours.quantize(Decimal('0.01'))
     regular_hours = max(total_hours - overtime_hours, Decimal('0')).quantize(Decimal('0.01'))
 
-    adjustments = list(record.adjustments.filter(approved=True))
+    # Applied adjustments are already included in gross_pay and other_deductions.
+    # Show applied earnings separately, but never add them to stored totals again.
+    adjustments = list(record.adjustments.filter(approved=True, applied=True))
     adjustment_earnings = sum((a.amount for a in adjustments if a.kind == PayrollAdjustment.Kind.EARNING), Decimal('0'))
-    adjustment_deductions = sum((a.amount for a in adjustments if a.kind == PayrollAdjustment.Kind.DEDUCTION), Decimal('0'))
 
     response = HttpResponse(content_type='application/pdf')
     response['Content-Disposition'] = f'attachment; filename="Payslip-{employee.employee_number}-{record.payroll_period.name}.pdf"'
@@ -149,16 +150,16 @@ def payslip(request, record_id):
         ('Government Loans', Decimal('0')),
         ('HMO', Decimal('0')),
         ('Company Loans', record.loan_deductions),
-        ('Other Deductions', record.other_deductions + record.late_deduction + record.undertime_deduction + record.leave_without_pay + adjustment_deductions),
+        ('Other Deductions', record.other_deductions + record.late_deduction + record.undertime_deduction + record.leave_without_pay),
     ]
     left_end = _amount_column(pdf, left, y, column_width, 'Earnings', earnings)
     right_end = _amount_column(pdf, left + column_width + column_gap, y, column_width, 'Deductions', deductions)
     y = min(left_end, right_end) - 5
     pdf.setFont('Helvetica-Bold', 8.5)
     pdf.drawString(left, y, 'TOTAL EARNINGS:')
-    pdf.drawRightString(left + column_width, y, _money(record.gross_pay + adjustment_earnings))
+    pdf.drawRightString(left + column_width, y, _money(record.gross_pay))
     pdf.drawString(left + column_width + column_gap, y, 'TOTAL DEDUCTIONS:')
-    pdf.drawRightString(right, y, _money(record.total_deductions + adjustment_deductions))
+    pdf.drawRightString(right, y, _money(record.total_deductions))
     y -= 24
     pdf.setFont('Helvetica-Bold', 12)
     pdf.drawString(left, y, 'NET PAY:')
