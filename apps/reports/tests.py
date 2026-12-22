@@ -72,3 +72,40 @@ class ReportsLeaveDateRangeTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["leave"]["total"], 1)
+
+    def test_reports_do_not_include_another_organizations_leave(self):
+        other_user = get_user_model().objects.create_user(username="other-reports-user")
+        other_organization = Organization.objects.create(
+            name="Other Reports Org",
+            slug="other-reports-org",
+        )
+        other_employee = Employee.objects.create(
+            employee_number="OTHER-REPORTS-001",
+            user=other_user,
+            organization=other_organization,
+            first_name="Other",
+            last_name="Employee",
+            is_active=True,
+        )
+        LeaveApplication.objects.create(
+            employee=other_employee,
+            leave_type=self.leave_type,
+            start_date=date(2026, 12, 10),
+            end_date=date(2026, 12, 12),
+            total_days="1.00",
+            reason="Other tenant leave",
+        )
+
+        response = self.client.get("/api/reports/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["leave"]["total"], 0)
+
+    def test_employee_without_report_permission_is_denied(self):
+        membership = self.organization.memberships.get(user=self.user)
+        membership.role = OrganizationMembership.Role.EMPLOYEE
+        membership.save(update_fields=("role", "updated_at"))
+
+        response = self.client.get("/api/reports/")
+
+        self.assertEqual(response.status_code, 403)
