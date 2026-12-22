@@ -241,7 +241,6 @@ def clock_action(request):
     photo_size=getattr(photo, 'size', 0)
     now=timezone.now(); attendance_date=timezone.localdate()
     if action=='CLOCK_IN':
-        if employee.attendance_records.filter(attendance_date=attendance_date,time_in__isnull=False,time_out__isnull=True).exists(): return JsonResponse({'detail':'You are already clocked in.'},status=409)
         assignment=employee.assignments.filter(start_date__lte=attendance_date).filter(Q(end_date__isnull=True)|Q(end_date__gte=attendance_date)).order_by('-is_primary','-start_date').select_related('shift_template').first()
         if assignment is None:
             requested_mode=request.POST.get('clock_in_mode','').upper()
@@ -252,7 +251,14 @@ def clock_action(request):
         database_metrics={}
         try:
             with connection.execute_wrapper(_clock_database_timer(database_metrics)):
-                record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,defaults={'assignment':assignment,'clock_shift':assignment.shift_template if assignment else None,'clock_in_mode':mode,'time_in':now,'time_out':None,'clock_in_photo':photo,'clock_out_photo':None,'status':AttendanceRecord.Status.PRESENT,'remarks':'' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.'})
+                with transaction.atomic():
+                    locked_employee=Employee.objects.select_for_update().get(pk=employee.pk)
+                    daily_records=AttendanceRecord.objects.filter(employee=locked_employee,attendance_date=attendance_date)
+                    if daily_records.filter(time_in__isnull=False,time_out__isnull=True).exists():
+                        return JsonResponse({'detail':'You are already clocked in.'},status=409)
+                    previous_record=daily_records.order_by('-segment_number').first()
+                    next_segment=previous_record.segment_number+1 if previous_record else 1
+                    record=AttendanceRecord.objects.create(employee=locked_employee,segment_number=next_segment,assignment=assignment,clock_shift=assignment.shift_template if assignment else None,clock_in_mode=mode,attendance_date=attendance_date,time_in=now,clock_in_photo=photo,status=AttendanceRecord.Status.PRESENT,remarks='' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.')
         except Exception:
             logger.exception('Attendance clock-in could not be persisted')
             return JsonResponse({'detail':'Clock-in could not be saved. No successful attendance confirmation was recorded. Please try again or contact HR.'}, status=503)
@@ -317,6 +323,9 @@ def record_attendance(request):
     except Employee.DoesNotExist: return JsonResponse({'detail':'Employee was not found in your organization.'},status=404)
     assignment=employee.assignments.filter(start_date__lte=attendance_date).filter(Q(end_date__isnull=True)|Q(end_date__gte=attendance_date)).order_by('-is_primary','-start_date').select_related('shift_template').first()
     if assignment is None: return JsonResponse({'detail':'Employee has no active assignment for this date.'},status=400)
+    segment_number = payload.get('segment_number', 1)
+    if type(segment_number) is not int or segment_number < 1:
+        return JsonResponse({'detail':'segment_number must be a positive integer.'},status=400)
     status = payload.get('status', AttendanceRecord.Status.PRESENT)
     if status not in {choice.value for choice in AttendanceRecord.Status}:
         return JsonResponse({'detail':'Invalid attendance status.'},status=400)
@@ -331,7 +340,7 @@ def record_attendance(request):
     except (TypeError,ValueError): return JsonResponse({'detail':'time_in and time_out must be ISO datetime values.'},status=400)
     if time_in and timezone.localtime(time_in).date()!=attendance_date: return JsonResponse({'detail':'time_in must use the attendance date in Asia/Manila.'},status=400)
     if time_in and time_out and time_out<=time_in: return JsonResponse({'detail':'time_out must be later than time_in.'},status=400)
-    record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,defaults={'assignment':assignment,'clock_shift':assignment.shift_template,'clock_in_mode':AttendanceRecord.ClockInMode.SCHEDULED,'time_in':time_in,'time_out':time_out,'status':status,'remarks':remarks}); AttendanceCalculator.update_record(record); record_audit(organization=membership.organization,actor=request.user,action='attendance.recorded',entity=record,details={'employee':record.employee.employee_number,'attendance_date':attendance_date.isoformat()}); return JsonResponse({'id':str(record.id),'employee_id':str(employee.id),'attendance_date':attendance_date.isoformat(),'status':record.status,'late_minutes':record.late_minutes,'undertime_minutes':record.undertime_minutes,'overtime_minutes':record.overtime_minutes},status=201)
+    record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_date,segment_number=segment_number,defaults={'assignment':assignment,'clock_shift':assignment.shift_template,'clock_in_mode':AttendanceRecord.ClockInMode.SCHEDULED,'time_in':time_in,'time_out':time_out,'status':status,'remarks':remarks}); AttendanceCalculator.update_record(record); record_audit(organization=membership.organization,actor=request.user,action='attendance.recorded',entity=record,details={'employee':record.employee.employee_number,'attendance_date':attendance_date.isoformat(),'segment_number':segment_number}); return JsonResponse({'id':str(record.id),'employee_id':str(employee.id),'attendance_date':attendance_date.isoformat(),'segment_number':record.segment_number,'status':record.status,'late_minutes':record.late_minutes,'undertime_minutes':record.undertime_minutes,'overtime_minutes':record.overtime_minutes},status=201)
 
 
 @require_http_methods(['GET'])
@@ -394,7 +403,7 @@ def import_timekeeping(request):
             for employee,assignment,attendance_day,time_in,time_out,status,remarks in prepared:
                 if time_in and timezone.localtime(time_in).date()!=attendance_day: raise ValueError(f'{employee.employee_number}: Time In must match Attendance Date.')
                 if time_in and time_out and time_out<=time_in: raise ValueError(f'{employee.employee_number}: Time Out must be later than Time In.')
-                record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_day,defaults={'assignment':assignment,'clock_shift':assignment.shift_template,'clock_in_mode':AttendanceRecord.ClockInMode.SCHEDULED,'time_in':time_in,'time_out':time_out,'status':status,'remarks':remarks}); record.full_clean(); AttendanceCalculator.update_record(record); imported+=1; record_audit(organization=membership.organization,actor=request.user,action='attendance.imported',entity=record,details={'source':uploaded.name,'row_count':len(prepared)})
+                record,_=AttendanceRecord.objects.update_or_create(employee=employee,attendance_date=attendance_day,segment_number=1,defaults={'assignment':assignment,'clock_shift':assignment.shift_template,'clock_in_mode':AttendanceRecord.ClockInMode.SCHEDULED,'time_in':time_in,'time_out':time_out,'status':status,'remarks':remarks}); record.full_clean(); AttendanceCalculator.update_record(record); imported+=1; record_audit(organization=membership.organization,actor=request.user,action='attendance.imported',entity=record,details={'source':uploaded.name,'row_count':len(prepared)})
     except ValueError as error: return JsonResponse({'detail':f'No records were imported: {error}'},status=400)
     return JsonResponse({'imported':imported,'updated_or_created':imported,'source':uploaded.name})
 

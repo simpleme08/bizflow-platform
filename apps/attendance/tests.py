@@ -87,6 +87,37 @@ class AttendanceCalculatorTests(TestCase):
         self.assertGreaterEqual(record.hours_worked.total_seconds(), 0)
         self.assertEqual(AttendanceRecord.objects.filter(employee=self.assignment.employee).count(), 1)
 
+    def test_clock_in_after_clock_out_preserves_prior_segment(self):
+        first_clock_in = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
+        self.assertEqual(first_clock_in.status_code, 200)
+        first_clock_out = self.client.post('/clock/action/', {'action': 'CLOCK_OUT', 'photo': self.photo('first-clock-out.jpg')})
+        self.assertEqual(first_clock_out.status_code, 200)
+
+        second_clock_in = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo('second-clock-in.jpg')})
+        self.assertEqual(second_clock_in.status_code, 200)
+
+        records = AttendanceRecord.objects.filter(
+            employee=self.assignment.employee,
+            attendance_date=timezone.localdate(),
+        ).order_by('segment_number')
+        self.assertEqual(records.count(), 2)
+        first, second = list(records)
+        self.assertEqual(first.segment_number, 1)
+        self.assertIsNotNone(first.time_out)
+        self.assertEqual(second.segment_number, 2)
+        self.assertIsNotNone(second.time_in)
+        self.assertIsNone(second.time_out)
+
+    def test_repeated_clock_in_while_segment_open_returns_conflict(self):
+        first = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
+        self.assertEqual(first.status_code, 200)
+        second = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo('duplicate-clock-in.jpg')})
+        self.assertEqual(second.status_code, 409)
+        self.assertEqual(
+            AttendanceRecord.objects.filter(employee=self.assignment.employee, attendance_date=timezone.localdate()).count(),
+            1,
+        )
+
     def test_clock_action_uses_rotated_csrf_token_after_clock_login(self):
         client = Client(enforce_csrf_checks=True)
         client.get('/clock/')
@@ -109,7 +140,7 @@ class AttendanceCalculatorTests(TestCase):
         self.assertEqual(clock_in_response.status_code, 200)
         self.assertEqual(clock_in_response.json()['last_action'], 'CLOCKED_IN')
 
-    @patch('django.db.models.query.QuerySet.update_or_create', side_effect=OSError('storage unavailable'))
+    @patch('django.db.models.query.QuerySet.create', side_effect=OSError('storage unavailable'))
     def test_clock_in_returns_service_unavailable_when_persistence_fails(self, _save):
         response = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
 
@@ -292,6 +323,87 @@ class DashboardViewTests(TestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.json()['late_minutes'], 20)
         self.assertEqual(response.json()['overtime_minutes'], 60)
+
+    def test_record_attendance_updates_only_requested_segment(self):
+        employee = self.assignment.employee
+        first = AttendanceRecord.objects.create(
+            employee=employee, assignment=self.assignment, attendance_date=date(2026, 8, 10),
+            segment_number=1, time_in=timezone.make_aware(datetime(2026, 8, 10, 8)),
+            time_out=timezone.make_aware(datetime(2026, 8, 10, 12)), status=AttendanceRecord.Status.PRESENT,
+        )
+        second = AttendanceRecord.objects.create(
+            employee=employee, assignment=self.assignment, attendance_date=date(2026, 8, 10),
+            segment_number=2, time_in=timezone.make_aware(datetime(2026, 8, 10, 13)),
+            time_out=timezone.make_aware(datetime(2026, 8, 10, 17)), status=AttendanceRecord.Status.PRESENT,
+        )
+        self.client.login(username='manager', password='test-password')
+        response = self.client.post('/api/attendance/', data={
+            'employee_id': str(employee.id), 'attendance_date': '2026-08-10',
+            'segment_number': 1, 'time_in': '2026-08-10T08:15:00+08:00',
+            'time_out': '2026-08-10T12:00:00+08:00',
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 201)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.time_in, timezone.make_aware(datetime(2026, 8, 10, 8, 15)))
+        self.assertEqual(second.time_in, timezone.make_aware(datetime(2026, 8, 10, 13)))
+
+    def test_record_attendance_rejects_invalid_segment_number(self):
+        self.client.login(username='manager', password='test-password')
+        response = self.client.post('/api/attendance/', data={
+            'employee_id': str(self.assignment.employee_id), 'attendance_date': '2026-08-10',
+            'segment_number': 0,
+        }, content_type='application/json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('segment_number', response.json()['detail'])
+
+    def test_record_attendance_rejects_non_integer_segment_number(self):
+        self.client.login(username='manager', password='test-password')
+        for invalid_value in (1.5, True, '1.5'):
+            with self.subTest(segment_number=invalid_value):
+                response = self.client.post('/api/attendance/', data={
+                    'employee_id': str(self.assignment.employee_id),
+                    'attendance_date': '2026-08-10',
+                    'segment_number': invalid_value,
+                }, content_type='application/json')
+                self.assertEqual(response.status_code, 400)
+                self.assertIn('segment_number', response.json()['detail'])
+        self.assertFalse(AttendanceRecord.objects.filter(employee=self.assignment.employee, attendance_date=date(2026, 8, 10)).exists())
+
+    def test_timekeeping_import_updates_segment_one_without_overwriting_segment_two(self):
+        from openpyxl import Workbook
+
+        employee = self.assignment.employee
+        first = AttendanceRecord.objects.create(
+            employee=employee, assignment=self.assignment, attendance_date=date(2026, 8, 10),
+            segment_number=1, time_in=timezone.make_aware(datetime(2026, 8, 10, 8)),
+            time_out=timezone.make_aware(datetime(2026, 8, 10, 12)), status=AttendanceRecord.Status.PRESENT,
+        )
+        second = AttendanceRecord.objects.create(
+            employee=employee, assignment=self.assignment, attendance_date=date(2026, 8, 10),
+            segment_number=2, time_in=timezone.make_aware(datetime(2026, 8, 10, 13)),
+            time_out=timezone.make_aware(datetime(2026, 8, 10, 17)), status=AttendanceRecord.Status.PRESENT,
+        )
+        membership = self.user.organization_memberships.get()
+        membership.role = OrganizationMembership.Role.HR
+        membership.save(update_fields=['role'])
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(['Employee Number', 'Attendance Date', 'Time In', 'Time Out', 'Status', 'Remarks'])
+        sheet.append([employee.employee_number, date(2026, 8, 10), time(8, 30), time(12), 'PRESENT', 'Imported correction'])
+        buffer = BytesIO()
+        workbook.save(buffer)
+        upload = SimpleUploadedFile(
+            'attendance.xlsx', buffer.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+        self.client.login(username='manager', password='test-password')
+        response = self.client.post('/api/attendance/import/', {'file': upload})
+        self.assertEqual(response.status_code, 200, response.content)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual(first.time_in, timezone.make_aware(datetime(2026, 8, 10, 8, 30)))
+        self.assertEqual(second.time_in, timezone.make_aware(datetime(2026, 8, 10, 13)))
 
     def test_record_attendance_rejects_invalid_status_without_saving(self):
         self.client.login(username='manager', password='test-password')
