@@ -4,7 +4,9 @@ This document separates automated code readiness from the manual work-PC checks 
 
 ## Current status
 
-**Code preparation:** automated verification passed on PR #85: 348 tests on PostgreSQL and 348 tests on Windows SQLite, local demo seeding, demo-account authentication, local server startup, and health/readiness/login/clock/training/static CSS smoke checks.
+**Code preparation:** PRs #111, #113, #114, #117, #116, #118 and #119 have been merged to `main`. The three latest hardening PRs (#116 onboarding transaction/audit/date safeguards, #118 leave submission/audit atomicity, and #119 audit API role/method restrictions) each passed the Django CI suite, the separate Django test workflow, and the Windows local-trial workflow before merge. Earlier merged PRs added attendance geofence input validation, removed a duplicate ESS summary, and hardened BIR monthly remittance and minimum-wage-earner taxable-adjustment calculations. PR #85's 348-test PostgreSQL and 348-test Windows baseline remains historical evidence, not a current test count.
+
+**Staging runtime:** not verified. The existing Render staging service is on a highly divergent legacy branch rather than current `main`; a safe branch cutover or a separate staging service is required before current fixes can be exercised there. No force-push or production change has been made.
 
 **Work-PC runtime:** not yet verified. No claim is made that the application has been started or browser-tested on the work PC.
 
@@ -32,7 +34,9 @@ The command must refuse production mode, remote database hosts, and a default or
 
 - [x] PR #85 PostgreSQL test suite and Windows SQLite setup/migrations/full-test suite passed (348 tests on each).
 - [x] Local demo seed, configured-password authentication for the demo roles, local server startup, health/readiness/login/clock/training routes and custom CSS static-file smoke checks passed in Windows CI.
-- [ ] Post-merge `main` CI remains to be confirmed after PR #85 is merged.
+- [x] PRs #116, #118 and #119 passed Django CI, the separate Django test workflow, and Windows local-trial checks before merge.
+- [ ] Confirm the post-merge `main` workflow run for the latest merged commit.
+- [ ] Safely retarget the Render staging service to current `main` or create a separate staging service; preserve the legacy staging branch until a backup and cutover are agreed.
 - [ ] Work-PC browser validation: visual layout, camera permission, photo capture, clock-in/out and proof storage.
 - [ ] Login: HR, SME, Manager, Employee and Super User accounts authenticate.
 - [ ] Employee directory and profile load without missing static assets.
@@ -79,6 +83,20 @@ Do not claim these are production-ready without separate verification:
 - Full production privacy, retention and legal review.
 
 See `docs/master-checklist.md`, `docs/production-launch.md`, and `docs/FIRST_CUSTOMER_ACCEPTANCE_TEST.md`.
+
+## Latest code hardening merged to main
+
+- Attendance geofence coordinates are validated before distance calculations (PR #111).
+- Duplicate ESS net-pay summary content was removed (PR #113).
+- BIR monthly remittance aggregation checks completeness and allocates annual 13th-month exemption (PR #114).
+- Payroll taxable adjustment recalculation preserves minimum-wage-earner exemptions and taxable supplementary compensation (PR #117).
+- Onboarding creation, task generation and audit writes are atomic; date order is validated; workflow changes are blocked after tasks exist (PR #116).
+- Leave submissions and their audit records commit or roll back together for both submission endpoints (PR #118).
+- Detailed audit access is limited to explicitly allowed HR/executive roles, and the audit API is GET-only (PR #119).
+
+## Staging cutover blocker
+
+The current Render staging service is configured to deploy from a legacy branch with substantial two-way divergence from `main`. Rewriting or force-updating that shared branch risks losing history and is not an acceptable automatic fix. The safe next step is to point a new or existing staging service at a clean branch based on current `main`, while preserving the old service/branch for rollback. Until that is done, login, clock-in/out, ESS visual layout, and other live staging behaviors remain unverified against the latest code.
 
 ## Production remains a separate gate
 
