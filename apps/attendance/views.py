@@ -214,7 +214,8 @@ def _clock_controls_valid(request, organization):
     dlat = math.radians(latitude - target_lat)
     dlon = math.radians(longitude - target_lon)
     a = math.sin(dlat / 2) ** 2 + math.cos(math.radians(target_lat)) * math.cos(math.radians(latitude)) * math.sin(dlon / 2) ** 2
-    distance = 2 * earth_radius * math.asin(math.sqrt(a))
+    haversine = min(1.0, max(0.0, a))
+    distance = 2 * earth_radius * math.asin(math.sqrt(haversine))
     if distance > radius:
         return False, 'You are outside the configured attendance geofence.'
     return True, ''
