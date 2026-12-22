@@ -90,6 +90,47 @@ class StatutoryRuleRegressionTests(TestCase):
         current.refresh_from_db()
         self.assertEqual(current.status, PayrollPeriod.Status.OPEN)
 
+    def test_second_semi_monthly_period_requires_an_existing_approved_first_period(self):
+        current = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='November 16-30',
+            start_date=date(2026, 11, 16),
+            end_date=date(2026, 11, 30),
+            status=PayrollPeriod.Status.OPEN,
+        )
+
+        preflight = PayrollCalculator.preflight(current, self.org)
+
+        self.assertFalse(preflight['ok'])
+        self.assertTrue(any('first semi-monthly payroll period' in error for error in preflight['errors']))
+        with self.assertRaisesRegex(ValueError, 'first semi-monthly payroll period'):
+            PayrollCalculator.process_period(current, self.org)
+        self.assertFalse(PayrollRecord.objects.filter(payroll_period=current).exists())
+
+    def test_first_semi_monthly_period_cannot_be_processed_after_later_period(self):
+        later = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='December 16-31',
+            start_date=date(2026, 12, 16),
+            end_date=date(2026, 12, 31),
+            status=PayrollPeriod.Status.CALCULATED,
+        )
+        current = PayrollPeriod.objects.create(
+            organization=self.org,
+            name='December 1-15',
+            start_date=date(2026, 12, 1),
+            end_date=date(2026, 12, 15),
+            status=PayrollPeriod.Status.OPEN,
+        )
+
+        preflight = PayrollCalculator.preflight(current, self.org)
+
+        self.assertFalse(preflight['ok'])
+        self.assertTrue(any('later semi-monthly payroll period' in error for error in preflight['errors']))
+        with self.assertRaisesRegex(ValueError, 'later semi-monthly payroll period'):
+            PayrollCalculator.process_period(current, self.org)
+        self.assertFalse(PayrollRecord.objects.filter(payroll_period=current).exists())
+
     def test_second_semi_monthly_period_uses_only_remaining_statutory_contributions_after_approval(self):
         prior = PayrollPeriod.objects.create(
             organization=self.org,
