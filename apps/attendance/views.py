@@ -361,8 +361,9 @@ def dashboard(request):
         undertime_minutes=Sum('undertime_minutes'),
         overtime_minutes=Sum('overtime_minutes'),
     ).order_by('employee__last_name', 'employee__first_name')
+    daily_days = list(today_days)
     records = []
-    for day in today_days:
+    for day in daily_days:
         status = (
             AttendanceRecord.Status.PRESENT if day['has_present']
             else AttendanceRecord.Status.ABSENT if day['has_absent']
@@ -387,9 +388,9 @@ def dashboard(request):
             organization=membership.organization,
             is_active=True,
         ).count(),
-        'today_attendance_count': today_days.count(),
-        'today_present_count': today_days.filter(has_present=1).count(),
-        'today_absent_count': today_days.filter(has_present=0, has_absent=1).count(),
+        'today_attendance_count': len(daily_days),
+        'today_present_count': sum(day['has_present'] for day in daily_days),
+        'today_absent_count': sum(not day['has_present'] and day['has_absent'] for day in daily_days),
         'records': records,
     })
 
