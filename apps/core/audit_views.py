@@ -8,7 +8,6 @@ from django.utils.dateparse import parse_datetime
 from .models import AuditEvent
 from apps.organization.context import current_membership
 from apps.organization.models import OrganizationMembership
-from apps.organization.models import OrganizationMembership
 
 
 AUDIT_READER_ROLES = {
