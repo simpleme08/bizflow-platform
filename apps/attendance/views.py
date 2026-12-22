@@ -507,6 +507,7 @@ def import_timekeeping(request):
         except Employee.DoesNotExist: errors.append({'row':row_number,'detail':'Employee Number was not found in your organization.'})
         except (TypeError,ValueError) as error: errors.append({'row':row_number,'detail':str(error)})
     if errors: return JsonResponse({'detail':'No records were imported. Fix the listed rows and upload again.','errors':errors},status=400)
+    prepared.sort(key=lambda row: (str(row[0].pk), row[2]))
     imported=0
     try:
         with transaction.atomic():
