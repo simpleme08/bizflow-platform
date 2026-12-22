@@ -396,17 +396,38 @@ class PayrollCalculator:
     def preflight(cls, period, organization):
         errors, warnings = [], []
         if period.frequency == period.Frequency.SEMI_MONTHLY:
-            unfinished_prior_periods = PayrollPeriod.objects.filter(
+            same_month_periods = PayrollPeriod.objects.filter(
                 organization=organization,
-                frequency=period.Frequency.SEMI_MONTHLY,
+                frequency=PayrollPeriod.Frequency.SEMI_MONTHLY,
                 start_date__year=period.start_date.year,
                 start_date__month=period.start_date.month,
-                end_date__lt=period.start_date,
-            ).exclude(status__in=(PayrollPeriod.Status.APPROVED, PayrollPeriod.Status.PAID)).order_by('end_date')
-            for prior_period in unfinished_prior_periods:
-                errors.append(
-                    f'{prior_period.name}: prior semi-monthly payroll period must be approved or paid before processing {period.name}'
-                )
+            )
+            if period.start_date.day > 15:
+                prior_periods = same_month_periods.filter(end_date__lt=period.start_date)
+                if not prior_periods.exists():
+                    errors.append(
+                        f'{period.name}: first semi-monthly payroll period must exist and be approved or paid before processing this period'
+                    )
+                unfinished_prior_periods = prior_periods.exclude(
+                    status__in=(PayrollPeriod.Status.APPROVED, PayrollPeriod.Status.PAID)
+                ).order_by('end_date')
+                for prior_period in unfinished_prior_periods:
+                    errors.append(
+                        f'{prior_period.name}: prior semi-monthly payroll period must be approved or paid before processing {period.name}'
+                    )
+            else:
+                later_processed_periods = same_month_periods.filter(
+                    start_date__gt=period.start_date,
+                    status__in=(
+                        PayrollPeriod.Status.CALCULATED,
+                        PayrollPeriod.Status.APPROVED,
+                        PayrollPeriod.Status.PAID,
+                    ),
+                ).order_by('start_date')
+                for later_period in later_processed_periods:
+                    errors.append(
+                        f'{later_period.name}: later semi-monthly payroll period must be reset to Open before processing {period.name}'
+                    )
         employees = organization.employees.filter(is_active=True).select_related('salary', 'payroll_profile')
         for employee in employees:
             if cls._salary_for_period(employee, period) is None:
