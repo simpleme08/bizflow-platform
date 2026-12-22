@@ -130,7 +130,7 @@ class AttendanceCalculatorTests(TestCase):
         self.assertEqual(clock_in_response.status_code, 200)
         self.assertEqual(clock_in_response.json()['last_action'], 'CLOCKED_IN')
 
-    @patch('django.db.models.query.QuerySet.update_or_create', side_effect=OSError('storage unavailable'))
+    @patch('django.db.models.query.QuerySet.create', side_effect=OSError('storage unavailable'))
     def test_clock_in_returns_service_unavailable_when_persistence_fails(self, _save):
         response = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
 
