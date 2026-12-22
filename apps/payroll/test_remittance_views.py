@@ -130,6 +130,22 @@ class PayrollRemittanceExportTests(TestCase):
         self.assertEqual(rows[1][1], '55000.00')
         self.assertEqual(rows[1][10], '500.00')
 
+
+    def test_bir_export_requires_the_month_end_payroll_period(self):
+        self.period.status = PayrollPeriod.Status.APPROVED
+        self.period.save(update_fields=('status', 'updated_at'))
+        self.record.status = PayrollRecord.Status.APPROVED
+        self.record.save(update_fields=('status', 'updated_at'))
+        self.client.login(username='remittance-hr', password='test-password')
+
+        response = self.client.get(
+            f'/api/payroll/remittance/{self.period.id}/bir-1601c/'
+        )
+
+        self.assertEqual(response.status_code, 409)
+        self.assertIn('month-end', response.json()['detail'].lower())
+
+
     def test_bir_export_applies_the_remaining_annual_thirteenth_month_exemption(self):
         prior_period = PayrollPeriod.objects.create(
             organization=self.organization,
