@@ -354,7 +354,7 @@ def record_attendance(request):
     if type(segment_number) is not int or segment_number < 1:
         return JsonResponse({'detail': 'segment_number must be a positive integer.'}, status=400)
     status = payload.get('status', AttendanceRecord.Status.PRESENT)
-    if status not in {choice.value for choice in AttendanceRecord.Status}:
+    if not isinstance(status, str) or status not in {choice.value for choice in AttendanceRecord.Status}:
         return JsonResponse({'detail': 'Invalid attendance status.'}, status=400)
     remarks = payload.get('remarks', '')
     if not isinstance(remarks, str):
