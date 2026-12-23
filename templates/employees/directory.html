@@ -189,7 +189,7 @@
         const response=await fetch(editingId?endpoint+editingId+'/manage/':endpoint,{method:editingId?'PATCH':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRFToken':cookie('csrftoken')},body:JSON.stringify(payload)});
         const data=await response.json();
         if(!response.ok){const detail=data.detail;errorBox.textContent=typeof detail==='string'?detail:Object.values(detail||{}).flat().join(' ');errorBox.hidden=false;return;}
-        if(!editingId&&data.initial_password){window.alert('Employee account created. Temporary staging password: '+data.initial_password+'. The employee must change it at first sign-in.');}
+        if(!editingId&&data.initial_password){window.alert('Employee account created. Username: '+data.employee.account_username+'. Temporary staging password: '+data.initial_password+'. The employee must change it at first sign-in.');}
         closeForm();await loadEmployees();
       }catch(e){errorBox.textContent='We could not save this employee. Check your connection and try again.';errorBox.hidden=false;}
       finally{save.disabled=false;save.innerHTML=editingId?'<i class="fas fa-save mr-1" aria-hidden="true"></i> Save changes':'<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';}
