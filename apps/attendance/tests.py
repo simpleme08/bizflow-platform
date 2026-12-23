@@ -131,6 +131,18 @@ class AttendanceCalculatorTests(TestCase):
         record = AttendanceRecord(employee=assignment.employee, assignment=assignment, attendance_date=date(2026, 8, 10), time_in=timezone.make_aware(datetime(2026, 8, 10, 22)), time_out=timezone.make_aware(datetime(2026, 8, 11, 7, 30)))
         self.assertEqual(AttendanceCalculator.calculate(record)['overtime_minutes'], 30)
 
+    def test_clock_login_requires_password_rotation_before_clocking(self):
+        from apps.accounts.models import AccountSecurity
+
+        AccountSecurity.objects.create(user=self.assignment.employee.user, force_password_change=True)
+
+        response = self.client.post('/clock/login/', {'username': 'juan', 'password': 'clock-password'})
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(response.json()['password_change_required'])
+        self.assertEqual(response.json()['change_password_url'], '/password-change/')
+        self.assertIn('_auth_user_id', self.client.session)
+
     def test_clock_login_remembers_last_action_and_closes_record(self):
         login_response = self.client.post('/clock/login/', {'username': 'juan', 'password': 'clock-password'})
         self.assertEqual(login_response.status_code, 200)
