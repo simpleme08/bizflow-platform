@@ -47,8 +47,7 @@
     </nav>
     <div class="people-form-body">
       <section class="people-form-panel" id="employee-panel-personal" role="tabpanel" aria-labelledby="employee-tab-personal" data-panel="personal">
-        <div class="people-form-section"><h3>Personal information</h3><p class="people-form-intro">Start with the employee's identity and basic personal details.</p><div class="people-form-grid">
-          <label>Employee number <span class="required">*</span><input name="employee_number" required maxlength="30" autocomplete="off" placeholder="e.g. EMP-0009"></label>
+        <div class="people-form-section"><h3>Personal information</h3><p class="people-form-intro">Start with the employee's identity and basic personal details. BizFlow assigns a unique employee number automatically.</p><div class="people-form-grid">
           <label>First name <span class="required">*</span><input name="first_name" required maxlength="100" autocomplete="given-name"></label>
           <label>Last name <span class="required">*</span><input name="last_name" required maxlength="100" autocomplete="family-name"></label>
           <label>Date of birth<input name="birth_date" type="date" autocomplete="bday"></label>
@@ -165,8 +164,8 @@
         activateTab(tabs[next].dataset.tab,true);
       });
     });
-    function openForm(title){document.getElementById('employeeDialogTitle').textContent=title;errorBox.hidden=true;activateTab('personal',false);dialog.showModal();form.querySelector('input[name="employee_number"]').focus();}
-    function closeForm(){dialog.close();form.reset();editingId=null;activateTab('personal',false);form.querySelector('[name="employee_number"]').disabled=false;save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';}
+    function openForm(title){document.getElementById('employeeDialogTitle').textContent=title;errorBox.hidden=true;activateTab('personal',false);dialog.showModal();form.querySelector('input[name="first_name"]').focus();}
+    function closeForm(){dialog.close();form.reset();editingId=null;activateTab('personal',false);save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';}
     function fillForm(employee){
       Object.keys(employee).forEach(function(key){const field=form.elements.namedItem(key);if(field)field.value=employee[key]||'';});
       form.elements.namedItem('department_id').value=employee.department_id||'';
@@ -175,7 +174,7 @@
       form.elements.namedItem('manager_id').value=employee.manager_id||'';
       form.elements.namedItem('role').value=employee.account_role||'EMPLOYEE';updateRolePermissions();
     }
-    document.getElementById('addEmployee').addEventListener('click',function(){form.reset();editingId=null;form.elements.namedItem('employee_number').disabled=false;form.elements.namedItem('role').disabled=false;document.getElementById('employeeAccountEditNote').hidden=true;updateRolePermissions();save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';openForm('Add employee');});
+    document.getElementById('addEmployee').addEventListener('click',function(){form.reset();editingId=null;form.elements.namedItem('role').disabled=false;document.getElementById('employeeAccountEditNote').hidden=true;updateRolePermissions();save.innerHTML='<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';openForm('Add employee');});
     document.getElementById('closeEmployeeDialog').addEventListener('click',closeForm);document.getElementById('cancelEmployeeForm').addEventListener('click',closeForm);
     editEmployee=async function(id){
       try{const response=await fetch(endpoint+id+'/',{headers:{Accept:'application/json'},credentials:'same-origin'});if(!response.ok)throw new Error('Could not load this employee profile.');const data=await response.json();editingId=id;form.reset();fillForm(data.employee);form.elements.namedItem('employee_number').disabled=true;form.elements.namedItem('role').disabled=true;document.getElementById('employeeAccountEditNote').hidden=false;save.innerHTML='<i class="fas fa-save mr-1" aria-hidden="true"></i> Save changes';openForm('Edit employee');}
@@ -184,12 +183,13 @@
     document.getElementById('employeeRoleSelect').addEventListener('change',updateRolePermissions);
     form.addEventListener('submit',async function(event){
       event.preventDefault();errorBox.hidden=true;save.disabled=true;save.textContent='Saving…';
-      const payload={};new FormData(form).forEach(function(value,key){if(key!=='csrfmiddlewaretoken')payload[key]=value;});
+      const payload={};new FormData(form).forEach(function(value,key){if(key!=='csrfmiddlewaretoken'&&key!=='employee_number')payload[key]=value;});
       ['department_id','position_id','employment_type_id','manager_id'].forEach(function(key){payload[key]=payload[key]||null;});
       try{
         const response=await fetch(editingId?endpoint+editingId+'/manage/':endpoint,{method:editingId?'PATCH':'POST',credentials:'same-origin',headers:{'Content-Type':'application/json','Accept':'application/json','X-CSRFToken':cookie('csrftoken')},body:JSON.stringify(payload)});
         const data=await response.json();
         if(!response.ok){const detail=data.detail;errorBox.textContent=typeof detail==='string'?detail:Object.values(detail||{}).flat().join(' ');errorBox.hidden=false;return;}
+        if(!editingId&&data.initial_password){window.alert('Employee account created. Temporary staging password: '+data.initial_password+'. The employee must change it at first sign-in.');}
         closeForm();await loadEmployees();
       }catch(e){errorBox.textContent='We could not save this employee. Check your connection and try again.';errorBox.hidden=false;}
       finally{save.disabled=false;save.innerHTML=editingId?'<i class="fas fa-save mr-1" aria-hidden="true"></i> Save changes':'<i class="fas fa-check mr-1" aria-hidden="true"></i> Save employee';}
