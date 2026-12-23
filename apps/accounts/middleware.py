@@ -1,4 +1,6 @@
+from django.http import JsonResponse
 from django.shortcuts import redirect
+from django.urls import reverse
 
 from .models import AccountSecurity
 
@@ -20,5 +22,11 @@ class ForcePasswordChangeMiddleware:
         except AccountSecurity.DoesNotExist:
             required = False
         if required:
+            if 'application/json' in request.headers.get('Accept', ''):
+                return JsonResponse({
+                    'detail': 'Change your temporary password before using the time clock.',
+                    'password_change_required': True,
+                    'change_password_url': reverse('password-change'),
+                }, status=403)
             return redirect('password-change')
         return None
