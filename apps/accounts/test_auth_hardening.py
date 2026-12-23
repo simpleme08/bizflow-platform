@@ -1,6 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.core.cache import cache
 from django.test import TestCase, override_settings
+from django.urls import reverse
 
 from apps.organization.models import Organization, OrganizationMembership
 from apps.accounts.models import AccountSecurity
@@ -73,6 +74,15 @@ class ForcedPasswordChangeTests(TestCase):
         self.user.account_security.refresh_from_db()
         self.assertTrue(self.user.account_security.force_password_change)
         self.assertTrue(self.user.check_password('Password1'))
+
+    def test_clock_api_receives_json_when_password_rotation_is_required(self):
+        self.client.login(username='new-employee', password='Password1')
+
+        response = self.client.get('/clock/action/', HTTP_ACCEPT='application/json')
+
+        self.assertEqual(response.status_code, 403)
+        self.assertTrue(response.json()['password_change_required'])
+        self.assertEqual(response.json()['change_password_url'], reverse('password-change'))
 
     def test_valid_password_change_unlocks_account(self):
         self.client.login(username='new-employee', password='Password1')
