@@ -23,6 +23,12 @@ class EmployeeDirectoryTests(TestCase):
         shift = ShiftTemplate.objects.create(name='Day', start_time='08:00', end_time='17:00')
         EmployeeAssignment.objects.create(employee=self.employee, shift_template=shift, start_date='2026-01-01', is_primary=True)
 
+    def test_employee_editor_does_not_reference_removed_manual_employee_number_input(self):
+        self.client.login(username='manager', password='password')
+        response = self.client.get('/employees/')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "form.elements.namedItem('employee_number').disabled")
+
     def test_directory_returns_organization_employees(self):
         self.client.login(username='manager', password='password')
         response = self.client.get('/api/employees/')
