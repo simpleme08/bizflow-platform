@@ -144,6 +144,19 @@ class AttendanceCalculatorTests(TestCase):
         self.assertEqual(response.json()['change_password_url'], '/password-change/')
         self.assertIn('_auth_user_id', client.session)
 
+    def test_clock_script_does_not_contain_literal_newline_escape_between_functions(self):
+        response = self.client.get('/clock/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, r'\nasync function action')
+
+    def test_clock_login_form_uses_post_and_explicit_login_endpoint(self):
+        response = self.client.get('/clock/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '<form id="login-form" method="post" action="/clock/login/">')
+        self.assertContains(response, 'name="csrfmiddlewaretoken"')
+
     def test_clock_logout_clears_employee_session_after_transaction(self):
         response = self.client.post('/clock/logout/')
 
