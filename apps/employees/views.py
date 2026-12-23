@@ -80,7 +80,7 @@ def _organization_relation(model, value, organization, field):
 
 def _employee_form_values(payload, organization, *, partial=False, employee=None):
     allowed = {
-        'first_name', 'last_name', 'work_email', 'personal_email',
+        'employee_number', 'first_name', 'last_name', 'work_email', 'personal_email',
         'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone', 'sex',
         'birth_date', 'hire_date', 'department_id', 'position_id',
         'employment_type_id', 'manager_id',
@@ -192,7 +192,7 @@ def employee_directory(request):
             employee_payload = {key: value for key, value in payload.items() if key != 'role'}
             values = _employee_form_values(employee_payload, membership.organization)
             if not values['first_name'] or not values['last_name']:
-                raise ValidationError('Employee number, first name, and last name are required.')
+                raise ValidationError('First name and last name are required.')
             if not values['work_email'] and not values['personal_email']:
                 raise ValidationError({'work_email': 'Provide a work or personal email so the employee can set up account access.'})
             User = get_user_model()
