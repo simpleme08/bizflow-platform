@@ -44,6 +44,7 @@ def _employee_payload(employee, private=False):
     }
     if private:
         membership = employee.user.organization_memberships.filter(organization=employee.organization, is_active=True).first()
+        data['account_username'] = employee.user.get_username()
         data['account_role'] = membership.role if membership else OrganizationMembership.Role.EMPLOYEE
         data['account_permissions'] = sorted(OrganizationMembership.ROLE_PERMISSIONS.get(data['account_role'], set()))
         data.update({'birth_date': employee.birth_date.isoformat() if employee.birth_date else None, 'sex': employee.sex, 'personal_email': employee.personal_email, 'work_email': employee.work_email, 'mobile_number': employee.mobile_number, 'address': employee.address, 'emergency_contact_name': employee.emergency_contact_name, 'emergency_contact_phone': employee.emergency_contact_phone})
