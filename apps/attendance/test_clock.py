@@ -62,6 +62,13 @@ class ClockFlowTests(TestCase):
         record = self.employee.attendance_records.get(attendance_date=timezone.localdate())
         self.assertTrue(record.clock_in_photo.name)
         self.assertIsNotNone(record.time_in)
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+        relogin = self.client.post('/clock/login/', {
+            'username': 'clock.user',
+            'password': 'ClockTest123!',
+        })
+        self.assertEqual(relogin.status_code, 200)
 
         clock_out = self.client.post(
             "/clock/action/",
