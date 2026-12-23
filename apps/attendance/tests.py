@@ -136,12 +136,13 @@ class AttendanceCalculatorTests(TestCase):
 
         AccountSecurity.objects.create(user=self.assignment.employee.user, force_password_change=True)
 
-        response = self.client.post('/clock/login/', {'username': 'juan', 'password': 'clock-password'})
+        client = Client()
+        response = client.post('/clock/login/', {'username': 'juan', 'password': 'clock-password'})
 
         self.assertEqual(response.status_code, 403)
         self.assertTrue(response.json()['password_change_required'])
         self.assertEqual(response.json()['change_password_url'], '/password-change/')
-        self.assertIn('_auth_user_id', self.client.session)
+        self.assertIn('_auth_user_id', client.session)
 
     def test_clock_login_remembers_last_action_and_closes_record(self):
         login_response = self.client.post('/clock/login/', {'username': 'juan', 'password': 'clock-password'})
