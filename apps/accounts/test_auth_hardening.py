@@ -3,6 +3,7 @@ from django.core.cache import cache
 from django.test import TestCase, override_settings
 
 from apps.organization.models import Organization, OrganizationMembership
+from apps.accounts.models import AccountSecurity
 
 
 @override_settings(CACHES={'default': {'BACKEND': 'django.core.cache.backends.locmem.LocMemCache'}})
@@ -38,3 +39,50 @@ class LoginHardeningTests(TestCase):
         for _ in range(5):
             response = self.client.post('/login/', {'username': 'login-user', 'password': 'wrong-password'})
             self.assertEqual(response.status_code, 401)
+
+
+
+class ForcedPasswordChangeTests(TestCase):
+    def setUp(self):
+        self.user = get_user_model().objects.create_user(
+            username='new-employee',
+            email='new.employee@example.test',
+            password='Password1',
+        )
+        organization = Organization.objects.create(name='Password Test Co', slug='password-test')
+        OrganizationMembership.objects.create(
+            organization=organization,
+            user=self.user,
+            role=OrganizationMembership.Role.EMPLOYEE,
+        )
+        AccountSecurity.objects.create(user=self.user, force_password_change=True)
+
+    def test_login_is_redirected_to_mandatory_password_change(self):
+        self.assertTrue(self.client.login(username='new-employee', password='Password1'))
+        response = self.client.get('/ess/')
+        self.assertRedirects(response, '/password-change/')
+
+    def test_weak_password_is_rejected_and_user_remains_locked(self):
+        self.client.login(username='new-employee', password='Password1')
+        response = self.client.post('/password-change/', {
+            'old_password': 'Password1',
+            'new_password1': 'Password1',
+            'new_password2': 'Password1',
+        })
+        self.assertEqual(response.status_code, 200)
+        self.user.account_security.refresh_from_db()
+        self.assertTrue(self.user.account_security.force_password_change)
+        self.assertTrue(self.user.check_password('Password1'))
+
+    def test_valid_password_change_unlocks_account(self):
+        self.client.login(username='new-employee', password='Password1')
+        response = self.client.post('/password-change/', {
+            'old_password': 'Password1',
+            'new_password1': 'A-Brand-New-Password-2026!',
+            'new_password2': 'A-Brand-New-Password-2026!',
+        })
+        self.assertRedirects(response, '/password-change/done/')
+        self.user.refresh_from_db()
+        self.user.account_security.refresh_from_db()
+        self.assertTrue(self.user.check_password('A-Brand-New-Password-2026!'))
+        self.assertFalse(self.user.account_security.force_password_change)
