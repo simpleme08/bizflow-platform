@@ -1,4 +1,5 @@
 from datetime import date
+from django.db.models import Sum
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 
@@ -40,7 +41,16 @@ def ess_api(request):
     attendance = employee.attendance_records.order_by('-attendance_date')
     leave = employee.leave_applications.select_related('leave_type').order_by('-created_at')
     payroll = employee.payroll_records.select_related('payroll_period').filter(status__in=(PayrollRecord.Status.APPROVED, PayrollRecord.Status.PAID), payroll_period__organization=membership.organization).order_by('-created_at')
-    return JsonResponse({'employee': {
+    attendance_summary = {
+        'present_days': attendance.filter(status=AttendanceRecord.Status.PRESENT).values('attendance_date').distinct().count(),
+        'late_days': attendance.filter(late_minutes__gt=0).values('attendance_date').distinct().count(),
+    }
+    approved_leave_days = leave.filter(status=LeaveApplication.Status.APPROVED).aggregate(total=Sum('total_days'))['total'] or 0
+    leave_summary = {
+        'pending_count': leave.filter(status=LeaveApplication.Status.PENDING).count(),
+        'approved_days': str(approved_leave_days),
+    }
+    return JsonResponse({'attendance_summary': attendance_summary, 'leave_summary': leave_summary, 'employee': {
         'number': employee.employee_number,
         'name': f'{employee.first_name} {employee.last_name}',
         'department': employee.department.name if employee.department else None,
