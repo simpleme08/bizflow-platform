@@ -244,6 +244,7 @@ class AttendanceCalculatorTests(TestCase):
     def test_repeated_clock_in_while_segment_open_returns_conflict(self):
         first = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
         self.assertEqual(first.status_code, 200)
+        self.client.post('/clock/login/', {'username': 'juan', 'password': 'clock-password'})
         second = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo('duplicate-clock-in.jpg')})
         self.assertEqual(second.status_code, 409)
         self.assertEqual(
