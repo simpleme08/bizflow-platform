@@ -22,6 +22,7 @@ from django.views.decorators.http import require_http_methods
 from PIL import Image, UnidentifiedImageError
 
 from apps.core.services import record_audit
+from apps.accounts.models import AccountSecurity
 from apps.employees.models import Employee
 from apps.organization.context import ACTIVE_ORGANIZATION_SESSION_KEY, current_membership
 from apps.organization.models import OrganizationMembership
@@ -175,6 +176,15 @@ def clock_login(request):
     # The time clock has no organization picker: the employee profile is the
     # authoritative organization boundary for clocking attendance.
     request.session[ACTIVE_ORGANIZATION_SESSION_KEY] = str(employee.organization_id)
+    try:
+        if user.account_security.force_password_change:
+            return JsonResponse({
+                'detail': 'Change your temporary password before using the time clock.',
+                'password_change_required': True,
+                'change_password_url': '/password-change/',
+            }, status=403)
+    except AccountSecurity.DoesNotExist:
+        pass
     return JsonResponse(_clock_state(employee))
 
 
