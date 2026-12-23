@@ -328,6 +328,7 @@ class EmployeeManagementApiTests(TestCase):
         self.assertTrue(employee.employee_number.startswith('EMP-'))
         self.assertNotEqual(employee.employee_number, 'MANUAL-NUMBER')
         self.assertEqual(response.json()['employee']['employee_number'], employee.employee_number)
+        self.assertEqual(response.json()['employee']['account_username'], employee.user.get_username())
 
     def test_staging_employee_account_uses_temporary_password_and_requires_change(self):
         from django.test import override_settings
