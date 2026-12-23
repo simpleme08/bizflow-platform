@@ -321,6 +321,7 @@ def clock_action(request):
         response_state=_clock_state(employee)
         timings['response_state_ms']=round((perf_counter()-stage_started)*1000,1)
         _log_clock_performance(action, action_started, photo_size, timings)
+        logout(request)
         return JsonResponse(response_state)
     if action=='CLOCK_OUT':
         stage_started=perf_counter()
@@ -358,6 +359,7 @@ def clock_action(request):
         response_state=_clock_state(employee)
         timings['response_state_ms']=round((perf_counter()-stage_started)*1000,1)
         _log_clock_performance(action, action_started, photo_size, timings)
+        logout(request)
         return JsonResponse(response_state)
     return JsonResponse({'detail':'Action must be CLOCK_IN or CLOCK_OUT.'},status=400)
 
