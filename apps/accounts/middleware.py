@@ -1,5 +1,7 @@
 from django.shortcuts import redirect
 
+from .models import AccountSecurity
+
 
 class ForcePasswordChangeMiddleware:
     def __init__(self, get_response):
@@ -15,7 +17,7 @@ class ForcePasswordChangeMiddleware:
             return None
         try:
             required = request.user.account_security.force_password_change
-        except request.user.__class__.account_security.RelatedObjectDoesNotExist:
+        except AccountSecurity.DoesNotExist:
             required = False
         if required:
             return redirect('password-change')
