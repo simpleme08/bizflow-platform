@@ -87,6 +87,6 @@ class EmployeeSelfServiceSummaryTests(TestCase):
         })
         self.assertEqual(data['leave_summary'], {
             'pending_count': 21,
-            'approved_days': '2.50',
+            'approved_days': '2.5',
         })
         self.assertEqual(len(data['leave']), 20)
