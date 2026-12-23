@@ -148,7 +148,7 @@ class AttendanceCalculatorTests(TestCase):
         response = self.client.get('/clock/')
 
         self.assertEqual(response.status_code, 200)
-        self.assertNotContains(response, r'\\nasync function action')
+        self.assertNotContains(response, r'\nasync function action')
 
     def test_clock_login_form_uses_post_and_explicit_login_endpoint(self):
         response = self.client.get('/clock/')
