@@ -8,7 +8,6 @@ on:
       - "release/**"
       - "codex/**"
       - "staging/**"
-      - "staging/**"
   pull_request:
     branches:
       - main
