@@ -2,6 +2,7 @@ import json
 import secrets
 from datetime import datetime
 
+from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.contrib.auth import get_user_model
 from django.db import IntegrityError, transaction
@@ -13,7 +14,8 @@ from django.utils.text import slugify
 from apps.core.models import AuditEvent
 from apps.organization.billing_service import activation_allowed
 from apps.organization.context import current_membership
-from apps.organization.models import Department, EmploymentType, OrganizationMembership, Position
+from apps.organization.models import Department, EmploymentType, Organization, OrganizationMembership, Position
+from apps.accounts.models import AccountSecurity
 
 from .models import Employee, EmployeeDocument, EmploymentHistory
 
@@ -42,6 +44,7 @@ def _employee_payload(employee, private=False):
     }
     if private:
         membership = employee.user.organization_memberships.filter(organization=employee.organization, is_active=True).first()
+        data['account_username'] = employee.user.get_username()
         data['account_role'] = membership.role if membership else OrganizationMembership.Role.EMPLOYEE
         data['account_permissions'] = sorted(OrganizationMembership.ROLE_PERMISSIONS.get(data['account_role'], set()))
         data.update({'birth_date': employee.birth_date.isoformat() if employee.birth_date else None, 'sex': employee.sex, 'personal_email': employee.personal_email, 'work_email': employee.work_email, 'mobile_number': employee.mobile_number, 'address': employee.address, 'emergency_contact_name': employee.emergency_contact_name, 'emergency_contact_phone': employee.emergency_contact_phone})
@@ -94,7 +97,7 @@ def _employee_form_values(payload, organization, *, partial=False, employee=None
             })
     values = {}
     text_fields = (
-        'employee_number', 'first_name', 'last_name', 'work_email', 'personal_email',
+        'first_name', 'last_name', 'work_email', 'personal_email',
         'mobile_number', 'address', 'emergency_contact_name', 'emergency_contact_phone', 'sex',
     )
     for field in text_fields:
@@ -159,10 +162,11 @@ def _create_employee_account(employee_values, organization, role=OrganizationMem
         email=email,
         first_name=employee_values['first_name'],
         last_name=employee_values['last_name'],
-        password=secrets.token_urlsafe(48),
+        password='Password1' if settings.ENVIRONMENT == 'staging' else secrets.token_urlsafe(48),
     )
     user.is_active = True
     user.save(update_fields=('is_active',))
+    AccountSecurity.objects.create(user=user, force_password_change=True)
     OrganizationMembership.objects.create(
         organization=organization,
         user=user,
@@ -188,10 +192,8 @@ def employee_directory(request):
                 raise ValidationError({'role': 'Select an employee role that your HR account is allowed to assign.'})
             employee_payload = {key: value for key, value in payload.items() if key != 'role'}
             values = _employee_form_values(employee_payload, membership.organization)
-            if Employee.objects.filter(employee_number=values['employee_number']).exists():
-                raise ValidationError({'employee_number': 'This employee number is already in use.'})
-            if not values['employee_number'] or not values['first_name'] or not values['last_name']:
-                raise ValidationError('Employee number, first name, and last name are required.')
+            if not values['first_name'] or not values['last_name']:
+                raise ValidationError('First name and last name are required.')
             if not values['work_email'] and not values['personal_email']:
                 raise ValidationError({'work_email': 'Provide a work or personal email so the employee can set up account access.'})
             User = get_user_model()
@@ -200,21 +202,33 @@ def employee_directory(request):
                 raise ValidationError({'work_email': 'An account already uses this email address. Ask an administrator to review the existing account.'})
             if not activation_allowed(membership.organization):
                 raise ValidationError('Your organization cannot add another active employee under its current plan or subscription.')
+            initial_password = 'Password1' if settings.ENVIRONMENT == 'staging' else None
             with transaction.atomic():
-                user = _create_employee_account(values, membership.organization, role=role)
-                employee = Employee(user=user, organization=membership.organization, **values)
+                organization = Organization.objects.select_for_update().get(pk=membership.organization_id)
+                sequence = Employee.objects.filter(organization=organization).count() + 1
+                organization_code = str(organization.pk).replace('-', '')[:8].upper()
+                employee_number = f'EMP-{organization_code}-{sequence:06d}'
+                while Employee.objects.filter(employee_number=employee_number).exists():
+                    sequence += 1
+                    employee_number = f'EMP-{organization_code}-{sequence:06d}'
+                values['employee_number'] = employee_number
+                user = _create_employee_account(values, organization, role=role)
+                employee = Employee(user=user, organization=organization, **values)
                 employee.is_active = employee.status in {Employee.Status.ONBOARDING, Employee.Status.PROBATIONARY, Employee.Status.REGULAR}
                 employee.full_clean()
                 employee.save()
                 AuditEvent.objects.create(
-                    organization=membership.organization,
+                    organization=organization,
                     actor=request.user,
                     action='EMPLOYEE_CREATED',
                     entity_type='Employee',
                     entity_id=str(employee.id),
                     details={'employee_number': employee.employee_number, 'status': employee.status},
                 )
-            return JsonResponse({'employee': _employee_payload(employee, private=True)}, status=201)
+            response_data = {'employee': _employee_payload(employee, private=True)}
+            if initial_password:
+                response_data['initial_password'] = initial_password
+            return JsonResponse(response_data, status=201)
         except (ValueError, TypeError, ValidationError) as exc:
             detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
             return JsonResponse({'detail': detail}, status=400)

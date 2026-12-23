@@ -23,6 +23,12 @@ class EmployeeDirectoryTests(TestCase):
         shift = ShiftTemplate.objects.create(name='Day', start_time='08:00', end_time='17:00')
         EmployeeAssignment.objects.create(employee=self.employee, shift_template=shift, start_date='2026-01-01', is_primary=True)
 
+    def test_employee_editor_does_not_reference_removed_manual_employee_number_input(self):
+        self.client.login(username='manager', password='password')
+        response = self.client.get('/employees/')
+        self.assertEqual(response.status_code, 200)
+        self.assertNotContains(response, "form.elements.namedItem('employee_number').disabled")
+
     def test_directory_returns_organization_employees(self):
         self.client.login(username='manager', password='password')
         response = self.client.get('/api/employees/')
@@ -265,7 +271,6 @@ class EmployeeManagementApiTests(TestCase):
         self.position = Position.objects.create(organization=self.org, code='OPS-1', title='Operations Associate')
         self.employment_type = EmploymentType.objects.create(organization=self.org, code='REG', name='Regular')
         self.payload = {
-            'employee_number': 'EMP-NEW-01',
             'first_name': 'Alex',
             'last_name': 'Reyes',
             'work_email': 'alex.reyes@example.test',
@@ -279,10 +284,11 @@ class EmployeeManagementApiTests(TestCase):
         self.client.login(username='hr-manage', password='password')
         response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
         self.assertEqual(response.status_code, 201, response.content)
-        employee = Employee.objects.get(employee_number='EMP-NEW-01')
+        employee = Employee.objects.get(work_email='alex.reyes@example.test')
         self.assertEqual(employee.organization, self.org)
         self.assertEqual(employee.department, self.department)
         self.assertTrue(employee.user.has_usable_password())
+        self.assertTrue(employee.user.account_security.force_password_change)
         self.assertNotIn('password', response.json())
         self.assertTrue(employee.user.is_active)
         self.assertTrue(employee.user.organization_memberships.filter(organization=self.org, role='EMPLOYEE', is_active=True).exists())
@@ -293,7 +299,7 @@ class EmployeeManagementApiTests(TestCase):
         self.client.login(username='hr-manage', password='password')
         response = self.client.post('/api/employees/', data=json.dumps(payload), content_type='application/json')
         self.assertEqual(response.status_code, 201, response.content)
-        employee = Employee.objects.get(employee_number='EMP-NEW-01')
+        employee = Employee.objects.get(work_email='alex.reyes@example.test')
         membership = employee.user.organization_memberships.get(organization=self.org)
         self.assertEqual(membership.role, 'SME')
         self.assertTrue(membership.has_permission('manage_scheduling'))
@@ -319,14 +325,47 @@ class EmployeeManagementApiTests(TestCase):
         update = self.client.patch(f'/api/employees/{employee.id}/manage/', data='{"first_name":"Changed"}', content_type='application/json')
         self.assertEqual(update.status_code, 403)
 
-    def test_duplicate_employee_number_is_rejected_without_creating_account(self):
-        existing_user = get_user_model().objects.create_user(username='existing-number')
-        Employee.objects.create(employee_number='EMP-NEW-01', user=existing_user, organization=self.org, first_name='Existing', last_name='Person')
-        before = get_user_model().objects.count()
+    def test_employee_number_is_generated_and_ignores_client_supplied_number(self):
+        payload = {**self.payload, 'employee_number': 'MANUAL-NUMBER'}
         self.client.login(username='hr-manage', password='password')
-        response = self.client.post('/api/employees/', data=__import__('json').dumps(self.payload), content_type='application/json')
-        self.assertEqual(response.status_code, 400)
-        self.assertEqual(get_user_model().objects.count(), before)
+        response = self.client.post('/api/employees/', data=json.dumps(payload), content_type='application/json')
+        self.assertEqual(response.status_code, 201, response.content)
+        employee = Employee.objects.get(work_email='alex.reyes@example.test')
+        self.assertTrue(employee.employee_number.startswith('EMP-'))
+        self.assertNotEqual(employee.employee_number, 'MANUAL-NUMBER')
+        self.assertEqual(response.json()['employee']['employee_number'], employee.employee_number)
+        self.assertEqual(response.json()['employee']['account_username'], employee.user.get_username())
+
+    def test_staging_employee_account_uses_temporary_password_and_requires_change(self):
+        from django.test import override_settings
+        with override_settings(ENVIRONMENT='staging'):
+            self.client.login(username='hr-manage', password='password')
+            response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
+        self.assertEqual(response.status_code, 201, response.content)
+        employee = Employee.objects.get(work_email='alex.reyes@example.test')
+        self.assertTrue(employee.user.check_password('Password1'))
+        self.assertTrue(employee.user.account_security.force_password_change)
+        self.assertEqual(response.json()['initial_password'], 'Password1')
+
+    def test_shared_temporary_password_is_not_used_outside_staging(self):
+        from django.test import override_settings
+        with override_settings(ENVIRONMENT='development'):
+            self.client.login(username='hr-manage', password='password')
+            response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
+        self.assertEqual(response.status_code, 201, response.content)
+        employee = Employee.objects.get(work_email='alex.reyes@example.test')
+        self.assertFalse(employee.user.check_password('Password1'))
+        self.assertTrue(employee.user.account_security.force_password_change)
+        self.assertNotIn('initial_password', response.json())
+
+    def test_new_employee_number_is_unique_for_each_created_employee(self):
+        self.client.login(username='hr-manage', password='password')
+        first = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
+        second_payload = {**self.payload, 'work_email': 'another@example.test'}
+        second = self.client.post('/api/employees/', data=json.dumps(second_payload), content_type='application/json')
+        self.assertEqual(first.status_code, 201, first.content)
+        self.assertEqual(second.status_code, 201, second.content)
+        self.assertNotEqual(first.json()['employee']['employee_number'], second.json()['employee']['employee_number'])
 
     def test_cross_organization_department_is_rejected(self):
         from apps.organization.models import Department
@@ -336,7 +375,7 @@ class EmployeeManagementApiTests(TestCase):
         self.client.login(username='hr-manage', password='password')
         response = self.client.post('/api/employees/', data=__import__('json').dumps(payload), content_type='application/json')
         self.assertEqual(response.status_code, 400)
-        self.assertFalse(Employee.objects.filter(employee_number='EMP-NEW-01').exists())
+        self.assertFalse(Employee.objects.filter(work_email='alex.reyes@example.test').exists())
 
     def test_hr_can_save_personal_contact_and_employment_details(self):
         employee_user = get_user_model().objects.create_user(username='complete-profile')
@@ -465,7 +504,7 @@ class EmployeeManagementApiTests(TestCase):
         response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
         self.assertEqual(response.status_code, 400)
         self.assertEqual(get_user_model().objects.count(), before)
-        self.assertFalse(Employee.objects.filter(employee_number='EMP-NEW-01').exists())
+        self.assertFalse(Employee.objects.filter(work_email='alex.reyes@example.test').exists())
 
     def test_profile_update_rejects_email_used_by_another_account(self):
         existing_user = get_user_model().objects.create_user(username='email-owner', email='taken@example.test')
@@ -504,5 +543,5 @@ class EmployeeManagementApiTests(TestCase):
         self.client.login(username='hr-manage', password='password')
         response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
         self.assertEqual(response.status_code, 500)
-        self.assertFalse(Employee.objects.filter(employee_number='EMP-NEW-01').exists())
+        self.assertFalse(Employee.objects.filter(work_email='alex.reyes@example.test').exists())
         self.assertFalse(get_user_model().objects.filter(email='alex.reyes@example.test').exists())

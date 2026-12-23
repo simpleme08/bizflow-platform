@@ -1,4 +1,5 @@
 from django.contrib.auth import authenticate, login, get_user_model
+from django.contrib.auth.views import PasswordChangeView
 from django.conf import settings
 import logging
 
@@ -14,6 +15,7 @@ from django.core.mail import send_mail
 from apps.organization.models import Organization, OrganizationMembership
 
 from apps.organization.context import ACTIVE_ORGANIZATION_SESSION_KEY, current_membership
+from .models import AccountSecurity
 
 LOGIN_FAILURE_LIMIT = 5
 LOGIN_FAILURE_WINDOW = 15 * 60
@@ -206,3 +208,14 @@ def verify_email(request, token):
     user.is_active = True
     user.save(update_fields=('is_active',))
     return redirect('login')
+
+
+
+class RequiredPasswordChangeView(PasswordChangeView):
+    template_name = 'registration/password_change_form.html'
+    success_url = '/password-change/done/'
+
+    def form_valid(self, form):
+        response = super().form_valid(form)
+        AccountSecurity.objects.filter(user=self.request.user).update(force_password_change=False)
+        return response
