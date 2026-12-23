@@ -160,14 +160,14 @@ body{background:transparent!important}
   document.title=(e.name||'Employee')+' · Employee Self-Service | BizFlow HRIS';
   $('employeeName').textContent=e.name||'Employee';$('employeePosition').textContent=e.position||'Employee';
   $('employeeNumber').textContent=e.number||'—';$('employeeDepartment').textContent=e.department||'—';$('employeeType').textContent=e.employment_type||'—';
-  $('presentCount').textContent=a.filter(x=>x.status==='PRESENT').length;
-  $('lateCount').textContent=a.filter(x=>Number(x.late_minutes)>0).length;
-  $('pendingLeave').textContent=l.filter(x=>x.status==='PENDING').length;
-  
+  const attendanceSummary=d.attendance_summary||{},leaveSummary=d.leave_summary||{};
+  $('presentCount').textContent=attendanceSummary.present_days??0;
+  $('lateCount').textContent=attendanceSummary.late_days??0;
+  $('pendingLeave').textContent=leaveSummary.pending_count??0;
   $('lateMinutes').textContent=a.reduce((n,x)=>n+Number(x.late_minutes||0),0);
   $('undertime').textContent=a.reduce((n,x)=>n+Number(x.undertime_minutes||0),0);
   $('overtime').textContent=a.reduce((n,x)=>n+Number(x.overtime_minutes||0),0);
-  $('approvedLeave').textContent=l.filter(x=>x.status==='APPROVED').reduce((n,x)=>n+Number(x.days||0),0);
+  $('approvedLeave').textContent=leaveSummary.approved_days??'0.00';
   $('attendanceRows').innerHTML=a.length?a.slice(0,5).map(x=>'<tr><td>'+safe(x.date)+'</td><td>'+safe(x.status)+'</td><td>'+time(x.time_in)+'</td><td>'+time(x.time_out)+'</td></tr>').join(''):'<tr><td colspan="4" class="ess-empty">No attendance records found.</td></tr>';
   $('leaveRows').innerHTML=l.length?l.slice(0,5).map(x=>'<tr><td>'+safe(x.type)+'</td><td>'+safe(x.start_date)+' – '+safe(x.end_date)+'</td><td>'+safe(x.days)+'</td><td>'+status(x.status)+'</td></tr>').join(''):'<tr><td colspan="4" class="ess-empty">No leave applications found.</td></tr>';
   $('payrollSummary').innerHTML=p.length?'<div class="ess-payroll-content"><div><span class="ess-payroll-label">Payroll period</span><strong class="ess-payroll-value">'+safe(p[0].period)+'</strong></div><div><span class="ess-payroll-label">Net pay</span><strong class="ess-payroll-value ess-payroll-amount">'+money(p[0].net_pay)+'</strong></div><a class="ess-payroll-button" href="/api/payroll/'+encodeURIComponent(p[0].id)+'/payslip/" target="_blank" rel="noopener"><i class="fas fa-print"></i> View payslip</a></div>':'<p class="ess-footnote">No payroll records are currently available.</p>';
