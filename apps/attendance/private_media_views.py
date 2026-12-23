@@ -4,6 +4,7 @@ from django.http import FileResponse, JsonResponse
 from django.views.decorators.http import require_GET
 
 from apps.organization.context import current_membership
+from apps.organization.models import OrganizationMembership
 
 from .models import AttendanceRecord
 
