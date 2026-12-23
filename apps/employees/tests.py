@@ -282,6 +282,7 @@ class EmployeeManagementApiTests(TestCase):
         self.assertEqual(employee.organization, self.org)
         self.assertEqual(employee.department, self.department)
         self.assertTrue(employee.user.has_usable_password())
+        self.assertTrue(employee.user.account_security.force_password_change)
         self.assertNotIn('password', response.json())
         self.assertTrue(employee.user.is_active)
         self.assertTrue(employee.user.organization_memberships.filter(organization=self.org, role='EMPLOYEE', is_active=True).exists())
@@ -292,7 +293,7 @@ class EmployeeManagementApiTests(TestCase):
         self.client.login(username='hr-manage', password='password')
         response = self.client.post('/api/employees/', data=json.dumps(payload), content_type='application/json')
         self.assertEqual(response.status_code, 201, response.content)
-        employee = Employee.objects.get(employee_number='EMP-NEW-01')
+        employee = Employee.objects.get(work_email='alex.reyes@example.test')
         membership = employee.user.organization_memberships.get(organization=self.org)
         self.assertEqual(membership.role, 'SME')
         self.assertTrue(membership.has_permission('manage_scheduling'))
@@ -356,7 +357,7 @@ class EmployeeManagementApiTests(TestCase):
         self.client.login(username='hr-manage', password='password')
         response = self.client.post('/api/employees/', data=__import__('json').dumps(payload), content_type='application/json')
         self.assertEqual(response.status_code, 400)
-        self.assertFalse(Employee.objects.filter(employee_number='EMP-NEW-01').exists())
+        self.assertFalse(Employee.objects.filter(work_email='alex.reyes@example.test').exists())
 
     def test_hr_can_save_personal_contact_and_employment_details(self):
         employee_user = get_user_model().objects.create_user(username='complete-profile')
