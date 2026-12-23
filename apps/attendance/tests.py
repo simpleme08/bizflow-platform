@@ -625,10 +625,13 @@ class DashboardViewTests(TestCase):
                 if expected_status == 200:
                     self.assertEqual(photo_response['Cache-Control'], 'private, no-store')
 
+        employee_user = self.assignment.employee.user
+        employee_user.set_password('employee-proof-password')
+        employee_user.save(update_fields=('password',))
         owner_client = self.client_class()
         self.assertTrue(owner_client.login(
-            username=self.assignment.employee.user.username,
-            password='clock-password',
+            username=employee_user.username,
+            password='employee-proof-password',
         ))
         owner_response = owner_client.get(f'/api/attendance/{record.id}/proof/clock_in/')
         self.assertEqual(owner_response.status_code, 200)
