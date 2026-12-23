@@ -48,7 +48,7 @@ def ess_api(request):
     approved_leave_days = leave.filter(status=LeaveApplication.Status.APPROVED).aggregate(total=Sum('total_days'))['total'] or 0
     leave_summary = {
         'pending_count': leave.filter(status=LeaveApplication.Status.PENDING).count(),
-        'approved_days': str(approved_leave_days),
+        'approved_days': format(approved_leave_days, '.2f'),
     }
     return JsonResponse({'attendance_summary': attendance_summary, 'leave_summary': leave_summary, 'employee': {
         'number': employee.employee_number,
