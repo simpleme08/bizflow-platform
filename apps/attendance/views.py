@@ -8,7 +8,7 @@ from pathlib import Path
 from time import perf_counter
 from zipfile import BadZipFile, ZipFile
 
-from django.contrib.auth import authenticate, login
+from django.contrib.auth import authenticate, login, logout
 from django.core.exceptions import ValidationError
 from django.conf import settings
 from django.core.cache import cache
@@ -187,6 +187,12 @@ def clock_login(request):
         pass
     return JsonResponse(_clock_state(employee))
 
+
+
+@require_http_methods(['POST'])
+def clock_logout(request):
+    logout(request)
+    return JsonResponse({'logged_out': True})
 
 def _clock_controls_valid(request, organization):
     device_id = request.POST.get('device_id', '').strip()
