@@ -486,7 +486,7 @@ class EmployeeManagementApiTests(TestCase):
         response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
         self.assertEqual(response.status_code, 400)
         self.assertEqual(get_user_model().objects.count(), before)
-        self.assertFalse(Employee.objects.filter(employee_number='EMP-NEW-01').exists())
+        self.assertFalse(Employee.objects.filter(work_email='alex.reyes@example.test').exists())
 
     def test_profile_update_rejects_email_used_by_another_account(self):
         existing_user = get_user_model().objects.create_user(username='email-owner', email='taken@example.test')
