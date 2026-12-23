@@ -340,6 +340,17 @@ class EmployeeManagementApiTests(TestCase):
         self.assertTrue(employee.user.account_security.force_password_change)
         self.assertEqual(response.json()['initial_password'], 'Password1')
 
+    def test_shared_temporary_password_is_not_used_outside_staging(self):
+        from django.test import override_settings
+        with override_settings(ENVIRONMENT='development'):
+            self.client.login(username='hr-manage', password='password')
+            response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
+        self.assertEqual(response.status_code, 201, response.content)
+        employee = Employee.objects.get(work_email='alex.reyes@example.test')
+        self.assertFalse(employee.user.check_password('Password1'))
+        self.assertTrue(employee.user.account_security.force_password_change)
+        self.assertNotIn('initial_password', response.json())
+
     def test_new_employee_number_is_unique_for_each_created_employee(self):
         self.client.login(username='hr-manage', password='password')
         first = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
