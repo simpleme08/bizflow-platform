@@ -40,6 +40,8 @@ class FlexibleClockingTests(TestCase):
 
     def test_unassigned_clock_in_can_clock_out(self):
         self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'clock_in_mode': 'COVER', 'photo': self.photo()})
+        self.assertNotIn('_auth_user_id', self.client.session)
+        self.client.post('/clock/login/', {'username': 'cover-agent', 'password': 'clock-password'})
         response = self.client.post('/clock/action/', {'action': 'CLOCK_OUT', 'photo': self.photo('out.jpg')})
         self.assertEqual(response.status_code, 200)
         record = AttendanceRecord.objects.get(employee=self.employee, attendance_date=timezone.localdate())
