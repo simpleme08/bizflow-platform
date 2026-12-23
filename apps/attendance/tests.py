@@ -144,6 +144,16 @@ class AttendanceCalculatorTests(TestCase):
         self.assertEqual(response.json()['change_password_url'], '/password-change/')
         self.assertIn('_auth_user_id', client.session)
 
+    def test_clock_logout_clears_employee_session_after_transaction(self):
+        response = self.client.post('/clock/logout/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertTrue(response.json()['logged_out'])
+        self.assertNotIn('_auth_user_id', self.client.session)
+
+        state_response = self.client.get('/clock/action/')
+        self.assertEqual(state_response.status_code, 401)
+
     def test_clock_login_remembers_last_action_and_closes_record(self):
         login_response = self.client.post('/clock/login/', {'username': 'juan', 'password': 'clock-password'})
         self.assertEqual(login_response.status_code, 200)
