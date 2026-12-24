@@ -242,6 +242,52 @@ def _clock_controls_valid(request, organization):
     return True, ''
 
 
+
+
+def _clock_location_values(request):
+    latitude = request.POST.get('latitude', '').strip()
+    longitude = request.POST.get('longitude', '').strip()
+    accuracy = request.POST.get('accuracy', '').strip()
+
+    if not latitude and not longitude:
+        return {
+            'latitude': None,
+            'longitude': None,
+            'accuracy_meters': None,
+        }, ''
+
+    if not latitude or not longitude:
+        return None, 'A complete GPS location is required. Enable location access and try again.'
+
+    try:
+        latitude_value = Decimal(latitude)
+        longitude_value = Decimal(longitude)
+        accuracy_value = Decimal(accuracy) if accuracy else None
+    except InvalidOperation:
+        return None, 'The GPS location is invalid. Refresh the page and try again.'
+
+    if (
+        not latitude_value.is_finite()
+        or not longitude_value.is_finite()
+        or not Decimal('-90') <= latitude_value <= Decimal('90')
+        or not Decimal('-180') <= longitude_value <= Decimal('180')
+    ):
+        return None, 'The GPS location is invalid. Refresh the page and try again.'
+
+    if accuracy_value is not None and (
+        not accuracy_value.is_finite()
+        or accuracy_value < 0
+        or accuracy_value > Decimal('999999.99')
+    ):
+        return None, 'The GPS accuracy value is invalid. Refresh the page and try again.'
+
+    return {
+        'latitude': latitude_value.quantize(Decimal('0.000001')),
+        'longitude': longitude_value.quantize(Decimal('0.000001')),
+        'accuracy_meters': accuracy_value.quantize(Decimal('0.01')) if accuracy_value is not None else None,
+    }, ''
+
+
 def _clock_database_timer(metrics):
     def execute_with_timing(execute, sql, params, many, context):
         started = perf_counter()
