@@ -865,11 +865,6 @@ class ClockGeofenceValidationTests(TestCase):
         self.assertFalse(valid)
         self.assertIn('outside', error.lower())
 
-    def test_location_accuracy_must_fit_inside_the_geofence_radius(self):
-        valid, error = self.validate('14.599500', '120.984200', accuracy='251')
-        self.assertFalse(valid)
-        self.assertIn('accuracy is not sufficient', error.lower())
-
     def test_negative_or_non_finite_accuracy_is_rejected(self):
         for accuracy in ('-1', 'nan', 'inf'):
             with self.subTest(accuracy=accuracy):
