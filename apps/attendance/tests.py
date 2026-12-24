@@ -192,6 +192,35 @@ class AttendanceCalculatorTests(TestCase):
         self.assertGreaterEqual(record.hours_worked.total_seconds(), 0)
         self.assertEqual(AttendanceRecord.objects.filter(employee=self.assignment.employee).count(), 1)
 
+    def test_clock_in_and_clock_out_store_location_coordinates_and_accuracy(self):
+        clock_in = self.client.post('/clock/action/', {
+            'action': 'CLOCK_IN',
+            'photo': self.photo(),
+            'latitude': '14.599500',
+            'longitude': '120.984200',
+            'accuracy': '12.5',
+        })
+        self.assertEqual(clock_in.status_code, 200, clock_in.content)
+        self.client.post('/clock/login/', {'username': 'juan', 'password': 'clock-password'})
+        clock_out = self.client.post('/clock/action/', {
+            'action': 'CLOCK_OUT',
+            'photo': self.photo('clock-out-location.jpg'),
+            'latitude': '14.599600',
+            'longitude': '120.984300',
+            'accuracy': '8.0',
+        })
+        self.assertEqual(clock_out.status_code, 200, clock_out.content)
+
+        record = AttendanceRecord.objects.get(employee=self.assignment.employee, attendance_date=timezone.localdate())
+        self.assertEqual(record.clock_in_latitude, Decimal('14.599500'))
+        self.assertEqual(record.clock_in_longitude, Decimal('120.984200'))
+        self.assertEqual(record.clock_in_accuracy_meters, Decimal('12.5'))
+        self.assertIsNotNone(record.clock_in_location_captured_at)
+        self.assertEqual(record.clock_out_latitude, Decimal('14.599600'))
+        self.assertEqual(record.clock_out_longitude, Decimal('120.984300'))
+        self.assertEqual(record.clock_out_accuracy_meters, Decimal('8.0'))
+        self.assertIsNotNone(record.clock_out_location_captured_at)
+
     def test_clock_in_after_clock_out_preserves_prior_segment(self):
         first_clock_in = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
         self.assertEqual(first_clock_in.status_code, 200)
