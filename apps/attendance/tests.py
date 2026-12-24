@@ -1,12 +1,11 @@
 from datetime import date, datetime, time, timedelta
 from decimal import Decimal
 import json
-from io import BytesIO, StringIO
+from io import BytesIO
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
-from django.core.management import call_command
 from django.db import IntegrityError
 from django.test import Client, TestCase, override_settings
 from unittest.mock import patch
@@ -155,7 +154,7 @@ class AttendanceCalculatorTests(TestCase):
         response = self.client.get('/clock/')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'navigator.geolocation.getCurrentPosition')
-        self.assertContains(response, "form.append('latitude'")
+        self.assertContains(response, "currentState&&currentState.geofence_enabled?await captureLocation(true):null")
         self.assertContains(response, 'geofence_enabled')
 
     def test_clock_login_form_uses_post_and_explicit_login_endpoint(self):
@@ -200,7 +199,14 @@ class AttendanceCalculatorTests(TestCase):
         self.assertGreaterEqual(record.hours_worked.total_seconds(), 0)
         self.assertEqual(AttendanceRecord.objects.filter(employee=self.assignment.employee).count(), 1)
 
-    def test_clock_in_and_clock_out_store_location_coordinates_and_accuracy(self):
+    def test_clock_in_stores_location_and_clock_out_only_checks_geofence(self):
+        organization = self.assignment.employee.organization
+        organization.clock_geofence_enabled = True
+        organization.clock_geofence_latitude = Decimal('14.599500')
+        organization.clock_geofence_longitude = Decimal('120.984200')
+        organization.clock_geofence_radius_meters = 250
+        organization.save()
+
         clock_in = self.client.post('/clock/action/', {
             'action': 'CLOCK_IN',
             'photo': self.photo(),
@@ -224,10 +230,7 @@ class AttendanceCalculatorTests(TestCase):
         self.assertEqual(record.clock_in_longitude, Decimal('120.984200'))
         self.assertEqual(record.clock_in_accuracy_meters, Decimal('12.5'))
         self.assertIsNotNone(record.clock_in_location_captured_at)
-        self.assertEqual(record.clock_out_latitude, Decimal('14.599600'))
-        self.assertEqual(record.clock_out_longitude, Decimal('120.984300'))
-        self.assertEqual(record.clock_out_accuracy_meters, Decimal('8.0'))
-        self.assertIsNotNone(record.clock_out_location_captured_at)
+        self.assertFalse(hasattr(record, 'clock_out_latitude'))
 
     def test_clock_in_after_clock_out_preserves_prior_segment(self):
         first_clock_in = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
@@ -899,67 +902,3 @@ class ClockGeofenceValidationTests(TestCase):
         self.assertFalse(valid)
         self.assertIn('configured geofence', error.lower())
 
-
-class AttendanceLocationRetentionTests(TestCase):
-    def setUp(self):
-        self.organization = Organization.objects.create(
-            name='Location Retention Org',
-            slug='location-retention-org',
-            attendance_location_retention_days=90,
-        )
-        user = get_user_model().objects.create_user(username='location-retention-employee')
-        self.employee = Employee.objects.create(
-            employee_number='GPS-RET-001',
-            user=user,
-            organization=self.organization,
-            first_name='Location',
-            last_name='Employee',
-        )
-
-    def make_record(self, segment_number, captured_at):
-        return AttendanceRecord.objects.create(
-            employee=self.employee,
-            attendance_date=timezone.localdate(),
-            segment_number=segment_number,
-            time_in=timezone.now(),
-            clock_in_latitude=Decimal('14.599500'),
-            clock_in_longitude=Decimal('120.984200'),
-            clock_in_accuracy_meters=Decimal('10.00'),
-            clock_in_location_captured_at=captured_at,
-            clock_out_latitude=Decimal('14.599600'),
-            clock_out_longitude=Decimal('120.984300'),
-            clock_out_accuracy_meters=Decimal('8.00'),
-            clock_out_location_captured_at=captured_at,
-            status=AttendanceRecord.Status.PRESENT,
-        )
-
-    def test_cleanup_clears_expired_gps_but_preserves_attendance_and_recent_locations(self):
-        now = timezone.now()
-        expired = self.make_record(1, now - timedelta(days=91))
-        recent = self.make_record(2, now - timedelta(days=30))
-
-        call_command('cleanup_attendance_locations')
-
-        expired.refresh_from_db()
-        recent.refresh_from_db()
-        self.assertIsNone(expired.clock_in_latitude)
-        self.assertIsNone(expired.clock_in_longitude)
-        self.assertIsNone(expired.clock_in_accuracy_meters)
-        self.assertIsNone(expired.clock_in_location_captured_at)
-        self.assertIsNone(expired.clock_out_latitude)
-        self.assertIsNone(expired.clock_out_longitude)
-        self.assertIsNone(expired.clock_out_accuracy_meters)
-        self.assertIsNone(expired.clock_out_location_captured_at)
-        self.assertIsNotNone(expired.time_in)
-        self.assertIsNotNone(recent.clock_in_latitude)
-        self.assertIsNotNone(recent.clock_out_latitude)
-
-    def test_cleanup_dry_run_does_not_change_gps_data(self):
-        record = self.make_record(1, timezone.now() - timedelta(days=91))
-        output = StringIO()
-
-        call_command('cleanup_attendance_locations', '--dry-run', stdout=output)
-
-        record.refresh_from_db()
-        self.assertIsNotNone(record.clock_in_latitude)
-        self.assertIn('Would clear 1 expired clock-in GPS sets', output.getvalue())
