@@ -628,6 +628,11 @@ class DashboardViewTests(TestCase):
         employee_user = self.assignment.employee.user
         employee_user.set_password('employee-proof-password')
         employee_user.save(update_fields=('password',))
+        OrganizationMembership.objects.create(
+            organization=self.assignment.employee.organization,
+            user=employee_user,
+            role=OrganizationMembership.Role.EMPLOYEE,
+        )
         owner_client = self.client_class()
         self.assertTrue(owner_client.login(
             username=employee_user.username,
