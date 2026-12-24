@@ -942,6 +942,11 @@ class AttendanceLocationVisibilityTests(TestCase):
         self.assertEqual(row['clock_in_accuracy_meters'], '12.50')
         self.assertIsNotNone(row['clock_in_location_captured_at'])
 
+    def test_organization_admin_can_view_clock_in_location(self):
+        row = self.logs_for_role(OrganizationMembership.Role.ADMIN, 'gps-visibility-admin')
+        self.assertEqual(row['clock_in_latitude'], '14.599500')
+        self.assertEqual(row['clock_in_longitude'], '120.984200')
+
     def test_sme_can_view_attendance_but_not_employee_location(self):
         row = self.logs_for_role(OrganizationMembership.Role.SME, 'gps-visibility-sme')
         self.assertEqual(row['employee_number'], 'GPS-VIS-001')
