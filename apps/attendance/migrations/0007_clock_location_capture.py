@@ -27,24 +27,4 @@ class Migration(migrations.Migration):
             name='clock_in_location_captured_at',
             field=models.DateTimeField(blank=True, null=True),
         ),
-        migrations.AddField(
-            model_name='attendancerecord',
-            name='clock_out_latitude',
-            field=models.DecimalField(blank=True, decimal_places=6, max_digits=9, null=True),
-        ),
-        migrations.AddField(
-            model_name='attendancerecord',
-            name='clock_out_longitude',
-            field=models.DecimalField(blank=True, decimal_places=6, max_digits=9, null=True),
-        ),
-        migrations.AddField(
-            model_name='attendancerecord',
-            name='clock_out_accuracy_meters',
-            field=models.DecimalField(blank=True, decimal_places=2, max_digits=8, null=True),
-        ),
-        migrations.AddField(
-            model_name='attendancerecord',
-            name='clock_out_location_captured_at',
-            field=models.DateTimeField(blank=True, null=True),
-        ),
     ]
