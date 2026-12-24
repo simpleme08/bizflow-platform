@@ -154,7 +154,7 @@ class AttendanceCalculatorTests(TestCase):
         response = self.client.get('/clock/')
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'navigator.geolocation.getCurrentPosition')
-        self.assertContains(response, "currentState&&currentState.geofence_enabled?await captureLocation(true):null")
+        self.assertContains(response, 'currentState&&currentState.geofence_enabled?await captureLocation():null')
         self.assertContains(response, 'geofence_enabled')
 
     def test_clock_login_form_uses_post_and_explicit_login_endpoint(self):
@@ -902,3 +902,55 @@ class ClockGeofenceValidationTests(TestCase):
         self.assertFalse(valid)
         self.assertIn('configured geofence', error.lower())
 
+
+
+class AttendanceLocationVisibilityTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(name='GPS Visibility Org', slug='gps-visibility-org')
+        self.employee_user = get_user_model().objects.create_user(username='gps-visibility-employee')
+        self.employee = Employee.objects.create(
+            employee_number='GPS-VIS-001',
+            user=self.employee_user,
+            organization=self.organization,
+            first_name='GPS',
+            last_name='Employee',
+        )
+        self.record = AttendanceRecord.objects.create(
+            employee=self.employee,
+            attendance_date=timezone.localdate(),
+            time_in=timezone.now(),
+            clock_in_latitude=Decimal('14.599500'),
+            clock_in_longitude=Decimal('120.984200'),
+            clock_in_accuracy_meters=Decimal('12.50'),
+            clock_in_location_captured_at=timezone.now(),
+            status=AttendanceRecord.Status.PRESENT,
+        )
+
+    def logs_for_role(self, role, username):
+        user = get_user_model().objects.create_user(username=username)
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=user,
+            role=role,
+            is_active=True,
+        )
+        client = Client()
+        client.force_login(user)
+        response = client.get('/api/attendance/logs/')
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.json()['records'][0]
+
+    def test_hr_can_view_clock_in_location_within_organization(self):
+        row = self.logs_for_role(OrganizationMembership.Role.HR, 'gps-visibility-hr')
+        self.assertEqual(row['clock_in_latitude'], '14.599500')
+        self.assertEqual(row['clock_in_longitude'], '120.984200')
+        self.assertEqual(row['clock_in_accuracy_meters'], '12.50')
+        self.assertIsNotNone(row['clock_in_location_captured_at'])
+
+    def test_sme_can_view_attendance_but_not_employee_location(self):
+        row = self.logs_for_role(OrganizationMembership.Role.SME, 'gps-visibility-sme')
+        self.assertEqual(row['employee_number'], 'GPS-VIS-001')
+        self.assertNotIn('clock_in_latitude', row)
+        self.assertNotIn('clock_in_longitude', row)
+        self.assertNotIn('clock_in_accuracy_meters', row)
+        self.assertNotIn('clock_in_location_captured_at', row)
