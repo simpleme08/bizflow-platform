@@ -4,6 +4,7 @@ from django.http import FileResponse, JsonResponse
 from django.views.decorators.http import require_GET
 
 from apps.organization.context import current_membership
+from apps.organization.models import OrganizationMembership
 
 from .models import AttendanceRecord
 
@@ -33,8 +34,14 @@ def attendance_proof(request, record_id, proof_type):
         return JsonResponse({'detail': 'Attendance record was not found in your organization.'}, status=404)
 
     is_owner = record.employee.user_id == request.user.id
-    can_manage = request.user.is_superuser or (membership.has_permission('view_attendance') or membership.has_permission('manage_attendance'))
-    if not (is_owner or can_manage):
+    proof_access_roles = {
+        OrganizationMembership.Role.OWNER,
+        OrganizationMembership.Role.SUPER_USER,
+        OrganizationMembership.Role.CEO,
+        OrganizationMembership.Role.HR,
+    }
+    can_view_proof = request.user.is_superuser or membership.role in proof_access_roles
+    if not (is_owner or can_view_proof):
         return JsonResponse({'detail': 'You do not have access to this attendance proof.'}, status=403)
 
     field_name = {'clock_in': 'clock_in_photo', 'clock_out': 'clock_out_photo'}.get(proof_type)
