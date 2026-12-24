@@ -237,8 +237,6 @@ def _clock_controls_valid(request, organization):
     distance = 2 * earth_radius * math.asin(math.sqrt(haversine))
     if distance > radius:
         return False, 'You are outside the configured attendance geofence.'
-    if distance + accuracy > radius:
-        return False, 'GPS accuracy is not sufficient to confirm that you are inside the attendance geofence. Move closer to the worksite and try again.'
     return True, ''
 
 
