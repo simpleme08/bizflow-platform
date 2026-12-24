@@ -31,7 +31,6 @@ class Organization(BaseModel):
     audit_retention_days = models.PositiveIntegerField(default=3650)
     document_retention_days = models.PositiveIntegerField(default=3650)
     attendance_photo_retention_days = models.PositiveIntegerField(default=90)
-    attendance_location_retention_days = models.PositiveIntegerField(default=90)
     clock_geofence_enabled = models.BooleanField(default=False)
     clock_geofence_latitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
     clock_geofence_longitude = models.DecimalField(max_digits=9, decimal_places=6, null=True, blank=True)
