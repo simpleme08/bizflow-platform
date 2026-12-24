@@ -205,18 +205,20 @@ def _clock_controls_valid(request, organization):
     try:
         latitude = float(request.POST.get('latitude'))
         longitude = float(request.POST.get('longitude'))
+        accuracy = float(request.POST.get('accuracy'))
         target_lat = float(organization.clock_geofence_latitude)
         target_lon = float(organization.clock_geofence_longitude)
     except (TypeError, ValueError):
-        return False, 'Location is required for this organization time clock.'
+        return False, 'Location and GPS accuracy are required for this organization time clock.'
 
-    coordinates = (latitude, longitude, target_lat, target_lon)
+    coordinates = (latitude, longitude, accuracy, target_lat, target_lon)
     if (
         not all(math.isfinite(value) for value in coordinates)
         or not -90 <= latitude <= 90
         or not -180 <= longitude <= 180
+        or accuracy < 0
     ):
-        return False, 'Provide valid latitude and longitude coordinates.'
+        return False, 'Provide valid latitude, longitude, and GPS accuracy values.'
 
     if not -90 <= target_lat <= 90 or not -180 <= target_lon <= 180:
         logger.error('Attendance geofence has invalid configured coordinates for organization %s', organization.pk)
@@ -235,6 +237,8 @@ def _clock_controls_valid(request, organization):
     distance = 2 * earth_radius * math.asin(math.sqrt(haversine))
     if distance > radius:
         return False, 'You are outside the configured attendance geofence.'
+    if distance + accuracy > radius:
+        return False, 'GPS accuracy is not sufficient to confirm that you are inside the attendance geofence. Move closer to the worksite and try again.'
     return True, ''
 
 
