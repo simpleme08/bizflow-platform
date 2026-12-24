@@ -218,7 +218,7 @@ def _clock_controls_valid(request, organization):
         or not -180 <= longitude <= 180
         or accuracy < 0
     ):
-        return False, 'Provide valid latitude, longitude, and GPS accuracy values.'
+        return False, 'Provide valid latitude and longitude coordinates and GPS accuracy values.'
 
     if not -90 <= target_lat <= 90 or not -180 <= target_lon <= 180:
         logger.error('Attendance geofence has invalid configured coordinates for organization %s', organization.pk)
