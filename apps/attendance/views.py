@@ -731,6 +731,7 @@ def attendance_logs(request):
         OrganizationMembership.Role.SUPER_USER,
         OrganizationMembership.Role.CEO,
         OrganizationMembership.Role.HR,
+        OrganizationMembership.Role.ADMIN,
     )
     rows = []
     for record in records:
