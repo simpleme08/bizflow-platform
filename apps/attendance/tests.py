@@ -16,7 +16,7 @@ from PIL import Image
 
 from apps.attendance.models import AttendanceRecord
 from apps.attendance.services import AttendanceCalculator
-from apps.attendance.views import _clock_controls_valid, _validate_clock_photo
+from apps.attendance.views import _clock_controls_valid, _clock_location_values, _validate_clock_photo
 from apps.employees.models import Employee, EmployeeAssignment
 from apps.organization.models import Organization, OrganizationMembership
 from apps.workforce.models import ShiftTemplate
@@ -150,6 +150,13 @@ class AttendanceCalculatorTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertNotContains(response, r'\nasync function action')
+
+    def test_clock_page_requests_location_before_clock_action(self):
+        response = self.client.get('/clock/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'navigator.geolocation.getCurrentPosition')
+        self.assertContains(response, "form.append('latitude'")
+        self.assertContains(response, 'geofence_enabled')
 
     def test_clock_login_form_uses_post_and_explicit_login_endpoint(self):
         response = self.client.get('/clock/')
@@ -814,10 +821,11 @@ class ClockGeofenceValidationTests(TestCase):
         from django.test import RequestFactory
         self.request_factory = RequestFactory()
 
-    def validate(self, latitude, longitude):
+    def validate(self, latitude, longitude, accuracy='10'):
         request = self.request_factory.post('/clock/action/', {
             'latitude': str(latitude),
             'longitude': str(longitude),
+            'accuracy': str(accuracy),
         })
         return _clock_controls_valid(request, self.organization)
 
@@ -853,6 +861,36 @@ class ClockGeofenceValidationTests(TestCase):
         valid, error = self.validate('-14.599500', '-59.015800')
         self.assertFalse(valid)
         self.assertIn('outside', error.lower())
+
+    def test_location_accuracy_must_fit_inside_the_geofence_radius(self):
+        valid, error = self.validate('14.599500', '120.984200', accuracy='251')
+        self.assertFalse(valid)
+        self.assertIn('accuracy is not sufficient', error.lower())
+
+    def test_negative_or_non_finite_accuracy_is_rejected(self):
+        for accuracy in ('-1', 'nan', 'inf'):
+            with self.subTest(accuracy=accuracy):
+                valid, error = self.validate('14.599500', '120.984200', accuracy=accuracy)
+                self.assertFalse(valid)
+                self.assertIn('valid latitude', error.lower())
+
+    def test_optional_location_values_are_parsed_and_timestamped_by_clock_action(self):
+        request = self.request_factory.post('/clock/action/', {
+            'latitude': '14.599500',
+            'longitude': '120.984200',
+            'accuracy': '12.5',
+        })
+        values, error = _clock_location_values(request)
+        self.assertEqual(error, '')
+        self.assertEqual(values['latitude'], Decimal('14.599500'))
+        self.assertEqual(values['longitude'], Decimal('120.984200'))
+        self.assertEqual(values['accuracy_meters'], Decimal('12.50'))
+
+    def test_partial_location_values_are_rejected(self):
+        request = self.request_factory.post('/clock/action/', {'latitude': '14.599500'})
+        values, error = _clock_location_values(request)
+        self.assertIsNone(values)
+        self.assertIn('complete gps location', error.lower())
 
     def test_invalid_configured_geofence_fails_closed(self):
         self.organization.clock_geofence_latitude = Decimal('91.000000')
