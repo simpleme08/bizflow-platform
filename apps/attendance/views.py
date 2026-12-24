@@ -324,9 +324,11 @@ def clock_action(request):
     action=request.POST.get('action')
     controls_ok, controls_error = _clock_controls_valid(request, employee.organization)
     if not controls_ok: return JsonResponse({'detail': controls_error}, status=403)
-    location, location_error = _clock_location_values(request)
-    if location_error:
-        return JsonResponse({'detail': location_error}, status=400)
+    location = {'latitude': None, 'longitude': None, 'accuracy_meters': None}
+    if action == 'CLOCK_IN':
+        location, location_error = _clock_location_values(request)
+        if location_error:
+            return JsonResponse({'detail': location_error}, status=400)
     try: photo=_validate_clock_photo(request.FILES.get('photo'))
     except ValueError as error: return JsonResponse({'detail':str(error)},status=400)
     action_started=perf_counter()
@@ -389,12 +391,8 @@ def clock_action(request):
                     if record is None: return JsonResponse({'detail':'You are not currently clocked in.'},status=409)
                     record.time_out=now
                     record.clock_out_photo=photo
-                    record.clock_out_latitude=location['latitude']
-                    record.clock_out_longitude=location['longitude']
-                    record.clock_out_accuracy_meters=location['accuracy_meters']
-                    record.clock_out_location_captured_at=now if location['latitude'] is not None else None
                     record.full_clean()
-                    record.save(update_fields=('time_out','clock_out_photo','clock_out_latitude','clock_out_longitude','clock_out_accuracy_meters','clock_out_location_captured_at','updated_at'))
+                    record.save(update_fields=('time_out','clock_out_photo','updated_at'))
                     saved_photo_name=record.clock_out_photo.name
                     calculation_started=perf_counter()
                     AttendanceCalculator.update_record(record)
