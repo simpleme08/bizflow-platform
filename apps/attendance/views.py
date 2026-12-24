@@ -726,9 +726,15 @@ def attendance_logs(request):
         .select_related('employee')
         .order_by('-attendance_date', '-time_in', '-created_at')[:100]
     )
+    can_view_location = membership.role in (
+        OrganizationMembership.Role.OWNER,
+        OrganizationMembership.Role.SUPER_USER,
+        OrganizationMembership.Role.CEO,
+        OrganizationMembership.Role.HR,
+    )
     rows = []
     for record in records:
-        rows.append({
+        row = {
             'id': str(record.id),
             'employee_name': f'{record.employee.first_name} {record.employee.last_name}',
             'employee_number': record.employee.employee_number,
@@ -742,5 +748,13 @@ def attendance_logs(request):
             'remarks': record.remarks,
             'clock_in_photo_url': f'/api/attendance/{record.id}/proof/clock_in/' if record.clock_in_photo else None,
             'clock_out_photo_url': f'/api/attendance/{record.id}/proof/clock_out/' if record.clock_out_photo else None,
-        })
+        }
+        if can_view_location:
+            row.update({
+                'clock_in_latitude': str(record.clock_in_latitude) if record.clock_in_latitude is not None else None,
+                'clock_in_longitude': str(record.clock_in_longitude) if record.clock_in_longitude is not None else None,
+                'clock_in_accuracy_meters': str(record.clock_in_accuracy_meters) if record.clock_in_accuracy_meters is not None else None,
+                'clock_in_location_captured_at': timezone.localtime(record.clock_in_location_captured_at).isoformat() if record.clock_in_location_captured_at else None,
+            })
+        rows.append(row)
     return JsonResponse({'records': rows, 'count': len(rows)})
