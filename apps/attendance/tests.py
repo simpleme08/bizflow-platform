@@ -199,6 +199,22 @@ class AttendanceCalculatorTests(TestCase):
         self.assertGreaterEqual(record.hours_worked.total_seconds(), 0)
         self.assertEqual(AttendanceRecord.objects.filter(employee=self.assignment.employee).count(), 1)
 
+    def test_clock_in_does_not_store_location_when_geofencing_is_disabled(self):
+        response = self.client.post('/clock/action/', {
+            'action': 'CLOCK_IN',
+            'photo': self.photo(),
+            'latitude': '14.599500',
+            'longitude': '120.984200',
+            'accuracy': '12.5',
+        })
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record = AttendanceRecord.objects.get(employee=self.assignment.employee, attendance_date=timezone.localdate())
+        self.assertIsNone(record.clock_in_latitude)
+        self.assertIsNone(record.clock_in_longitude)
+        self.assertIsNone(record.clock_in_accuracy_meters)
+        self.assertIsNone(record.clock_in_location_captured_at)
+
     def test_clock_in_stores_location_and_clock_out_only_checks_geofence(self):
         organization = self.assignment.employee.organization
         organization.clock_geofence_enabled = True
