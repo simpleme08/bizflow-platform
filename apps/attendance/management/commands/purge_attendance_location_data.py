@@ -28,11 +28,7 @@ class Command(BaseCommand):
             raise CommandError('--days must be at least 1.')
 
         cutoff = timezone.now() - timedelta(days=days)
-        expired = AttendanceRecord.objects.filter(
-            clock_in_location_captured_at__lt=cutoff,
-            clock_in_latitude__isnull=False,
-            clock_in_longitude__isnull=False,
-        )
+        expired = AttendanceRecord.objects.filter(clock_in_location_captured_at__lt=cutoff)
         count = expired.count()
 
         if options['execute']:
