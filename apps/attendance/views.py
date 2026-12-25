@@ -338,7 +338,7 @@ def clock_action(request):
     controls_ok, controls_error = _clock_controls_valid(request, employee.organization)
     if not controls_ok: return JsonResponse({'detail': controls_error}, status=403)
     location = {'latitude': None, 'longitude': None, 'accuracy_meters': None}
-    if action == 'CLOCK_IN':
+    if action == 'CLOCK_IN' and employee.organization.clock_geofence_enabled:
         location, location_error = _clock_location_values(request)
         if location_error:
             return JsonResponse({'detail': location_error}, status=400)
