@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.core.management.base import BaseCommand, CommandError
+from django.db.models import Q
 from django.utils import timezone
 
 from apps.attendance.models import AttendanceRecord
@@ -28,7 +29,13 @@ class Command(BaseCommand):
             raise CommandError('--days must be at least 1.')
 
         cutoff = timezone.now() - timedelta(days=days)
-        expired = AttendanceRecord.objects.filter(clock_in_location_captured_at__lt=cutoff)
+        expired = AttendanceRecord.objects.filter(
+            clock_in_location_captured_at__lt=cutoff,
+        ).filter(
+            Q(clock_in_latitude__isnull=False)
+            | Q(clock_in_longitude__isnull=False)
+            | Q(clock_in_accuracy_meters__isnull=False)
+        )
         count = expired.count()
 
         if options['execute']:
