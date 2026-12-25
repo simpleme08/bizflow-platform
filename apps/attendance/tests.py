@@ -156,6 +156,8 @@ class AttendanceCalculatorTests(TestCase):
         self.assertContains(response, 'navigator.geolocation.getCurrentPosition')
         self.assertContains(response, 'currentState&&currentState.geofence_enabled?await captureLocation():null')
         self.assertContains(response, 'geofence_enabled')
+        self.assertContains(response, 'context.translate(outputWidth,0)')
+        self.assertNotContains(response, 'context.translate(width,0)')
 
     def test_clock_login_form_uses_post_and_explicit_login_endpoint(self):
         response = self.client.get('/clock/')
