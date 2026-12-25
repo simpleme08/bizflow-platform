@@ -972,7 +972,7 @@ class AttendanceLocationRetentionCommandTests(TestCase):
     def record_with_location(self, username, captured_at):
         return AttendanceRecord.objects.create(
             employee=self.employee,
-            attendance_date=timezone.localdate(),
+            attendance_date=timezone.localtime(captured_at).date() if captured_at else timezone.localdate(),
             time_in=timezone.now() - timedelta(hours=8),
             time_out=timezone.now(),
             clock_in_latitude=Decimal('14.599500'),
@@ -1016,7 +1016,7 @@ class AttendanceLocationRetentionCommandTests(TestCase):
         self.assertEqual(expired.time_out, original_time_out)
         self.assertEqual(expired.remarks, 'expired')
         self.assertEqual(recent.clock_in_latitude, Decimal('14.599500'))
-        self.assertEqual(recent.clock_in_location_captured_at.date(), timezone.localdate() - timedelta(days=89))
+        self.assertEqual(timezone.localtime(recent.clock_in_location_captured_at).date(), timezone.localdate() - timedelta(days=89))
 
     def test_records_without_capture_timestamp_are_not_deleted(self):
         from django.core.management import call_command
