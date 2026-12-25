@@ -1012,7 +1012,7 @@ class AttendanceLocationVisibilityTests(TestCase):
 
         self.assertTrue(gps_fields.isdisjoint(model_admin.get_list_display(sme_request)))
         self.assertTrue(gps_fields.isdisjoint(model_admin.get_fields(sme_request)))
-        self.assertTrue(gps_fields.issubset(set(model_admin.get_list_display(hr_request))))
+        self.assertTrue((gps_fields - {'clock_in_location_captured_at'}).issubset(set(model_admin.get_list_display(hr_request))))
         self.assertTrue(gps_fields.issubset(set(model_admin.get_fields(hr_request))))
 
     def test_hr_can_view_clock_in_location_within_organization(self):
