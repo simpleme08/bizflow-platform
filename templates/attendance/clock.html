@@ -5,21 +5,21 @@
     <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Time Clock | BizFlow HRIS</title>
     <style>
-        :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#071322;background:#050b16;--ink:#071322;--muted:#68798f;--blue:#1478d4;--line:#dbe5ee}
+        :root{font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;color:#071322;background:#050b16;--ink:#071322;--muted:#68798f;--blue:#1478d4;--line:#dbe5ee;color:#102d35;background:#102d35;--ink:#102d35;--muted:#668087;--blue:#176b70;--aqua:#85ced1;--line:#d7e8e9}
         *{box-sizing:border-box}
-        body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#edf3f8}
+        body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(circle at 16% 15%,rgba(133,206,209,.24),transparent 30%),linear-gradient(135deg,#102d35,#17444d 58%,#0b242b)}
         main{width:min(520px,100%);padding:32px;background:#fff;border:1px solid #dce5ee;border-radius:20px;box-shadow:0 12px 36px rgba(17,39,65,.08);text-align:center}
         .logo{display:grid;place-items:center;margin:0 auto 10px}
-        .logo-mark{width:52px;height:52px;display:grid;place-items:center;border-radius:16px;background:#102d4f;color:#fff;font-size:1.35rem;font-weight:850;letter-spacing:-.06em}
+        .logo-mark{width:52px;height:52px;display:grid;place-items:center;border-radius:16px;background:linear-gradient(135deg,#85ced1,#b4e5e5);color:#102d35;font-size:1.35rem;font-weight:850;letter-spacing:-.06em}
         .brand{font-size:1.55rem;font-weight:950;letter-spacing:-.06em;color:var(--ink)}
         .tagline{font-size:.58rem;color:var(--muted);font-weight:850;letter-spacing:.16em}
         .kicker{margin-top:27px;color:var(--blue);font-size:.67rem;letter-spacing:.15em;text-transform:uppercase;font-weight:950}
         .clock{margin:9px 0 25px;color:var(--ink);font-size:3rem;line-height:1;font-weight:900;letter-spacing:-.055em;font-variant-numeric:tabular-nums}
         .field{display:block;width:100%;margin:11px 0;padding:14px 15px;border:1px solid #cbd8e4;border-radius:12px;background:#fff;color:var(--ink);font-size:16px;text-align:left}
-        .field:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px rgba(20,120,212,.12)}
-        .button{width:100%;padding:14px;margin-top:11px;border:0;border-radius:12px;background:#126db5;color:#fff;font-size:14px;font-weight:850;cursor:pointer;box-shadow:none;transition:background-color .15s ease,transform .15s ease}
-        .button:hover{background:#0d5d9d;transform:translateY(-1px)}
-        .button.out{background:#e9f0f6;color:#173b5d;box-shadow:none}
+        .field:focus{outline:none;border-color:var(--blue);box-shadow:0 0 0 4px rgba(133,206,209,.28)}
+        .button{width:100%;padding:14px;margin-top:11px;border:0;border-radius:12px;background:var(--blue);color:#fff;font-size:14px;font-weight:850;cursor:pointer;box-shadow:none;transition:background-color .15s ease,transform .15s ease}
+        .button:hover{background:#104b52;transform:translateY(-1px)}
+        .button.out{background:#e8f6f6;color:#176b70;box-shadow:none}
         .button:disabled{cursor:not-allowed;opacity:.45;transform:none}
         .status{margin:17px 0 4px;color:var(--muted);font-size:13px}
         .last{color:#29415f;font-size:13px;font-weight:850}
