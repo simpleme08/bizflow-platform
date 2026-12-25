@@ -1081,3 +1081,44 @@ body{
 @media(max-width:620px){
  .people-form-tabs{grid-template-columns:repeat(5,minmax(100px,1fr))}
  .people-permission-preview ul{grid-template-columns:1fr
+
+/* BizFlow Aqua Splash brand system — PANTONE 14-4812 TCX digital approximation */
+:root{
+  --biz-aqua:#85CED1;
+  --biz-aqua-soft:#E8F6F6;
+  --biz-aqua-pale:#F3FAFA;
+  --biz-teal:#176B70;
+  --biz-teal-deep:#104B52;
+  --biz-ink:#102D35;
+  --biz-ink-2:#31535B;
+  --biz-muted:#668087;
+  --biz-night:#102D35;
+  --biz-night-2:#17444D;
+  --biz-accent:#85CED1;
+  --biz-accent-strong:#176B70;
+  --biz-accent-soft:#E8F6F6;
+  --biz-line:#D7E8E9;
+  --biz-surface:#FFFFFF;
+  --biz-bg:#F3F8F8;
+  --biz-shadow:0 12px 34px rgba(16,75,82,.07);
+  --biz-shadow-hover:0 16px 42px rgba(16,75,82,.12);
+}
+a{color:var(--biz-teal)}
+a:hover{color:var(--biz-teal-deep)}
+.main-header,.main-sidebar,header{background:linear-gradient(135deg,var(--biz-night),var(--biz-night-2))!important}
+.nav-sidebar .nav-link.active,.sidebar .nav-link.active,.nav-pills .nav-link.active,.page-item.active .page-link{
+  background:var(--biz-aqua)!important;border-color:var(--biz-aqua)!important;color:var(--biz-ink)!important
+}
+.btn-primary,.button-primary,.primary-button,input[type=submit].btn-primary,button.btn-primary{
+  background:var(--biz-teal)!important;border-color:var(--biz-teal)!important;color:#fff!important
+}
+.btn-primary:hover,.button-primary:hover,.primary-button:hover,input[type=submit].btn-primary:hover,button.btn-primary:hover{
+  background:var(--biz-teal-deep)!important;border-color:var(--biz-teal-deep)!important
+}
+.btn-info,.badge-info,.bg-info,.text-info{background-color:var(--biz-aqua)!important;border-color:var(--biz-aqua)!important;color:var(--biz-ink)!important}
+.form-control:focus,.custom-select:focus,select:focus,input:focus,textarea:focus{
+  border-color:var(--biz-teal)!important;box-shadow:0 0 0 .2rem rgba(133,206,209,.32)!important
+}
+.progress-bar{background-color:var(--biz-teal)!important}
+.table thead th{background:var(--biz-aqua-pale);color:var(--biz-ink-2)}
+.card-header,.panel-head{background:var(--biz-aqua-pale)!important}
