@@ -1080,4 +1080,90 @@ body{
 .people-permission-preview li:before{position:absolute;left:0;top:.1rem;color:#23845d;font-weight:900;content:"✓"}
 @media(max-width:620px){
  .people-form-tabs{grid-template-columns:repeat(5,minmax(100px,1fr))}
- .people-permission-preview ul{grid-template-columns:1fr
+ .people-permission-preview ul{grid-template-columns:1fr}
+}
+
+/* PANTONE 14-4812 TCX Aqua Splash: BizFlow application palette.
+   Digital screen reference: #85CED1. Dark navy/teal carries text and actions
+   so the light Aqua Splash accent is never used with low-contrast white text. */
+:root{
+  --biz-ink:#142f3a;
+  --biz-ink-2:#34535b;
+  --biz-muted:#617980;
+  --biz-night:#0f2a3d;
+  --biz-night-2:#173e4d;
+  --biz-accent:#85ced1;
+  --biz-accent-strong:#0f6670;
+  --biz-accent-soft:#e7f4f5;
+  --biz-purple:#557b89;
+  --biz-bg:#f3f8f8;
+  --biz-surface:rgba(255,255,255,.86);
+  --biz-surface-strong:#fff;
+  --biz-glass:rgba(255,255,255,.76);
+  --biz-glass-strong:rgba(255,255,255,.92);
+  --biz-glass-line:rgba(255,255,255,.9);
+  --biz-glass-border:rgba(255,255,255,.9);
+  --biz-glass-edge:rgba(15,102,112,.14);
+  --biz-line:#d6e7e9;
+  --biz-focus:#0f6670;
+  --biz-radius:16px;
+  --biz-glass-shadow:0 14px 38px rgba(15,42,61,.075),0 2px 7px rgba(15,42,61,.035);
+  --biz-glass-shadow-hover:0 18px 44px rgba(15,42,61,.12),0 3px 9px rgba(15,42,61,.045);
+}
+html{background:var(--biz-bg)}
+body{
+  color:var(--biz-ink)!important;
+  background:
+    radial-gradient(ellipse at 8% 0%,rgba(133,206,209,.20),transparent 34%),
+    radial-gradient(ellipse at 94% 10%,rgba(183,224,226,.22),transparent 31%),
+    linear-gradient(145deg,#f8fbfb 0%,#eef7f7 54%,#f6fafa 100%)!important;
+}
+:where(.biz-app-header,.main-header,.main-sidebar,.floot-topbar,.biz-nav-more-menu,.biz-mobile-nav){
+  background:linear-gradient(135deg,#0f2a3d,#173e4d)!important;
+  border-color:rgba(255,255,255,.14)!important;
+}
+:where(.biz-app-brand-mark,.floot-brand-mark,.brand .mark,.mark,.topbar .brand-mark,.people-heading-mark){
+  background:linear-gradient(135deg,#85ced1,#d7f1f2)!important;
+  color:#0f2a3d!important;
+}
+:where(.biz-nav-avatar,.ess-avatar,.avatar){background:#d8eff0!important;color:#0f5964!important}
+:where(.card-header,.panel-head,.floot-panel-head,.panel-heading,.table thead th,.training-table th,th){
+  background:rgba(231,244,245,.9)!important;
+  color:#284b55!important;
+}
+:where(.btn-primary,.button-primary,.btn-info){
+  background:#0f6670!important;
+  border-color:#0f6670!important;
+  color:#fff!important;
+  box-shadow:0 5px 14px rgba(15,102,112,.18)!important;
+}
+:where(.btn-primary:hover,.button-primary:hover,.btn-info:hover){
+  background:#0b5059!important;
+  border-color:#0b5059!important;
+}
+:where(.btn-light,.btn-secondary,.btn-outline-primary,.btn-outline-secondary){
+  border-color:#c4dfe1!important;
+  color:#31545a!important;
+}
+:where(.btn-light:hover,.btn-secondary:hover,.btn-outline-primary:hover,.btn-outline-secondary:hover){
+  background:#e7f4f5!important;
+  color:#0f5964!important;
+}
+:where(.floot-status,.badge-primary,.bg-primary){
+  background:#d9eff0!important;
+  color:#0f5964!important;
+}
+:where(input:not([type=checkbox]):not([type=radio]),select,textarea,.form-control):focus{
+  border-color:#0f6670!important;
+  box-shadow:0 0 0 3px rgba(133,206,209,.38)!important;
+}
+:where(a,button,input,select,textarea,[tabindex]):focus-visible{
+  outline:3px solid #0f6670!important;
+  outline-offset:2px!important;
+}
+:where(.table-hover tbody tr:hover,.training-table tbody tr:hover){
+  background:rgba(231,244,245,.58)!important;
+}
+@media(prefers-reduced-transparency:reduce){
+  body{background:#f1f8f8!important}
+}
