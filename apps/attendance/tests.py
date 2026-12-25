@@ -954,3 +954,83 @@ class AttendanceLocationVisibilityTests(TestCase):
         self.assertNotIn('clock_in_longitude', row)
         self.assertNotIn('clock_in_accuracy_meters', row)
         self.assertNotIn('clock_in_location_captured_at', row)
+
+
+
+class AttendanceLocationRetentionCommandTests(TestCase):
+    def setUp(self):
+        organization = Organization.objects.create(name='Retention Org', slug='retention-org')
+        user = get_user_model().objects.create_user(username='retention-employee')
+        self.employee = Employee.objects.create(
+            employee_number='RET-001',
+            user=user,
+            organization=organization,
+            first_name='Retention',
+            last_name='Employee',
+        )
+
+    def record_with_location(self, username, captured_at):
+        return AttendanceRecord.objects.create(
+            employee=self.employee,
+            attendance_date=timezone.localdate(),
+            time_in=timezone.now() - timedelta(hours=8),
+            time_out=timezone.now(),
+            clock_in_latitude=Decimal('14.599500'),
+            clock_in_longitude=Decimal('120.984200'),
+            clock_in_accuracy_meters=Decimal('12.50'),
+            clock_in_location_captured_at=captured_at,
+            remarks=username,
+        )
+
+    def test_default_dry_run_reports_expired_locations_without_changing_data(self):
+        from django.core.management import call_command
+        from io import StringIO
+
+        expired = self.record_with_location('expired', timezone.now() - timedelta(days=91))
+        output = StringIO()
+
+        call_command('purge_attendance_location_data', stdout=output)
+
+        expired.refresh_from_db()
+        self.assertIn('DRY RUN: 1 attendance record', output.getvalue())
+        self.assertEqual(expired.clock_in_latitude, Decimal('14.599500'))
+        self.assertEqual(expired.clock_in_longitude, Decimal('120.984200'))
+
+    def test_execute_clears_only_expired_gps_fields_and_preserves_attendance(self):
+        from django.core.management import call_command
+
+        expired = self.record_with_location('expired', timezone.now() - timedelta(days=91))
+        recent = self.record_with_location('recent', timezone.now() - timedelta(days=89))
+        original_time_in = expired.time_in
+        original_time_out = expired.time_out
+
+        call_command('purge_attendance_location_data', execute=True)
+
+        expired.refresh_from_db()
+        recent.refresh_from_db()
+        self.assertIsNone(expired.clock_in_latitude)
+        self.assertIsNone(expired.clock_in_longitude)
+        self.assertIsNone(expired.clock_in_accuracy_meters)
+        self.assertIsNone(expired.clock_in_location_captured_at)
+        self.assertEqual(expired.time_in, original_time_in)
+        self.assertEqual(expired.time_out, original_time_out)
+        self.assertEqual(expired.remarks, 'expired')
+        self.assertEqual(recent.clock_in_latitude, Decimal('14.599500'))
+        self.assertEqual(recent.clock_in_location_captured_at.date(), timezone.localdate() - timedelta(days=89))
+
+    def test_records_without_capture_timestamp_are_not_deleted(self):
+        from django.core.management import call_command
+
+        record = self.record_with_location('unknown-age', None)
+
+        call_command('purge_attendance_location_data', execute=True)
+
+        record.refresh_from_db()
+        self.assertEqual(record.clock_in_latitude, Decimal('14.599500'))
+
+    def test_non_positive_retention_period_is_rejected(self):
+        from django.core.management import call_command
+        from django.core.management.base import CommandError
+
+        with self.assertRaises(CommandError):
+            call_command('purge_attendance_location_data', days=0)
