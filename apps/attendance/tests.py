@@ -638,6 +638,70 @@ class DashboardViewTests(TestCase):
         self.assertEqual(response.json()['detail'], 'Invalid attendance status.')
         self.assertFalse(AttendanceRecord.objects.filter(employee=self.assignment.employee, attendance_date=date(2026, 8, 10)).exists())
 
+
+    def test_attendance_proof_is_limited_to_roles_with_sensitive_record_need(self):
+        today = timezone.localdate()
+        record = AttendanceRecord.objects.create(
+            employee=self.assignment.employee,
+            assignment=self.assignment,
+            attendance_date=today,
+            time_in=timezone.now(),
+            status=AttendanceRecord.Status.PRESENT,
+        )
+        record.clock_in_photo.save('attendance-proof.jpg', self.photo(), save=True)
+
+        allowed_roles = (
+            OrganizationMembership.Role.OWNER,
+            OrganizationMembership.Role.SUPER_USER,
+            OrganizationMembership.Role.CEO,
+            OrganizationMembership.Role.HR,
+        )
+        denied_roles = (
+            OrganizationMembership.Role.SME,
+            OrganizationMembership.Role.ADMIN,
+            OrganizationMembership.Role.TEAM_LEADER,
+            OrganizationMembership.Role.MANAGER,
+        )
+
+        for role in allowed_roles + denied_roles:
+            with self.subTest(role=role):
+                user = get_user_model().objects.create_user(username=f'viewer-{role.lower()}', password='test-password')
+                OrganizationMembership.objects.create(
+                    organization=self.assignment.employee.organization,
+                    user=user,
+                    role=role,
+                )
+                client = self.client_class()
+                self.assertTrue(client.login(username=user.username, password='test-password'))
+                response = client.get('/api/attendance/logs/')
+                self.assertEqual(response.status_code, 200)
+                rows = response.json()['records']
+                row = next(item for item in rows if item['id'] == str(record.id))
+                self.assertTrue(row['clock_in_photo_url'])
+                photo_response = client.get(row['clock_in_photo_url'])
+                expected_status = 200 if role in allowed_roles else 403
+                self.assertEqual(photo_response.status_code, expected_status)
+                if expected_status == 200:
+                    self.assertEqual(photo_response['Cache-Control'], 'private, no-store')
+
+        employee_user = self.assignment.employee.user
+        employee_user.set_password('employee-proof-password')
+        employee_user.save(update_fields=('password',))
+        OrganizationMembership.objects.get_or_create(
+            organization=self.assignment.employee.organization,
+            user=employee_user,
+            defaults={'role': OrganizationMembership.Role.EMPLOYEE},
+        )
+        owner_client = self.client_class()
+        self.assertTrue(owner_client.login(
+            username=employee_user.username,
+            password='employee-proof-password',
+        ))
+        owner_response = owner_client.get(f'/api/attendance/{record.id}/proof/clock_in/')
+        self.assertEqual(owner_response.status_code, 200)
+
+
+
     def test_ceo_sme_and_hr_can_view_attendance_logs_and_protected_photos(self):
         today = timezone.localdate()
         record = AttendanceRecord.objects.create(
