@@ -2,6 +2,7 @@ import json
 import math
 import logging
 import uuid
+from decimal import Decimal, InvalidOperation
 from datetime import date, datetime, time
 from io import BytesIO
 from pathlib import Path
@@ -129,7 +130,22 @@ def _clock_state(employee):
     last_action = 'CLOCKED_IN' if open_record else ('CLOCKED_OUT' if latest_record and latest_record.time_out else 'NOT_STARTED')
     last_action_at = open_record.time_in if open_record else (latest_record.time_out if latest_record else None)
     assignment = employee.assignments.filter(start_date__lte=today).filter(Q(end_date__isnull=True) | Q(end_date__gte=today)).order_by('-is_primary','-start_date').select_related('shift_template').first()
-    return {'employee_name':f'{employee.first_name} {employee.last_name}','employee_number':employee.employee_number,'last_action':last_action,'last_action_at':last_action_at.isoformat() if last_action_at else None,'attendance_date':today.isoformat(),'shift_name':assignment.shift_template.name if assignment else (latest_record.clock_shift.name if latest_record and latest_record.clock_shift_id else None),'can_clock_in':open_record is None and employee.is_active,'can_clock_out':open_record is not None,'assignment_available':assignment is not None,'clock_in_mode':latest_record.clock_in_mode if latest_record else None,'clocking_note':'Scheduled shift' if assignment else 'No scheduled shift. You may still clock in for a cover or unscheduled shift; the punch will be flagged for schedule reconciliation before payroll approval.','clock_in_photo_captured':bool(open_record and open_record.clock_in_photo),'clock_out_photo_captured':bool(latest_record and latest_record.time_out and latest_record.clock_out_photo)}
+    return {
+        'employee_name': f'{employee.first_name} {employee.last_name}',
+        'employee_number': employee.employee_number,
+        'last_action': last_action,
+        'last_action_at': last_action_at.isoformat() if last_action_at else None,
+        'attendance_date': today.isoformat(),
+        'shift_name': assignment.shift_template.name if assignment else (latest_record.clock_shift.name if latest_record and latest_record.clock_shift_id else None),
+        'can_clock_in': open_record is None and employee.is_active,
+        'can_clock_out': open_record is not None,
+        'assignment_available': assignment is not None,
+        'clock_in_mode': latest_record.clock_in_mode if latest_record else None,
+        'clocking_note': 'Scheduled shift' if assignment else 'No scheduled shift. You may still clock in for a cover or unscheduled shift; the punch will be flagged for schedule reconciliation before payroll approval.',
+        'clock_in_photo_captured': bool(open_record and open_record.clock_in_photo),
+        'clock_out_photo_captured': bool(latest_record and latest_record.time_out and latest_record.clock_out_photo),
+        'geofence_enabled': employee.organization.clock_geofence_enabled,
+    }
 
 
 @require_http_methods(['POST'])
@@ -204,18 +220,20 @@ def _clock_controls_valid(request, organization):
     try:
         latitude = float(request.POST.get('latitude'))
         longitude = float(request.POST.get('longitude'))
+        accuracy = float(request.POST.get('accuracy'))
         target_lat = float(organization.clock_geofence_latitude)
         target_lon = float(organization.clock_geofence_longitude)
     except (TypeError, ValueError):
-        return False, 'Location is required for this organization time clock.'
+        return False, 'Location and GPS accuracy are required for this organization time clock.'
 
-    coordinates = (latitude, longitude, target_lat, target_lon)
+    coordinates = (latitude, longitude, accuracy, target_lat, target_lon)
     if (
         not all(math.isfinite(value) for value in coordinates)
         or not -90 <= latitude <= 90
         or not -180 <= longitude <= 180
+        or accuracy < 0
     ):
-        return False, 'Provide valid latitude and longitude coordinates.'
+        return False, 'Provide valid latitude and longitude coordinates and GPS accuracy values.'
 
     if not -90 <= target_lat <= 90 or not -180 <= target_lon <= 180:
         logger.error('Attendance geofence has invalid configured coordinates for organization %s', organization.pk)
@@ -235,6 +253,52 @@ def _clock_controls_valid(request, organization):
     if distance > radius:
         return False, 'You are outside the configured attendance geofence.'
     return True, ''
+
+
+
+
+def _clock_location_values(request):
+    latitude = request.POST.get('latitude', '').strip()
+    longitude = request.POST.get('longitude', '').strip()
+    accuracy = request.POST.get('accuracy', '').strip()
+
+    if not latitude and not longitude:
+        return {
+            'latitude': None,
+            'longitude': None,
+            'accuracy_meters': None,
+        }, ''
+
+    if not latitude or not longitude:
+        return None, 'A complete GPS location is required. Enable location access and try again.'
+
+    try:
+        latitude_value = Decimal(latitude)
+        longitude_value = Decimal(longitude)
+        accuracy_value = Decimal(accuracy) if accuracy else None
+    except InvalidOperation:
+        return None, 'The GPS location is invalid. Refresh the page and try again.'
+
+    if (
+        not latitude_value.is_finite()
+        or not longitude_value.is_finite()
+        or not Decimal('-90') <= latitude_value <= Decimal('90')
+        or not Decimal('-180') <= longitude_value <= Decimal('180')
+    ):
+        return None, 'The GPS location is invalid. Refresh the page and try again.'
+
+    if accuracy_value is not None and (
+        not accuracy_value.is_finite()
+        or accuracy_value < 0
+        or accuracy_value > Decimal('999999.99')
+    ):
+        return None, 'The GPS accuracy value is invalid. Refresh the page and try again.'
+
+    return {
+        'latitude': latitude_value.quantize(Decimal('0.000001')),
+        'longitude': longitude_value.quantize(Decimal('0.000001')),
+        'accuracy_meters': accuracy_value.quantize(Decimal('0.01')) if accuracy_value is not None else None,
+    }, ''
 
 
 def _clock_database_timer(metrics):
@@ -273,6 +337,11 @@ def clock_action(request):
     action=request.POST.get('action')
     controls_ok, controls_error = _clock_controls_valid(request, employee.organization)
     if not controls_ok: return JsonResponse({'detail': controls_error}, status=403)
+    location = {'latitude': None, 'longitude': None, 'accuracy_meters': None}
+    if action == 'CLOCK_IN' and employee.organization.clock_geofence_enabled:
+        location, location_error = _clock_location_values(request)
+        if location_error:
+            return JsonResponse({'detail': location_error}, status=400)
     try: photo=_validate_clock_photo(request.FILES.get('photo'))
     except ValueError as error: return JsonResponse({'detail':str(error)},status=400)
     action_started=perf_counter()
@@ -298,7 +367,7 @@ def clock_action(request):
                         return JsonResponse({'detail':'You are already clocked in.'},status=409)
                     previous_record=daily_records.order_by('-segment_number').first()
                     next_segment=previous_record.segment_number+1 if previous_record else 1
-                    record=AttendanceRecord.objects.create(employee=locked_employee,segment_number=next_segment,assignment=assignment,clock_shift=assignment.shift_template if assignment else None,clock_in_mode=mode,attendance_date=attendance_date,time_in=now,clock_in_photo=photo,status=AttendanceRecord.Status.PRESENT,remarks='' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.')
+                    record=AttendanceRecord.objects.create(employee=locked_employee,segment_number=next_segment,assignment=assignment,clock_shift=assignment.shift_template if assignment else None,clock_in_mode=mode,attendance_date=attendance_date,time_in=now,clock_in_photo=photo,clock_in_latitude=location['latitude'],clock_in_longitude=location['longitude'],clock_in_accuracy_meters=location['accuracy_meters'],clock_in_location_captured_at=now if location['latitude'] is not None else None,status=AttendanceRecord.Status.PRESENT,remarks='' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.')
                     saved_photo_name=record.clock_in_photo.name
                     calculation_started=perf_counter()
                     AttendanceCalculator.update_record(record)
@@ -670,9 +739,16 @@ def attendance_logs(request):
         .select_related('employee')
         .order_by('-attendance_date', '-time_in', '-created_at')[:100]
     )
+    can_view_location = membership.role in (
+        OrganizationMembership.Role.OWNER,
+        OrganizationMembership.Role.SUPER_USER,
+        OrganizationMembership.Role.CEO,
+        OrganizationMembership.Role.HR,
+        OrganizationMembership.Role.ADMIN,
+    )
     rows = []
     for record in records:
-        rows.append({
+        row = {
             'id': str(record.id),
             'employee_name': f'{record.employee.first_name} {record.employee.last_name}',
             'employee_number': record.employee.employee_number,
@@ -686,5 +762,13 @@ def attendance_logs(request):
             'remarks': record.remarks,
             'clock_in_photo_url': f'/api/attendance/{record.id}/proof/clock_in/' if record.clock_in_photo else None,
             'clock_out_photo_url': f'/api/attendance/{record.id}/proof/clock_out/' if record.clock_out_photo else None,
-        })
+        }
+        if can_view_location:
+            row.update({
+                'clock_in_latitude': str(record.clock_in_latitude) if record.clock_in_latitude is not None else None,
+                'clock_in_longitude': str(record.clock_in_longitude) if record.clock_in_longitude is not None else None,
+                'clock_in_accuracy_meters': str(record.clock_in_accuracy_meters) if record.clock_in_accuracy_meters is not None else None,
+                'clock_in_location_captured_at': timezone.localtime(record.clock_in_location_captured_at).isoformat() if record.clock_in_location_captured_at else None,
+            })
+        rows.append(row)
     return JsonResponse({'records': rows, 'count': len(rows)})
