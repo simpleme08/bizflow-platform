@@ -951,6 +951,70 @@ class AttendanceLocationVisibilityTests(TestCase):
         self.assertEqual(response.status_code, 200, response.content)
         return response.json()['records'][0]
 
+    def admin_request(self, role, username):
+        from django.contrib.sessions.middleware import SessionMiddleware
+        from django.test import RequestFactory
+
+        user = get_user_model().objects.create_user(username=username, is_staff=True)
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=user,
+            role=role,
+            is_active=True,
+        )
+        request = RequestFactory().get('/admin/attendance/attendancerecord/')
+        request.user = user
+        SessionMiddleware(lambda request: None).process_request(request)
+        request.session['active_organization_id'] = str(self.organization.pk)
+        return request
+
+    def test_attendance_admin_scopes_records_to_selected_organization(self):
+        from django.contrib import admin
+        from apps.attendance.admin import AttendanceRecordAdmin
+
+        other_org = Organization.objects.create(name='Other GPS Org', slug='other-gps-org')
+        other_user = get_user_model().objects.create_user(username='other-gps-employee')
+        other_employee = Employee.objects.create(
+            employee_number='GPS-OTHER-001',
+            user=other_user,
+            organization=other_org,
+            first_name='Other',
+            last_name='Employee',
+        )
+        other_record = AttendanceRecord.objects.create(
+            employee=other_employee,
+            attendance_date=timezone.localdate(),
+            time_in=timezone.now(),
+            clock_in_latitude=Decimal('14.600000'),
+            clock_in_longitude=Decimal('120.985000'),
+        )
+        request = self.admin_request(OrganizationMembership.Role.HR, 'gps-admin-hr')
+        model_admin = AttendanceRecordAdmin(AttendanceRecord, admin.site)
+
+        queryset = model_admin.get_queryset(request)
+
+        self.assertIn(self.record, queryset)
+        self.assertNotIn(other_record, queryset)
+
+    def test_attendance_admin_hides_gps_fields_from_sme_but_shows_them_to_hr(self):
+        from django.contrib import admin
+        from apps.attendance.admin import AttendanceRecordAdmin
+
+        model_admin = AttendanceRecordAdmin(AttendanceRecord, admin.site)
+        gps_fields = {
+            'clock_in_latitude',
+            'clock_in_longitude',
+            'clock_in_accuracy_meters',
+            'clock_in_location_captured_at',
+        }
+        sme_request = self.admin_request(OrganizationMembership.Role.SME, 'gps-admin-sme')
+        hr_request = self.admin_request(OrganizationMembership.Role.HR, 'gps-admin-hr-fields')
+
+        self.assertTrue(gps_fields.isdisjoint(model_admin.get_list_display(sme_request)))
+        self.assertTrue(gps_fields.isdisjoint(model_admin.get_fields(sme_request)))
+        self.assertTrue(gps_fields.issubset(set(model_admin.get_list_display(hr_request))))
+        self.assertTrue(gps_fields.issubset(set(model_admin.get_fields(hr_request))))
+
     def test_hr_can_view_clock_in_location_within_organization(self):
         row = self.logs_for_role(OrganizationMembership.Role.HR, 'gps-visibility-hr')
         self.assertEqual(row['clock_in_latitude'], '14.599500')
