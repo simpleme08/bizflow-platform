@@ -1034,6 +1034,22 @@ class AttendanceLocationRetentionCommandTests(TestCase):
         self.assertEqual(recent.clock_in_latitude, Decimal('14.599500'))
         self.assertEqual(timezone.localtime(recent.clock_in_location_captured_at).date(), timezone.localdate() - timedelta(days=89))
 
+    def test_records_without_gps_values_are_not_counted_as_expired(self):
+        from django.core.management import call_command
+        from io import StringIO
+
+        record = self.record_with_location('no-gps', timezone.now() - timedelta(days=91))
+        AttendanceRecord.objects.filter(pk=record.pk).update(
+            clock_in_latitude=None,
+            clock_in_longitude=None,
+            clock_in_accuracy_meters=None,
+        )
+        output = StringIO()
+
+        call_command('purge_attendance_location_data', stdout=output)
+
+        self.assertIn('DRY RUN: 0 attendance record', output.getvalue())
+
     def test_records_without_capture_timestamp_are_not_deleted(self):
         from django.core.management import call_command
 
