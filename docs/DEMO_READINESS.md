@@ -1,16 +1,18 @@
-# BizFlow local trial and HR demo readiness — December 2026
+# BizFlow local trial and HR demo readiness — 29 December 2026
 
 This document separates automated code readiness from the manual work-PC checks that must still be completed before the first trial.
 
-## Current status
+## Current status — 29 December 2026
 
-**Code preparation:** PRs #111, #113, #114, #117, #116, #118 and #119 have been merged to `main`. The three latest hardening PRs (#116 onboarding transaction/audit/date safeguards, #118 leave submission/audit atomicity, and #119 audit API role/method restrictions) each passed the Django CI suite, the separate Django test workflow, and the Windows local-trial workflow before merge. Earlier merged PRs added attendance geofence input validation, removed a duplicate ESS summary, and hardened BIR monthly remittance and minimum-wage-earner taxable-adjustment calculations. PR #85's 348-test PostgreSQL and 348-test Windows baseline remains historical evidence, not a current test count.
+**Code and CI:** PR #132 (Pantone Aqua Splash UI) and PR #133 (attendance GPS/geofence, role-scoped location visibility, camera transform fix, and dry-run retention command) are merged into `staging/ceo-demo`. The merge commit is `c4e7956e0ff21c101ad6053e328a26196ad4a096`. GitHub Actions reports successful `Django CI` and `Django tests` runs for that commit. This is automated repository evidence, not live browser acceptance.
 
-**Staging runtime:** not verified. The existing Render staging service is on a highly divergent legacy branch rather than current `main`; a safe branch cutover or a separate staging service is required before current fixes can be exercised there. No force-push or production change has been made.
+**Render configuration:** `bizflow-hris-staging` is configured to use `staging/ceo-demo`. Auto-deploy is disabled. The latest verified live deployment remains commit `602e8c8e0fe0417daa4e2004a22ee1d0049a6151` from 24 December 2026, so the two newer staging commits are not yet live. The service start command runs `python manage.py migrate --noinput` before Gunicorn starts.
 
-**Work-PC runtime:** not yet verified. No claim is made that the application has been started or browser-tested on the work PC.
+**Deployment gate:** A fresh Supabase staging database backup/restore point has not been confirmed. Do not trigger deployment or migrations until the operator confirms that backup. No staging deployment, migration, data reset, or retention deletion has been run as part of this status check.
 
-**Production:** locked. A successful local trial or CEO demo is not production approval.
+**Live runtime and work-PC:** not verified. The readiness and health URLs could not be independently retrieved by the available browser checker, and the 28 December Render log query returned no entries. No conclusion about current application health or browser behavior should be drawn from those facts.
+
+**Production:** locked. A successful staging deployment or CEO demo is not production approval.
 
 ## Local trial dataset
 
@@ -36,7 +38,9 @@ The command must refuse production mode, remote database hosts, and a default or
 - [x] Local demo seed, configured-password authentication for the demo roles, local server startup, health/readiness/login/clock/training routes and custom CSS static-file smoke checks passed in Windows CI.
 - [x] PRs #116, #118 and #119 passed Django CI, the separate Django test workflow, and Windows local-trial checks before merge.
 - [ ] Confirm the post-merge `main` workflow run for the latest merged commit.
-- [ ] Safely retarget the Render staging service to current `main` or create a separate staging service; preserve the legacy staging branch until a backup and cutover are agreed.
+- [x] Confirm Render service configuration points to `staging/ceo-demo` and preserves the legacy branch.
+- [ ] Confirm a fresh Supabase staging backup/restore point before deployment.
+- [ ] Deploy the current staging commit and verify migrations, startup, `/health/` and `/ready/`.
 - [ ] Work-PC browser validation: visual layout, camera permission, photo capture, clock-in/out and proof storage.
 - [ ] Login: HR, SME, Manager, Employee and Super User accounts authenticate.
 - [ ] Employee directory and profile load without missing static assets.
@@ -84,7 +88,7 @@ Do not claim these are production-ready without separate verification:
 
 See `docs/master-checklist.md`, `docs/production-launch.md`, and `docs/FIRST_CUSTOMER_ACCEPTANCE_TEST.md`.
 
-## Latest code hardening merged to main
+## Latest code hardening in the staging branch
 
 - Attendance geofence coordinates are validated before distance calculations (PR #111).
 - Duplicate ESS net-pay summary content was removed (PR #113).
@@ -93,10 +97,12 @@ See `docs/master-checklist.md`, `docs/production-launch.md`, and `docs/FIRST_CUS
 - Onboarding creation, task generation and audit writes are atomic; date order is validated; workflow changes are blocked after tasks exist (PR #116).
 - Leave submissions and their audit records commit or roll back together for both submission endpoints (PR #118).
 - Detailed audit access is limited to explicitly allowed HR/executive roles, and the audit API is GET-only (PR #119).
+- Pantone Aqua Splash styling is applied to shared application CSS, login and ESS while preserving the existing ESS information architecture (PR #132).
+- Clock In GPS metadata, geofence checks, role-scoped location visibility and the camera canvas mirror correction are included. The 90-day GPS retention default remains provisional; the cleanup command is dry-run unless explicitly executed (PR #133).
 
-## Staging cutover blocker
+## Staging release blocker
 
-The current Render staging service is configured to deploy from a legacy branch with substantial two-way divergence from `main`. Rewriting or force-updating that shared branch risks losing history and is not an acceptable automatic fix. The safe next step is to point a new or existing staging service at a clean branch based on current `main`, while preserving the old service/branch for rollback. Until that is done, login, clock-in/out, ESS visual layout, and other live staging behaviors remain unverified against the latest code.
+The Render service is already configured for the isolated `staging/ceo-demo` branch; the legacy branch remains untouched. The staging branch intentionally contains staging-specific changes and is not to be force-pushed or replaced as part of this release. The remaining release gate is a confirmed fresh Supabase staging backup/restore point. After confirmation, deploy the current branch, verify migration and startup logs, then perform the browser acceptance checks below. Until then, the Pantone UI and attendance GPS changes are merged and CI-verified but are not live on Render.
 
 ## Production remains a separate gate
 
