@@ -77,7 +77,8 @@
 
 - [x] Add configurable employee onboarding/offboarding checklists and required-document gates per organization.
 - [x] Add employee document expiry notifications and configurable retention rules.
-- [x] Add notifications/email delivery for approvals, payroll release, leave decisions and important HR events.\n  - Transactional SMTP infrastructure, retryable notification outbox, leave decisions and payroll release/payment notifications are implemented.
+- [x] Add notifications/email delivery for approvals, payroll release, leave decisions and important HR events.
+  - Transactional SMTP infrastructure, retryable notification outbox, leave decisions and payroll release/payment notifications are implemented.
 - [x] Add self-service password recovery/email verification for production onboarding.
 
 ### Reporting and audit
