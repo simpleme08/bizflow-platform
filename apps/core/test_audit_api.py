@@ -30,3 +30,28 @@ class AuditApiTests(TestCase):
         response = self.client.get('/api/audit/?format=csv')
         self.assertEqual(response.status_code, 200)
         self.assertIn('test.action', response.content.decode())
+
+    def test_audit_csv_export_neutralizes_spreadsheet_formulas(self):
+        AuditEvent.objects.create(
+            organization=self.org,
+            actor=self.user,
+            action='=HYPERLINK("https://example.invalid","open")',
+            entity_type='Employee',
+            entity_id='  +SUM(1,1)',
+            details={'ok': True},
+        )
+
+        response = self.client.get('/api/audit/?format=csv')
+
+        self.assertEqual(response.status_code, 200)
+        rows = response.content.decode().splitlines()
+        self.assertIn("'=HYPERLINK", rows[1])
+        self.assertIn("'  +SUM", rows[1])
+
+    def test_audit_csv_export_is_not_cached(self):
+        response = self.client.get('/api/audit/?format=csv')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Cache-Control'], 'private, no-store')
+        self.assertEqual(response['Pragma'], 'no-cache')
+        self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
