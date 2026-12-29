@@ -696,7 +696,7 @@ def import_timekeeping(request):
                 except Employee.DoesNotExist:
                     raise ValueError(f'{employee_number}: Employee is no longer active in this organization.')
                 resolved_schedule = resolve_schedule(employee, attendance_day)
-                if resolved_schedule['kind'] not in ('SCHEDULED', 'COVER'):
+                if resolved_schedule['kind'] not in ('SCHEDULED', 'EXCEPTION', 'COVER'):
                     raise ValueError(f'{employee_number}: Employee has no scheduled or approved cover shift on this date.')
                 assignment = resolved_schedule.get('assignment')
                 scheduled_shift = resolved_schedule.get('shift')
