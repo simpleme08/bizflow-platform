@@ -85,9 +85,11 @@ class PayrollAuthorizationBoundaryTests(TestCase):
         self.assertEqual(approve.status_code, 403)
         self.assertEqual(pay.status_code, 403)
 
-    def test_ceo_can_approve_by_role_but_cannot_mark_payroll_paid(self):
+    def test_ceo_cannot_process_or_mark_payroll_paid(self):
         self.login_as_role(OrganizationMembership.Role.CEO, 'payroll-ceo')
+        process = self.client.post('/api/payroll/process/', {'period_id': str(self.open_period.id)})
         pay = self.client.post(f'/api/payroll/{self.approved_record.id}/pay/')
+        self.assertEqual(process.status_code, 403)
         self.assertEqual(pay.status_code, 403)
 
     def test_admin_manager_sme_and_employee_cannot_process_payroll(self):
