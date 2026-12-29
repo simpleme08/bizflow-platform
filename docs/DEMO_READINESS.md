@@ -4,7 +4,7 @@ This document separates automated code readiness from the manual work-PC checks 
 
 ## Current status — 30 December 2026
 
-**Code and CI:** PRs #132 (Pantone Aqua Splash UI), #133 (attendance GPS/geofence and provisional 90-day retention controls), #137 (recurring and approved cover-shift clocking), and #138 (payroll authorization/tenant-isolation regression tests) are merged into `staging/ceo-demo`. The latest verified staging-branch merge commit is `580f94a58748b6e3534508de4cf3c0a7f00de462`. GitHub Actions `Django CI` and `Django tests` passed for that commit (runs 876 and 2114). PR #139 adds private-media tenant-isolation regression tests; its `Django CI` workflow and Windows local-trial job passed, while its separate `Django tests` workflow was still running at the time of this update. These are automated repository checks, not live browser acceptance.
+**Code and CI:** PRs #132 (Pantone Aqua Splash UI), #133 (attendance GPS/geofence and provisional 90-day retention controls), #137 (recurring and approved cover-shift clocking), and #138 (payroll authorization/tenant-isolation regression tests) are merged into `staging/ceo-demo`. The latest verified staging-branch merge commit is `6eade7f0d3cdd3eadddc83aa8c2745346c124a15`, which includes PR #139. GitHub Actions `Django CI` and `Django tests` passed for the preceding staging commit `580f94a58748b6e3534508de4cf3c0a7f00de462` (runs 876 and 2114). All required PR #139 checks passed, including `Django CI`, the Windows local-trial job, and the separate `Django tests` workflow (run 2115). These are automated repository checks, not live browser acceptance.
 
 **Render configuration:** `bizflow-hris-staging` is configured to use `staging/ceo-demo`; auto-deploy is disabled. The latest verified live deployment remains commit `4ec7b9747f92be3055112d66269349219b725d6f` from 29 December 2026. The newer staging commits are not yet live. The service start command runs `python manage.py migrate --noinput` before Gunicorn starts.
 
@@ -101,7 +101,7 @@ See `docs/master-checklist.md`, `docs/production-launch.md`, and `docs/FIRST_CUS
 - Clock In GPS metadata, geofence checks, role-scoped location visibility and the camera canvas mirror correction are included. The 90-day GPS retention default remains provisional; the cleanup command is dry-run unless explicitly executed (PR #133).
 - Clock-in, manual attendance and timekeeping import resolve recurring schedules and approved cover shifts consistently, retaining cover-shift provenance (PR #137).
 - Payroll role-boundary and cross-organization authorization regression tests cover prohibited processing, approval and payment actions (PR #138).
-- Private attendance-proof and employee-document tenant-isolation regression tests are under review in PR #139; do not mark them complete until all required workflows pass and the PR is merged.
+- Private attendance-proof and employee-document tenant-isolation regression tests are merged in PR #139; its Django CI, Windows local-trial and Django tests workflows passed.
 
 ## Staging release blocker
 
