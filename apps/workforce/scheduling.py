@@ -92,7 +92,7 @@ def resolve_schedule(employee, work_date):
             'assignment': assignment,
         }
 
-    return {'kind': 'REST', 'shift': None, 'client': None, 'client_site': None, 'cover_shift': None}
+    return {'kind': 'REST', 'shift': None, 'client': None, 'client_site': None, 'cover_shift': None, 'assignment': None}
 
 
 def is_workday(employee, work_date):
