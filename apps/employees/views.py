@@ -226,9 +226,13 @@ def employee_directory(request):
                     details={'employee_number': employee.employee_number, 'status': employee.status},
                 )
             response_data = {'employee': _employee_payload(employee, private=True)}
+            response = JsonResponse(response_data, status=201)
             if initial_password:
                 response_data['initial_password'] = initial_password
-            return JsonResponse(response_data, status=201)
+                response = JsonResponse(response_data, status=201)
+                response['Cache-Control'] = 'no-store'
+                response['Pragma'] = 'no-cache'
+            return response
         except (ValueError, TypeError, ValidationError) as exc:
             detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
             return JsonResponse({'detail': detail}, status=400)
