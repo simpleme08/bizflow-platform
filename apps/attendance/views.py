@@ -27,6 +27,7 @@ from apps.accounts.models import AccountSecurity
 from apps.employees.models import Employee
 from apps.organization.context import ACTIVE_ORGANIZATION_SESSION_KEY, current_membership
 from apps.organization.models import OrganizationMembership
+from apps.workforce.scheduling import resolve_schedule
 
 from .models import AttendanceRecord
 from .services import AttendanceCalculator
@@ -129,19 +130,20 @@ def _clock_state(employee):
     latest_record = employee.attendance_records.filter(attendance_date=today).order_by('-created_at').first()
     last_action = 'CLOCKED_IN' if open_record else ('CLOCKED_OUT' if latest_record and latest_record.time_out else 'NOT_STARTED')
     last_action_at = open_record.time_in if open_record else (latest_record.time_out if latest_record else None)
-    assignment = employee.assignments.filter(start_date__lte=today).filter(Q(end_date__isnull=True) | Q(end_date__gte=today)).order_by('-is_primary','-start_date').select_related('shift_template').first()
+    schedule = resolve_schedule(employee, today)
+    scheduled_shift = schedule.get('shift')
     return {
         'employee_name': f'{employee.first_name} {employee.last_name}',
         'employee_number': employee.employee_number,
         'last_action': last_action,
         'last_action_at': last_action_at.isoformat() if last_action_at else None,
         'attendance_date': today.isoformat(),
-        'shift_name': assignment.shift_template.name if assignment else (latest_record.clock_shift.name if latest_record and latest_record.clock_shift_id else None),
+        'shift_name': scheduled_shift.name if scheduled_shift else (latest_record.clock_shift.name if latest_record and latest_record.clock_shift_id else None),
         'can_clock_in': open_record is None and employee.is_active,
         'can_clock_out': open_record is not None,
-        'assignment_available': assignment is not None,
+        'assignment_available': schedule['kind'] in ('SCHEDULED', 'EXCEPTION', 'COVER'),
         'clock_in_mode': latest_record.clock_in_mode if latest_record else None,
-        'clocking_note': 'Scheduled shift' if assignment else 'No scheduled shift. You may still clock in for a cover or unscheduled shift; the punch will be flagged for schedule reconciliation before payroll approval.',
+        'clocking_note': 'Scheduled shift' if schedule['kind'] in ('SCHEDULED', 'EXCEPTION') else ('Approved cover shift' if schedule['kind'] == 'COVER' else 'No scheduled shift. You may still clock in for unscheduled work; the punch will be flagged for schedule reconciliation before payroll approval.'),
         'clock_in_photo_captured': bool(open_record and open_record.clock_in_photo),
         'clock_out_photo_captured': bool(latest_record and latest_record.time_out and latest_record.clock_out_photo),
         'geofence_enabled': employee.organization.clock_geofence_enabled,
@@ -349,12 +351,19 @@ def clock_action(request):
     photo_size=getattr(photo, 'size', 0)
     now=timezone.now(); attendance_date=timezone.localdate()
     if action=='CLOCK_IN':
-        assignment=employee.assignments.filter(start_date__lte=attendance_date).filter(Q(end_date__isnull=True)|Q(end_date__gte=attendance_date)).order_by('-is_primary','-start_date').select_related('shift_template').first()
-        if assignment is None:
+        schedule = resolve_schedule(employee, attendance_date)
+        assignment = schedule.get('assignment')
+        cover_shift = schedule.get('cover_shift')
+        shift = schedule.get('shift')
+        if schedule['kind'] == 'COVER':
+            mode = AttendanceRecord.ClockInMode.COVER
+        elif schedule['kind'] in ('SCHEDULED', 'EXCEPTION'):
+            mode = AttendanceRecord.ClockInMode.SCHEDULED
+        else:
             requested_mode=request.POST.get('clock_in_mode','').upper()
-            if requested_mode not in (AttendanceRecord.ClockInMode.COVER,AttendanceRecord.ClockInMode.UNSCHEDULED): return JsonResponse({'detail':'No scheduled shift is assigned. Confirm this is a cover or unscheduled work shift and try again.'},status=400)
-            mode=requested_mode
-        else: mode=AttendanceRecord.ClockInMode.SCHEDULED
+            if requested_mode != AttendanceRecord.ClockInMode.UNSCHEDULED:
+                return JsonResponse({'detail':'No scheduled shift is assigned. Confirm this is unscheduled work and try again.'},status=400)
+            mode=AttendanceRecord.ClockInMode.UNSCHEDULED
         stage_started=perf_counter()
         database_metrics={}
         saved_photo_name=None
@@ -367,7 +376,7 @@ def clock_action(request):
                         return JsonResponse({'detail':'You are already clocked in.'},status=409)
                     previous_record=daily_records.order_by('-segment_number').first()
                     next_segment=previous_record.segment_number+1 if previous_record else 1
-                    record=AttendanceRecord.objects.create(employee=locked_employee,segment_number=next_segment,assignment=assignment,clock_shift=assignment.shift_template if assignment else None,clock_in_mode=mode,attendance_date=attendance_date,time_in=now,clock_in_photo=photo,clock_in_latitude=location['latitude'],clock_in_longitude=location['longitude'],clock_in_accuracy_meters=location['accuracy_meters'],clock_in_location_captured_at=now if location['latitude'] is not None else None,status=AttendanceRecord.Status.PRESENT,remarks='' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.')
+                    record=AttendanceRecord.objects.create(employee=locked_employee,segment_number=next_segment,assignment=assignment,cover_shift=cover_shift,clock_shift=shift,clock_in_mode=mode,attendance_date=attendance_date,time_in=now,clock_in_photo=photo,clock_in_latitude=location['latitude'],clock_in_longitude=location['longitude'],clock_in_accuracy_meters=location['accuracy_meters'],clock_in_location_captured_at=now if location['latitude'] is not None else None,status=AttendanceRecord.Status.PRESENT,remarks='' if mode != AttendanceRecord.ClockInMode.UNSCHEDULED else 'Unscheduled clock-in; schedule reconciliation required before payroll approval.')
                     saved_photo_name=record.clock_in_photo.name
                     calculation_started=perf_counter()
                     AttendanceCalculator.update_record(record)
