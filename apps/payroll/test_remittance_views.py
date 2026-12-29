@@ -6,6 +6,7 @@ from decimal import Decimal
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
+from apps.core.models import AuditEvent
 from apps.employees.models import Employee
 from apps.organization.models import Organization, OrganizationMembership
 
@@ -64,6 +65,7 @@ class PayrollRemittanceExportTests(TestCase):
 
         self.assertEqual(response.status_code, 409)
         self.assertIn('approved or paid', response.json()['detail'])
+        self.assertFalse(AuditEvent.objects.filter(action='payroll.remittance_exported').exists())
 
     def test_approved_period_with_draft_record_is_blocked(self):
         self.period.status = PayrollPeriod.Status.APPROVED
@@ -88,6 +90,11 @@ class PayrollRemittanceExportTests(TestCase):
         self.assertIn('private, no-store', response['Cache-Control'])
         self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
         self.assertIn('625.00', response.content.decode())
+        audit_event = AuditEvent.objects.get(action='payroll.remittance_exported')
+        self.assertEqual(audit_event.organization, self.organization)
+        self.assertEqual(audit_event.actor, self.user)
+        self.assertEqual(audit_event.entity_id, str(self.period.id))
+        self.assertEqual(audit_event.details, {'export_type': 'sss'})
 
 
     def test_bir_export_requires_every_payroll_period_in_the_month_to_be_finalized_and_aggregates_them(self):

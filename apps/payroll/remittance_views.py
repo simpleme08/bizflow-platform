@@ -6,6 +6,8 @@ from io import StringIO
 
 from django.db.models import Sum
 from django.http import HttpResponse, JsonResponse
+
+from apps.core.models import AuditEvent
 from django.views.decorators.http import require_GET
 
 from .models import PayrollPeriod, PayrollRecord
@@ -27,6 +29,19 @@ def _csv_response(filename, headers, rows):
     response['Cache-Control'] = 'private, no-store'
     response['Pragma'] = 'no-cache'
     response['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+def _remittance_csv_response(request, period, export_type, filename, headers, rows):
+    response = _csv_response(filename, headers, rows)
+    AuditEvent.objects.create(
+        organization=period.organization,
+        actor=request.user,
+        action='payroll.remittance_exported',
+        entity_type='PayrollPeriod',
+        entity_id=str(period.id),
+        details={'export_type': export_type},
+    )
     return response
 
 
@@ -83,8 +98,8 @@ def payroll_remittance_export(request, period_id, export_type):
                 f'{record.sss_employer:.2f}',
                 f'{(record.sss_employee + record.sss_employer):.2f}',
             ])
-        return _csv_response(
-            f'sss-remittance-{period.end_date:%Y-%m}.csv',
+        return _remittance_csv_response(
+            request, period, export_type, f'sss-remittance-{period.end_date:%Y-%m}.csv',
             ['SSS Number', 'Employee Number', 'Employee Name', 'Period Start', 'Period End', 'EE Share', 'ER Share', 'Total'],
             rows,
         )
@@ -102,8 +117,8 @@ def payroll_remittance_export(request, period_id, export_type):
                 f'{record.philhealth_employer:.2f}',
                 f'{(record.philhealth_employee + record.philhealth_employer):.2f}',
             ])
-        return _csv_response(
-            f'philhealth-remittance-{period.end_date:%Y-%m}.csv',
+        return _remittance_csv_response(
+            request, period, export_type, f'philhealth-remittance-{period.end_date:%Y-%m}.csv',
             ['PhilHealth Number', 'Employee Number', 'Employee Name', 'Period Covered', 'EE Share', 'ER Share', 'Total'],
             rows,
         )
@@ -121,8 +136,8 @@ def payroll_remittance_export(request, period_id, export_type):
                 f'{record.pagibig_employer:.2f}',
                 '',
             ])
-        return _csv_response(
-            f'pagibig-remittance-{period.end_date:%Y-%m}.csv',
+        return _remittance_csv_response(
+            request, period, export_type, f'pagibig-remittance-{period.end_date:%Y-%m}.csv',
             ['Pag-IBIG ID/RTN', 'Employee Number', 'Employee Name', 'Percov', 'EE Share', 'ER Share', 'Remarks'],
             rows,
         )
@@ -256,8 +271,8 @@ def payroll_remittance_export(request, period_id, export_type):
         f'{total_tax:.2f}',
         '',
     ]]
-    return _csv_response(
-        f'bir-1601c-{period_month_start:%Y-%m}.csv',
+    return _remittance_csv_response(
+        request, period, export_type, f'bir-1601c-{period_month_start:%Y-%m}.csv',
         ['For the Month', 'Total Compensation', 'MWE Statutory Minimum Wage', 'MWE Holiday/OT/NSD', '13th Month and Other Benefits', 'De Minimis Benefits', 'Employee Statutory Contributions', 'Other Non-Taxable Compensation', 'Total Non-Taxable Compensation', 'Net/Taxable Compensation Basis', 'Total Taxes Withheld', 'Prior-Period Adjustment', 'Tax Required for Remittance', 'Notes'],
         rows,
     )
