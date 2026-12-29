@@ -18,7 +18,7 @@ from apps.attendance.services import AttendanceCalculator
 from apps.attendance.views import _clock_controls_valid, _clock_location_values, _validate_clock_photo
 from apps.employees.models import Employee, EmployeeAssignment
 from apps.organization.models import Organization, OrganizationMembership
-from apps.workforce.models import ShiftTemplate
+from apps.workforce.models import CoverShift, ScheduleRule, ShiftTemplate
 
 
 class AttendanceCalculatorTests(TestCase):
@@ -463,6 +463,74 @@ class AttendanceCalculatorTests(TestCase):
             response = self.client.post('/clock/login/', {'username': 'juan', 'password': 'wrong-password'})
 
         self.assertEqual(response.status_code, 503)
+
+
+    def test_clock_in_uses_effective_recurring_schedule_over_legacy_assignment(self):
+        today = timezone.localdate()
+        rule_shift = ShiftTemplate.objects.create(name='Recurring Rule Shift', start_time=time(9), end_time=time(18))
+        ScheduleRule.objects.create(
+            employee=self.assignment.employee,
+            shift_template=rule_shift,
+            effective_from=today - timedelta(days=7),
+            weekdays=[today.weekday()],
+            rest_days=[],
+        )
+
+        response = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record = AttendanceRecord.objects.get(employee=self.assignment.employee, attendance_date=today)
+        self.assertIsNone(record.assignment)
+        self.assertEqual(record.clock_shift, rule_shift)
+        self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.SCHEDULED)
+        self.assertEqual(record.remarks, '')
+
+    def test_clock_in_attaches_approved_cover_shift(self):
+        today = timezone.localdate()
+        cover_template = ShiftTemplate.objects.create(name='Approved Cover Shift', start_time=time(10), end_time=time(19))
+        cover = CoverShift.objects.create(
+            employee=self.assignment.employee,
+            work_date=today,
+            shift_template=cover_template,
+            requested_by=self.assignment.employee.user,
+            approved_by=self.assignment.employee.user,
+            approved_at=timezone.now(),
+            status=CoverShift.Status.APPROVED,
+        )
+
+        response = self.client.post('/clock/action/', {'action': 'CLOCK_IN', 'photo': self.photo()})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record = AttendanceRecord.objects.get(employee=self.assignment.employee, attendance_date=today)
+        self.assertEqual(record.cover_shift, cover)
+        self.assertIsNone(record.assignment)
+        self.assertEqual(record.clock_shift, cover_template)
+        self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.COVER)
+        self.assertEqual(record.remarks, '')
+
+    def test_effective_rule_rest_day_does_not_fall_back_to_legacy_assignment(self):
+        today = timezone.localdate()
+        ScheduleRule.objects.create(
+            employee=self.assignment.employee,
+            shift_template=self.assignment.shift_template,
+            effective_from=today - timedelta(days=7),
+            weekdays=[(today.weekday() + 1) % 7],
+            rest_days=[],
+        )
+
+        response = self.client.post('/clock/action/', {
+            'action': 'CLOCK_IN',
+            'clock_in_mode': AttendanceRecord.ClockInMode.UNSCHEDULED,
+            'photo': self.photo(),
+        })
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record = AttendanceRecord.objects.get(employee=self.assignment.employee, attendance_date=today)
+        self.assertIsNone(record.assignment)
+        self.assertIsNone(record.clock_shift)
+        self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.UNSCHEDULED)
+        self.assertIn('schedule reconciliation', record.remarks.lower())
+
 
 
 class DashboardViewTests(TestCase):
