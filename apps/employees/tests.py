@@ -345,6 +345,7 @@ class EmployeeManagementApiTests(TestCase):
         employee = Employee.objects.get(work_email='alex.reyes@example.test')
         temporary_password = response.json()['initial_password']
         self.assertGreaterEqual(len(temporary_password), 24)
+        self.assertEqual(response['Cache-Control'], 'no-store')
         self.assertNotEqual(temporary_password, 'Password1')
         self.assertTrue(employee.user.check_password(temporary_password))
         self.assertTrue(employee.user.account_security.force_password_change)
