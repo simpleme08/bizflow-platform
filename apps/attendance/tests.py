@@ -837,6 +837,36 @@ class ManualAttendanceWriteAtomicityTests(TestCase):
             'remarks': 'HR correction',
         }
 
+    def test_manual_attendance_uses_effective_recurring_schedule(self):
+        rule_shift = ShiftTemplate.objects.create(
+            name='Manual Recurring Shift',
+            start_time=time(9),
+            end_time=time(18),
+        )
+        ScheduleRule.objects.create(
+            employee=self.employee,
+            shift_template=rule_shift,
+            effective_from=self.attendance_date - timedelta(days=7),
+            weekdays=[self.attendance_date.weekday()],
+            rest_days=[],
+        )
+
+        response = self.client.post(
+            '/api/attendance/',
+            data=json.dumps(self.payload()),
+            content_type='application/json',
+        )
+
+        self.assertEqual(response.status_code, 201, response.content)
+        record = AttendanceRecord.objects.get(
+            employee=self.employee,
+            attendance_date=self.attendance_date,
+            segment_number=1,
+        )
+        self.assertIsNone(record.assignment)
+        self.assertEqual(record.clock_shift, rule_shift)
+        self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.SCHEDULED)
+
     def test_manual_attendance_rejects_malformed_employee_id(self):
         payload = self.payload()
         payload['employee_id'] = 'not-a-uuid'
