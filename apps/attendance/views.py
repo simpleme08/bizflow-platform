@@ -143,7 +143,7 @@ def _clock_state(employee):
         'can_clock_out': open_record is not None,
         'assignment_available': schedule['kind'] in ('SCHEDULED', 'EXCEPTION', 'COVER'),
         'clock_in_mode': latest_record.clock_in_mode if latest_record else None,
-        'clocking_note': 'Scheduled shift' if schedule['kind'] in ('SCHEDULED', 'EXCEPTION') else ('Approved cover shift' if schedule['kind'] == 'COVER' else 'No scheduled shift. You may still clock in for unscheduled work; the punch will be flagged for schedule reconciliation before payroll approval.'),
+        'clocking_note': 'Scheduled shift' if schedule['kind'] in ('SCHEDULED', 'EXCEPTION') else ('Approved cover shift' if schedule['kind'] == 'COVER' else 'No scheduled shift. You may still clock in for a cover or unscheduled shift; the punch will be flagged for schedule reconciliation before payroll approval.'),
         'clock_in_photo_captured': bool(open_record and open_record.clock_in_photo),
         'clock_out_photo_captured': bool(latest_record and latest_record.time_out and latest_record.clock_out_photo),
         'geofence_enabled': employee.organization.clock_geofence_enabled,
@@ -361,9 +361,9 @@ def clock_action(request):
             mode = AttendanceRecord.ClockInMode.SCHEDULED
         else:
             requested_mode=request.POST.get('clock_in_mode','').upper()
-            if requested_mode != AttendanceRecord.ClockInMode.UNSCHEDULED:
-                return JsonResponse({'detail':'No scheduled shift is assigned. Confirm this is unscheduled work and try again.'},status=400)
-            mode=AttendanceRecord.ClockInMode.UNSCHEDULED
+            if requested_mode not in (AttendanceRecord.ClockInMode.COVER, AttendanceRecord.ClockInMode.UNSCHEDULED):
+                return JsonResponse({'detail':'No scheduled shift is assigned. Confirm this is a cover or unscheduled work shift and try again.'},status=400)
+            mode=requested_mode
         stage_started=perf_counter()
         database_metrics={}
         saved_photo_name=None
