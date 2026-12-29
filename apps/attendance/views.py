@@ -677,9 +677,10 @@ def import_timekeeping(request):
             status=(status or AttendanceRecord.Status.PRESENT).strip().upper() if isinstance(status,str) else AttendanceRecord.Status.PRESENT
             if status not in status_values: raise ValueError('Status must be PRESENT, ABSENT, LEAVE, or HOLIDAY.')
             employee=Employee.objects.get(employee_number=employee_number.strip(),organization=membership.organization,is_active=True)
-            assignment=employee.assignments.filter(start_date__lte=attendance_day).filter(Q(end_date__isnull=True)|Q(end_date__gte=attendance_day)).order_by('-is_primary','-start_date').select_related('shift_template').first()
-            if assignment is None: raise ValueError('Employee has no active shift assignment on this date.')
-            prepared.append((employee,assignment,attendance_day,_cell_datetime(attendance_day,time_in),_cell_datetime(attendance_day,time_out),status,str(remarks or '')))
+            schedule = resolve_schedule(employee, attendance_day)
+            if schedule.get('shift') is None:
+                raise ValueError('Employee has no active schedule on this date.')
+            prepared.append((employee,attendance_day,_cell_datetime(attendance_day,time_in),_cell_datetime(attendance_day,time_out),status,str(remarks or '')))
         except Employee.DoesNotExist: errors.append({'row':row_number,'detail':'Employee Number was not found in your organization.'})
         except (TypeError,ValueError) as error: errors.append({'row':row_number,'detail':str(error)})
     if errors: return JsonResponse({'detail':'No records were imported. Fix the listed rows and upload again.','errors':errors},status=400)
@@ -687,7 +688,7 @@ def import_timekeeping(request):
     imported=0
     try:
         with transaction.atomic():
-            for employee, _prepared_assignment, attendance_day, time_in, time_out, status, remarks in prepared:
+            for employee, attendance_day, time_in, time_out, status, remarks in prepared:
                 employee_number = employee.employee_number
                 if time_in and timezone.localtime(time_in).date() != attendance_day:
                     raise ValueError(f'{employee_number}: Time In must match Attendance Date.')
@@ -701,23 +702,26 @@ def import_timekeeping(request):
                     )
                 except Employee.DoesNotExist:
                     raise ValueError(f'{employee_number}: Employee is no longer active in this organization.')
-                assignment = (
-                    employee.assignments.filter(start_date__lte=attendance_day)
-                    .filter(Q(end_date__isnull=True) | Q(end_date__gte=attendance_day))
-                    .order_by('-is_primary', '-start_date')
-                    .select_related('shift_template')
-                    .first()
+                schedule = resolve_schedule(employee, attendance_day)
+                assignment = schedule.get('assignment')
+                cover_shift = schedule.get('cover_shift')
+                shift = schedule.get('shift')
+                if shift is None:
+                    raise ValueError(f'{employee_number}: Employee has no active schedule on this date.')
+                clock_in_mode = (
+                    AttendanceRecord.ClockInMode.COVER
+                    if schedule['kind'] == 'COVER'
+                    else AttendanceRecord.ClockInMode.SCHEDULED
                 )
-                if assignment is None:
-                    raise ValueError(f'{employee_number}: Employee has no active shift assignment on this date.')
                 record, _ = AttendanceRecord.objects.update_or_create(
                     employee=employee,
                     attendance_date=attendance_day,
                     segment_number=1,
                     defaults={
                         'assignment': assignment,
-                        'clock_shift': assignment.shift_template,
-                        'clock_in_mode': AttendanceRecord.ClockInMode.SCHEDULED,
+                        'cover_shift': cover_shift,
+                        'clock_shift': shift,
+                        'clock_in_mode': clock_in_mode,
                         'time_in': time_in,
                         'time_out': time_out,
                         'status': status,
