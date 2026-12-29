@@ -692,3 +692,63 @@ class SchedulingDecisionHardeningTests(TestCase):
                 response = self.client.post(path, data=payload, content_type='application/json')
                 self.assertEqual(response.status_code, 400)
 
+class ClockScheduleResolutionTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(slug='clock-schedule-org', name='Clock Schedule Org')
+        self.user = User.objects.create_user(username='clock-schedule-employee')
+        OrganizationMembership.objects.create(
+            user=self.user,
+            organization=self.organization,
+            role=OrganizationMembership.Role.EMPLOYEE,
+        )
+        self.employee = Employee.objects.create(
+            employee_number='CLOCK-SCHED-001',
+            user=self.user,
+            organization=self.organization,
+            first_name='Clock',
+            last_name='Employee',
+            is_active=True,
+            status=Employee.Status.REGULAR,
+        )
+        self.shift = ShiftTemplate.objects.create(
+            name='Recurring Clock Shift',
+            start_time='08:00',
+            end_time='17:00',
+        )
+        self.today = timezone.localdate()
+
+    def test_clock_state_uses_recurring_schedule_rule(self):
+        from apps.attendance.views import _clock_state
+
+        ScheduleRule.objects.create(
+            employee=self.employee,
+            shift_template=self.shift,
+            effective_from=self.today,
+            weekdays=[self.today.weekday()],
+        )
+
+        state = _clock_state(self.employee)
+
+        self.assertEqual(state['shift_name'], self.shift.name)
+        self.assertTrue(state['assignment_available'])
+        self.assertEqual(state['clocking_note'], 'Scheduled shift')
+
+    def test_clock_state_uses_approved_cover_shift(self):
+        from apps.attendance.views import _clock_state
+
+        CoverShift.objects.create(
+            employee=self.employee,
+            work_date=self.today,
+            shift_template=self.shift,
+            requested_by=self.user,
+            status=CoverShift.Status.APPROVED,
+            approved_by=self.user,
+            approved_at=timezone.now(),
+        )
+
+        state = _clock_state(self.employee)
+
+        self.assertEqual(state['shift_name'], self.shift.name)
+        self.assertTrue(state['assignment_available'])
+        self.assertEqual(state['clocking_note'], 'Approved cover shift')
+

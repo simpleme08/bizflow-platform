@@ -1,3 +1,4 @@
+import json
 from datetime import date, datetime, time
 from io import BytesIO
 
@@ -8,12 +9,14 @@ from django.test import TestCase
 from django.utils import timezone
 
 from PIL import Image
+from openpyxl import Workbook
 
 from apps.attendance.models import AttendanceRecord
 from apps.attendance.services import AttendanceCalculator
+from apps.attendance.views import TIMEKEEPING_HEADERS
 from apps.employees.models import Employee, EmployeeAssignment
 from apps.organization.models import Organization, OrganizationMembership
-from apps.workforce.models import ShiftTemplate
+from apps.workforce.models import CoverShift, ScheduleException, ScheduleRule, ShiftTemplate
 
 
 class FlexibleClockingTests(TestCase):
@@ -55,9 +58,147 @@ class FlexibleClockingTests(TestCase):
         self.assertEqual(metrics['late_minutes'], 10)
         self.assertEqual(metrics['overtime_minutes'], 30)
 
-    def test_scheduled_mode_still_requires_assignment(self):
+    def test_scheduled_mode_requires_assignment_or_resolved_shift(self):
         record = AttendanceRecord(employee=self.employee, attendance_date=date(2026, 8, 10), clock_in_mode=AttendanceRecord.ClockInMode.SCHEDULED)
-        with self.assertRaises(ValidationError): record.full_clean()
+        with self.assertRaises(ValidationError):
+            record.full_clean()
+
+        record.clock_shift = self.shift
+        record.full_clean()
+
+
+    def test_approved_cover_shift_clock_in_uses_resolved_shift_without_reconciliation_flag(self):
+        CoverShift.objects.create(
+            employee=self.employee,
+            work_date=timezone.localdate(),
+            shift_template=self.shift,
+            requested_by=self.user,
+            approved_by=self.user,
+            approved_at=timezone.now(),
+            status=CoverShift.Status.APPROVED,
+        )
+
+        response = self.client.post('/clock/action/', {
+            'action': 'CLOCK_IN',
+            'photo': self.photo(),
+        })
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record = AttendanceRecord.objects.get(employee=self.employee, attendance_date=timezone.localdate())
+        self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.COVER)
+        self.assertEqual(record.clock_shift, self.shift)
+        self.assertIsNone(record.assignment_id)
+        self.assertIsNotNone(record.cover_shift_id)
+        self.assertEqual(record.remarks, '')
+
+
+
+
+    def test_manual_attendance_retains_approved_cover_shift(self):
+        cover = CoverShift.objects.create(
+            employee=self.employee,
+            work_date=timezone.localdate(),
+            shift_template=self.shift,
+            requested_by=self.user,
+            approved_by=self.user,
+            approved_at=timezone.now(),
+            status=CoverShift.Status.APPROVED,
+        )
+        hr_user = get_user_model().objects.create_user(username='cover-hr', password='clock-password')
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=hr_user,
+            role=OrganizationMembership.Role.HR,
+        )
+        self.client.force_login(hr_user)
+
+        response = self.client.post('/api/attendance/', data=json.dumps({
+            'employee_id': str(self.employee.id),
+            'attendance_date': timezone.localdate().isoformat(),
+            'status': AttendanceRecord.Status.PRESENT,
+            'remarks': 'Approved cover shift',
+        }), content_type='application/json')
+
+        self.assertEqual(response.status_code, 201, response.content)
+        record = AttendanceRecord.objects.get(employee=self.employee, attendance_date=timezone.localdate())
+        self.assertEqual(record.cover_shift_id, cover.id)
+        self.assertEqual(record.clock_shift, self.shift)
+        self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.COVER)
+
+    def test_timekeeping_import_retains_approved_cover_shift(self):
+        cover = CoverShift.objects.create(
+            employee=self.employee,
+            work_date=timezone.localdate(),
+            shift_template=self.shift,
+            requested_by=self.user,
+            approved_by=self.user,
+            approved_at=timezone.now(),
+            status=CoverShift.Status.APPROVED,
+        )
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(TIMEKEEPING_HEADERS)
+        sheet.append((self.employee.employee_number, timezone.localdate(), None, None, 'PRESENT', 'Approved cover shift'))
+        buffer = BytesIO()
+        workbook.save(buffer)
+        hr_user = get_user_model().objects.create_user(username='cover-import-hr', password='clock-password')
+        OrganizationMembership.objects.create(
+            organization=self.organization,
+            user=hr_user,
+            role=OrganizationMembership.Role.HR,
+        )
+        self.client.force_login(hr_user)
+
+        upload = SimpleUploadedFile('timekeeping.xlsx', buffer.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        response = self.client.post('/api/attendance/import/', {'file': upload})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record = AttendanceRecord.objects.get(employee=self.employee, attendance_date=timezone.localdate())
+        self.assertEqual(record.cover_shift_id, cover.id)
+        self.assertEqual(record.clock_shift, self.shift)
+        self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.COVER)
+
+    def test_recurring_schedule_clock_in_passes_attendance_model_validation(self):
+        ScheduleRule.objects.create(
+            employee=self.employee,
+            shift_template=self.shift,
+            effective_from=timezone.localdate(),
+            weekdays=[timezone.localdate().weekday()],
+        )
+
+        response = self.client.post('/clock/action/', {
+            'action': 'CLOCK_IN',
+            'photo': self.photo(),
+        })
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record = AttendanceRecord.objects.get(employee=self.employee, attendance_date=timezone.localdate())
+        self.assertIsNone(record.assignment_id)
+        self.assertEqual(record.clock_shift, self.shift)
+        record.full_clean()
+
+    def test_approved_working_schedule_exception_is_scheduled_clock_in(self):
+        ScheduleException.objects.create(
+            employee=self.employee,
+            work_date=timezone.localdate(),
+            shift_template=self.shift,
+            reason='Approved temporary workday',
+            status=ScheduleException.Status.APPROVED,
+            approved_by=self.user,
+            decided_by=self.user,
+            decided_at=timezone.now(),
+        )
+
+        response = self.client.post('/clock/action/', {
+            'action': 'CLOCK_IN',
+            'photo': self.photo(),
+        })
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record = AttendanceRecord.objects.get(employee=self.employee, attendance_date=timezone.localdate())
+        self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.SCHEDULED)
+        self.assertEqual(record.clock_shift, self.shift)
+        self.assertEqual(record.remarks, '')
 
     def test_clock_state_allows_punch_without_assignment(self):
         response = self.client.get('/clock/action/')

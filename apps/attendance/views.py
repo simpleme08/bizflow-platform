@@ -27,6 +27,7 @@ from apps.accounts.models import AccountSecurity
 from apps.employees.models import Employee
 from apps.organization.context import ACTIVE_ORGANIZATION_SESSION_KEY, current_membership
 from apps.organization.models import OrganizationMembership
+from apps.workforce.scheduling import resolve_schedule
 
 from .models import AttendanceRecord
 from .services import AttendanceCalculator
@@ -129,19 +130,22 @@ def _clock_state(employee):
     latest_record = employee.attendance_records.filter(attendance_date=today).order_by('-created_at').first()
     last_action = 'CLOCKED_IN' if open_record else ('CLOCKED_OUT' if latest_record and latest_record.time_out else 'NOT_STARTED')
     last_action_at = open_record.time_in if open_record else (latest_record.time_out if latest_record else None)
-    assignment = employee.assignments.filter(start_date__lte=today).filter(Q(end_date__isnull=True) | Q(end_date__gte=today)).order_by('-is_primary','-start_date').select_related('shift_template').first()
+    resolved_schedule = resolve_schedule(employee, today)
+    scheduled_shift = resolved_schedule.get('shift')
+    is_scheduled = resolved_schedule['kind'] in ('SCHEDULED', 'EXCEPTION')
+    is_cover = resolved_schedule['kind'] == 'COVER'
     return {
         'employee_name': f'{employee.first_name} {employee.last_name}',
         'employee_number': employee.employee_number,
         'last_action': last_action,
         'last_action_at': last_action_at.isoformat() if last_action_at else None,
         'attendance_date': today.isoformat(),
-        'shift_name': assignment.shift_template.name if assignment else (latest_record.clock_shift.name if latest_record and latest_record.clock_shift_id else None),
+        'shift_name': scheduled_shift.name if scheduled_shift else (latest_record.clock_shift.name if latest_record and latest_record.clock_shift_id else None),
         'can_clock_in': open_record is None and employee.is_active,
         'can_clock_out': open_record is not None,
-        'assignment_available': assignment is not None,
+        'assignment_available': is_scheduled or is_cover,
         'clock_in_mode': latest_record.clock_in_mode if latest_record else None,
-        'clocking_note': 'Scheduled shift' if assignment else 'No scheduled shift. You may still clock in for a cover or unscheduled shift; the punch will be flagged for schedule reconciliation before payroll approval.',
+        'clocking_note': 'Approved cover shift' if is_cover else ('Scheduled shift' if is_scheduled else 'No scheduled shift. You may still clock in for an approved cover or unscheduled shift; the punch will be flagged for schedule reconciliation before payroll approval.'),
         'clock_in_photo_captured': bool(open_record and open_record.clock_in_photo),
         'clock_out_photo_captured': bool(latest_record and latest_record.time_out and latest_record.clock_out_photo),
         'geofence_enabled': employee.organization.clock_geofence_enabled,
@@ -349,12 +353,17 @@ def clock_action(request):
     photo_size=getattr(photo, 'size', 0)
     now=timezone.now(); attendance_date=timezone.localdate()
     if action=='CLOCK_IN':
-        assignment=employee.assignments.filter(start_date__lte=attendance_date).filter(Q(end_date__isnull=True)|Q(end_date__gte=attendance_date)).order_by('-is_primary','-start_date').select_related('shift_template').first()
-        if assignment is None:
+        resolved_schedule = resolve_schedule(employee, attendance_date)
+        assignment = resolved_schedule.get('assignment')
+        scheduled_shift = resolved_schedule.get('shift')
+        if resolved_schedule['kind'] == 'COVER':
+            mode = AttendanceRecord.ClockInMode.COVER
+        elif resolved_schedule['kind'] in ('SCHEDULED', 'EXCEPTION'):
+            mode = AttendanceRecord.ClockInMode.SCHEDULED
+        else:
             requested_mode=request.POST.get('clock_in_mode','').upper()
             if requested_mode not in (AttendanceRecord.ClockInMode.COVER,AttendanceRecord.ClockInMode.UNSCHEDULED): return JsonResponse({'detail':'No scheduled shift is assigned. Confirm this is a cover or unscheduled work shift and try again.'},status=400)
             mode=requested_mode
-        else: mode=AttendanceRecord.ClockInMode.SCHEDULED
         stage_started=perf_counter()
         database_metrics={}
         saved_photo_name=None
@@ -367,7 +376,7 @@ def clock_action(request):
                         return JsonResponse({'detail':'You are already clocked in.'},status=409)
                     previous_record=daily_records.order_by('-segment_number').first()
                     next_segment=previous_record.segment_number+1 if previous_record else 1
-                    record=AttendanceRecord.objects.create(employee=locked_employee,segment_number=next_segment,assignment=assignment,clock_shift=assignment.shift_template if assignment else None,clock_in_mode=mode,attendance_date=attendance_date,time_in=now,clock_in_photo=photo,clock_in_latitude=location['latitude'],clock_in_longitude=location['longitude'],clock_in_accuracy_meters=location['accuracy_meters'],clock_in_location_captured_at=now if location['latitude'] is not None else None,status=AttendanceRecord.Status.PRESENT,remarks='' if assignment else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.')
+                    record=AttendanceRecord.objects.create(employee=locked_employee,segment_number=next_segment,cover_shift=resolved_schedule.get('cover_shift'),assignment=assignment,clock_shift=scheduled_shift,clock_in_mode=mode,attendance_date=attendance_date,time_in=now,clock_in_photo=photo,clock_in_latitude=location['latitude'],clock_in_longitude=location['longitude'],clock_in_accuracy_meters=location['accuracy_meters'],clock_in_location_captured_at=now if location['latitude'] is not None else None,status=AttendanceRecord.Status.PRESENT,remarks=('' if mode == AttendanceRecord.ClockInMode.SCHEDULED or (mode == AttendanceRecord.ClockInMode.COVER and resolved_schedule['kind'] == 'COVER') else 'Cover/unscheduled clock-in; schedule reconciliation required before payroll approval.'))
                     saved_photo_name=record.clock_in_photo.name
                     calculation_started=perf_counter()
                     AttendanceCalculator.update_record(record)
@@ -557,15 +566,11 @@ def record_attendance(request):
                 organization=membership.organization,
                 is_active=True,
             )
-            assignment = (
-                employee.assignments.filter(start_date__lte=attendance_date)
-                .filter(Q(end_date__isnull=True) | Q(end_date__gte=attendance_date))
-                .order_by('-is_primary', '-start_date')
-                .select_related('shift_template')
-                .first()
-            )
-            if assignment is None:
-                return JsonResponse({'detail': 'Employee has no active assignment for this date.'}, status=400)
+            resolved_schedule = resolve_schedule(employee, attendance_date)
+            if resolved_schedule['kind'] not in ('SCHEDULED', 'EXCEPTION', 'COVER'):
+                return JsonResponse({'detail': 'Employee has no scheduled or approved cover shift for this date.'}, status=400)
+            assignment = resolved_schedule.get('assignment')
+            scheduled_shift = resolved_schedule.get('shift')
 
             try:
                 record, _ = AttendanceRecord.objects.update_or_create(
@@ -573,9 +578,10 @@ def record_attendance(request):
                     attendance_date=attendance_date,
                     segment_number=segment_number,
                     defaults={
+                        'cover_shift': resolved_schedule.get('cover_shift'),
                         'assignment': assignment,
-                        'clock_shift': assignment.shift_template,
-                        'clock_in_mode': AttendanceRecord.ClockInMode.SCHEDULED,
+                        'clock_shift': scheduled_shift,
+                        'clock_in_mode': AttendanceRecord.ClockInMode.COVER if resolved_schedule['kind'] == 'COVER' else AttendanceRecord.ClockInMode.SCHEDULED,
                         'time_in': time_in,
                         'time_out': time_out,
                         'status': status,
@@ -665,17 +671,18 @@ def import_timekeeping(request):
             status=(status or AttendanceRecord.Status.PRESENT).strip().upper() if isinstance(status,str) else AttendanceRecord.Status.PRESENT
             if status not in status_values: raise ValueError('Status must be PRESENT, ABSENT, LEAVE, or HOLIDAY.')
             employee=Employee.objects.get(employee_number=employee_number.strip(),organization=membership.organization,is_active=True)
-            assignment=employee.assignments.filter(start_date__lte=attendance_day).filter(Q(end_date__isnull=True)|Q(end_date__gte=attendance_day)).order_by('-is_primary','-start_date').select_related('shift_template').first()
-            if assignment is None: raise ValueError('Employee has no active shift assignment on this date.')
-            prepared.append((employee,assignment,attendance_day,_cell_datetime(attendance_day,time_in),_cell_datetime(attendance_day,time_out),status,str(remarks or '')))
+            resolved_schedule = resolve_schedule(employee, attendance_day)
+            if resolved_schedule['kind'] not in ('SCHEDULED', 'EXCEPTION', 'COVER'):
+                raise ValueError('Employee has no scheduled or approved cover shift on this date.')
+            prepared.append((employee, attendance_day, _cell_datetime(attendance_day, time_in), _cell_datetime(attendance_day, time_out), status, str(remarks or '')))
         except Employee.DoesNotExist: errors.append({'row':row_number,'detail':'Employee Number was not found in your organization.'})
         except (TypeError,ValueError) as error: errors.append({'row':row_number,'detail':str(error)})
     if errors: return JsonResponse({'detail':'No records were imported. Fix the listed rows and upload again.','errors':errors},status=400)
-    prepared.sort(key=lambda row: (str(row[0].pk), row[2]))
+    prepared.sort(key=lambda row: (str(row[0].pk), row[1]))
     imported=0
     try:
         with transaction.atomic():
-            for employee, _prepared_assignment, attendance_day, time_in, time_out, status, remarks in prepared:
+            for employee, attendance_day, time_in, time_out, status, remarks in prepared:
                 employee_number = employee.employee_number
                 if time_in and timezone.localtime(time_in).date() != attendance_day:
                     raise ValueError(f'{employee_number}: Time In must match Attendance Date.')
@@ -689,23 +696,20 @@ def import_timekeeping(request):
                     )
                 except Employee.DoesNotExist:
                     raise ValueError(f'{employee_number}: Employee is no longer active in this organization.')
-                assignment = (
-                    employee.assignments.filter(start_date__lte=attendance_day)
-                    .filter(Q(end_date__isnull=True) | Q(end_date__gte=attendance_day))
-                    .order_by('-is_primary', '-start_date')
-                    .select_related('shift_template')
-                    .first()
-                )
-                if assignment is None:
-                    raise ValueError(f'{employee_number}: Employee has no active shift assignment on this date.')
+                resolved_schedule = resolve_schedule(employee, attendance_day)
+                if resolved_schedule['kind'] not in ('SCHEDULED', 'EXCEPTION', 'COVER'):
+                    raise ValueError(f'{employee_number}: Employee has no scheduled or approved cover shift on this date.')
+                assignment = resolved_schedule.get('assignment')
+                scheduled_shift = resolved_schedule.get('shift')
                 record, _ = AttendanceRecord.objects.update_or_create(
                     employee=employee,
                     attendance_date=attendance_day,
                     segment_number=1,
                     defaults={
+                        'cover_shift': resolved_schedule.get('cover_shift'),
                         'assignment': assignment,
-                        'clock_shift': assignment.shift_template,
-                        'clock_in_mode': AttendanceRecord.ClockInMode.SCHEDULED,
+                        'clock_shift': scheduled_shift,
+                        'clock_in_mode': AttendanceRecord.ClockInMode.COVER if resolved_schedule['kind'] == 'COVER' else AttendanceRecord.ClockInMode.SCHEDULED,
                         'time_in': time_in,
                         'time_out': time_out,
                         'status': status,
