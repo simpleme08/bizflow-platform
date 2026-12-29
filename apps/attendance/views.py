@@ -132,7 +132,7 @@ def _clock_state(employee):
     last_action_at = open_record.time_in if open_record else (latest_record.time_out if latest_record else None)
     resolved_schedule = resolve_schedule(employee, today)
     scheduled_shift = resolved_schedule.get('shift')
-    is_scheduled = resolved_schedule['kind'] == 'SCHEDULED'
+    is_scheduled = resolved_schedule['kind'] in ('SCHEDULED', 'EXCEPTION')
     is_cover = resolved_schedule['kind'] == 'COVER'
     return {
         'employee_name': f'{employee.first_name} {employee.last_name}',
@@ -358,7 +358,7 @@ def clock_action(request):
         scheduled_shift = resolved_schedule.get('shift')
         if resolved_schedule['kind'] == 'COVER':
             mode = AttendanceRecord.ClockInMode.COVER
-        elif resolved_schedule['kind'] == 'SCHEDULED':
+        elif resolved_schedule['kind'] in ('SCHEDULED', 'EXCEPTION'):
             mode = AttendanceRecord.ClockInMode.SCHEDULED
         else:
             requested_mode=request.POST.get('clock_in_mode','').upper()
@@ -567,7 +567,7 @@ def record_attendance(request):
                 is_active=True,
             )
             resolved_schedule = resolve_schedule(employee, attendance_date)
-            if resolved_schedule['kind'] not in ('SCHEDULED', 'COVER'):
+            if resolved_schedule['kind'] not in ('SCHEDULED', 'EXCEPTION', 'COVER'):
                 return JsonResponse({'detail': 'Employee has no scheduled or approved cover shift for this date.'}, status=400)
             assignment = resolved_schedule.get('assignment')
             scheduled_shift = resolved_schedule.get('shift')
@@ -671,7 +671,7 @@ def import_timekeeping(request):
             if status not in status_values: raise ValueError('Status must be PRESENT, ABSENT, LEAVE, or HOLIDAY.')
             employee=Employee.objects.get(employee_number=employee_number.strip(),organization=membership.organization,is_active=True)
             resolved_schedule = resolve_schedule(employee, attendance_day)
-            if resolved_schedule['kind'] not in ('SCHEDULED', 'COVER'):
+            if resolved_schedule['kind'] not in ('SCHEDULED', 'EXCEPTION', 'COVER'):
                 raise ValueError('Employee has no scheduled or approved cover shift on this date.')
             prepared.append((employee, attendance_day, _cell_datetime(attendance_day, time_in), _cell_datetime(attendance_day, time_out), status, str(remarks or '')))
         except Employee.DoesNotExist: errors.append({'row':row_number,'detail':'Employee Number was not found in your organization.'})
