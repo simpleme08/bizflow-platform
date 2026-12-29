@@ -566,15 +566,17 @@ def record_attendance(request):
                 organization=membership.organization,
                 is_active=True,
             )
-            assignment = (
-                employee.assignments.filter(start_date__lte=attendance_date)
-                .filter(Q(end_date__isnull=True) | Q(end_date__gte=attendance_date))
-                .order_by('-is_primary', '-start_date')
-                .select_related('shift_template')
-                .first()
+            schedule = resolve_schedule(employee, attendance_date)
+            assignment = schedule.get('assignment')
+            cover_shift = schedule.get('cover_shift')
+            shift = schedule.get('shift')
+            if shift is None:
+                return JsonResponse({'detail': 'Employee has no active schedule for this date.'}, status=400)
+            clock_in_mode = (
+                AttendanceRecord.ClockInMode.COVER
+                if schedule['kind'] == 'COVER'
+                else AttendanceRecord.ClockInMode.SCHEDULED
             )
-            if assignment is None:
-                return JsonResponse({'detail': 'Employee has no active assignment for this date.'}, status=400)
 
             try:
                 record, _ = AttendanceRecord.objects.update_or_create(
@@ -583,8 +585,9 @@ def record_attendance(request):
                     segment_number=segment_number,
                     defaults={
                         'assignment': assignment,
-                        'clock_shift': assignment.shift_template,
-                        'clock_in_mode': AttendanceRecord.ClockInMode.SCHEDULED,
+                        'cover_shift': cover_shift,
+                        'clock_shift': shift,
+                        'clock_in_mode': clock_in_mode,
                         'time_in': time_in,
                         'time_out': time_out,
                         'status': status,
