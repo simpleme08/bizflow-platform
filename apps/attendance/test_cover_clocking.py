@@ -13,7 +13,7 @@ from apps.attendance.models import AttendanceRecord
 from apps.attendance.services import AttendanceCalculator
 from apps.employees.models import Employee, EmployeeAssignment
 from apps.organization.models import Organization, OrganizationMembership
-from apps.workforce.models import CoverShift, ShiftTemplate
+from apps.workforce.models import CoverShift, ScheduleException, ShiftTemplate
 
 
 class FlexibleClockingTests(TestCase):
@@ -81,6 +81,30 @@ class FlexibleClockingTests(TestCase):
         self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.COVER)
         self.assertEqual(record.clock_shift, self.shift)
         self.assertIsNone(record.assignment_id)
+        self.assertEqual(record.remarks, '')
+
+
+    def test_approved_working_schedule_exception_is_scheduled_clock_in(self):
+        ScheduleException.objects.create(
+            employee=self.employee,
+            work_date=timezone.localdate(),
+            shift_template=self.shift,
+            reason='Approved temporary workday',
+            status=ScheduleException.Status.APPROVED,
+            approved_by=self.user,
+            decided_by=self.user,
+            decided_at=timezone.now(),
+        )
+
+        response = self.client.post('/clock/action/', {
+            'action': 'CLOCK_IN',
+            'photo': self.photo(),
+        })
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record = AttendanceRecord.objects.get(employee=self.employee, attendance_date=timezone.localdate())
+        self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.SCHEDULED)
+        self.assertEqual(record.clock_shift, self.shift)
         self.assertEqual(record.remarks, '')
 
     def test_clock_state_allows_punch_without_assignment(self):
