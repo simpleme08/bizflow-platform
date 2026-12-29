@@ -85,6 +85,7 @@ def resolve_schedule(employee, work_date):
             'shift': assignment.shift_template,
             'client': assignment.client,
             'client_site': assignment.client_site,
+            'assignment': assignment,
             'cover_shift': None,
         }
 
