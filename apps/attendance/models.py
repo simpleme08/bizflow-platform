@@ -76,8 +76,12 @@ class AttendanceRecord(BaseModel):
             assignment_shift_organization_id = self.assignment.shift_template.organization_id
             if assignment_shift_organization_id is not None and assignment_shift_organization_id != self.employee.organization_id:
                 raise ValidationError('The assigned shift must belong to the same organization as the employee.')
-        if self.clock_in_mode == self.ClockInMode.SCHEDULED and not self.assignment_id:
-            raise ValidationError('A scheduled clock-in requires an employee assignment.')
+        if self.clock_in_mode == self.ClockInMode.SCHEDULED and not (self.assignment_id or self.clock_shift_id):
+            raise ValidationError('A scheduled clock-in requires a resolved shift.')
+        if self.clock_in_mode == self.ClockInMode.COVER and not self.cover_shift_id:
+            raise ValidationError('A cover clock-in requires an approved cover shift.')
+        if self.clock_in_mode != self.ClockInMode.COVER and self.cover_shift_id:
+            raise ValidationError('Only cover clock-ins can reference a cover shift.')
         if self.time_in and timezone.localtime(self.time_in).date() != self.attendance_date:
             raise ValidationError('Time in must use the attendance date in Asia/Manila.')
         if self.time_in and self.time_out and self.time_out <= self.time_in:
