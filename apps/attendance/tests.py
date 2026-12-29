@@ -867,6 +867,52 @@ class ManualAttendanceWriteAtomicityTests(TestCase):
         self.assertEqual(record.clock_shift, rule_shift)
         self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.SCHEDULED)
 
+    def test_timekeeping_import_uses_effective_recurring_schedule(self):
+        from openpyxl import Workbook
+
+        rule_shift = ShiftTemplate.objects.create(
+            name='Imported Recurring Shift',
+            start_time=time(9),
+            end_time=time(18),
+        )
+        ScheduleRule.objects.create(
+            employee=self.employee,
+            shift_template=rule_shift,
+            effective_from=self.attendance_date - timedelta(days=7),
+            weekdays=[self.attendance_date.weekday()],
+            rest_days=[],
+        )
+        workbook = Workbook()
+        sheet = workbook.active
+        sheet.append(['Employee Number', 'Attendance Date', 'Time In', 'Time Out', 'Status', 'Remarks'])
+        sheet.append([
+            self.employee.employee_number,
+            self.attendance_date,
+            time(9),
+            time(18),
+            'PRESENT',
+            'Recurring schedule import',
+        ])
+        buffer = BytesIO()
+        workbook.save(buffer)
+        upload = SimpleUploadedFile(
+            'attendance-recurring.xlsx',
+            buffer.getvalue(),
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        )
+
+        response = self.client.post('/api/attendance/import/', {'file': upload})
+
+        self.assertEqual(response.status_code, 200, response.content)
+        record = AttendanceRecord.objects.get(
+            employee=self.employee,
+            attendance_date=self.attendance_date,
+            segment_number=1,
+        )
+        self.assertIsNone(record.assignment)
+        self.assertEqual(record.clock_shift, rule_shift)
+        self.assertEqual(record.clock_in_mode, AttendanceRecord.ClockInMode.SCHEDULED)
+
     def test_manual_attendance_rejects_malformed_employee_id(self):
         payload = self.payload()
         payload['employee_id'] = 'not-a-uuid'
