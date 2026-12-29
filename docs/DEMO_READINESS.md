@@ -1,14 +1,14 @@
-# BizFlow local trial and HR demo readiness — 29 December 2026
+# BizFlow local trial and HR demo readiness — 30 December 2026
 
 This document separates automated code readiness from the manual work-PC checks that must still be completed before the first trial.
 
-## Current status — 29 December 2026
+## Current status — 30 December 2026
 
-**Code and CI:** PR #132 (Pantone Aqua Splash UI) and PR #133 (attendance GPS/geofence, role-scoped location visibility, camera transform fix, and dry-run retention command) are merged into `staging/ceo-demo`. The merge commit is `c4e7956e0ff21c101ad6053e328a26196ad4a096`. GitHub Actions reports successful `Django CI` and `Django tests` runs for that commit. This is automated repository evidence, not live browser acceptance.
+**Code and CI:** PRs #132 (Pantone Aqua Splash UI), #133 (attendance GPS/geofence and provisional 90-day retention controls), #137 (recurring and approved cover-shift clocking), #138 (payroll authorization/tenant-isolation regression tests), and #139 (private-media tenant-isolation regression tests) are merged into `staging/ceo-demo`. The latest staging-branch merge commit is `6eade7f0d3cdd3eadddc83aa8c2745346c124a15`. GitHub Actions `Django CI` and `Django tests` passed for the preceding staging commit `580f94a58748b6e3534508de4cf3c0a7f00de462` (runs 876 and 2114). All required PR #139 checks passed, including `Django CI`, the Windows local-trial job, and the separate `Django tests` workflow (run 2115). These are automated repository checks, not live browser acceptance.
 
-**Render configuration:** `bizflow-hris-staging` is configured to use `staging/ceo-demo`. Auto-deploy is disabled. The latest verified live deployment remains commit `602e8c8e0fe0417daa4e2004a22ee1d0049a6151` from 24 December 2026, so the two newer staging commits are not yet live. The service start command runs `python manage.py migrate --noinput` before Gunicorn starts.
+**Render configuration:** `bizflow-hris-staging` is configured to use `staging/ceo-demo`; auto-deploy is disabled. The latest verified live deployment remains commit `4ec7b9747f92be3055112d66269349219b725d6f` from 29 December 2026. The newer staging commits are not yet live. The service start command runs `python manage.py migrate --noinput` before Gunicorn starts.
 
-**Deployment gate:** A fresh Supabase staging database backup/restore point has not been confirmed. Do not trigger deployment or migrations until the operator confirms that backup. No staging deployment, migration, data reset, or retention deletion has been run as part of this status check.
+**Deployment gate:** A fresh Supabase staging database backup/restore point has not been confirmed. The four demo startup flags have not been reviewed. Do not trigger deployment or migrations until the backup and startup-flag review are complete. No staging deployment, migration, data reset, or retention deletion has been run as part of this status check.
 
 **Live runtime and work-PC:** not verified. The readiness and health URLs could not be independently retrieved by the available browser checker, and the 28 December Render log query returned no entries. No conclusion about current application health or browser behavior should be drawn from those facts.
 
@@ -99,10 +99,13 @@ See `docs/master-checklist.md`, `docs/production-launch.md`, and `docs/FIRST_CUS
 - Detailed audit access is limited to explicitly allowed HR/executive roles, and the audit API is GET-only (PR #119).
 - Pantone Aqua Splash styling is applied to shared application CSS, login and ESS while preserving the existing ESS information architecture (PR #132).
 - Clock In GPS metadata, geofence checks, role-scoped location visibility and the camera canvas mirror correction are included. The 90-day GPS retention default remains provisional; the cleanup command is dry-run unless explicitly executed (PR #133).
+- Clock-in, manual attendance and timekeeping import resolve recurring schedules and approved cover shifts consistently, retaining cover-shift provenance (PR #137).
+- Payroll role-boundary and cross-organization authorization regression tests cover prohibited processing, approval and payment actions (PR #138).
+- Private attendance-proof and employee-document tenant-isolation regression tests are merged in PR #139; its Django CI, Windows local-trial and Django tests workflows passed.
 
 ## Staging release blocker
 
-The Render service is already configured for the isolated `staging/ceo-demo` branch; the legacy branch remains untouched. The staging branch intentionally contains staging-specific changes and is not to be force-pushed or replaced as part of this release. The remaining release gate is a confirmed fresh Supabase staging backup/restore point. After confirmation, deploy the current branch, verify migration and startup logs, then perform the browser acceptance checks below. Until then, the Pantone UI and attendance GPS changes are merged and CI-verified but are not live on Render.
+The Render service is already configured for the isolated `staging/ceo-demo` branch; the legacy branch remains untouched. The staging branch intentionally contains staging-specific changes and is not to be force-pushed or replaced as part of this release. Before deployment, confirm a fresh Supabase staging backup/restore point and safely review the four demo startup flags without exposing their values. Then review the migration plan and rollback path. Only after those checks should staging be deployed and browser acceptance performed. The merged UI, GPS/geofence, scheduling, payroll authorization and private-media security changes are CI-verified but are not live on Render.
 
 ## Production remains a separate gate
 
