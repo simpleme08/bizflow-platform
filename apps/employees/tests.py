@@ -343,9 +343,12 @@ class EmployeeManagementApiTests(TestCase):
             response = self.client.post('/api/employees/', data=json.dumps(self.payload), content_type='application/json')
         self.assertEqual(response.status_code, 201, response.content)
         employee = Employee.objects.get(work_email='alex.reyes@example.test')
-        self.assertTrue(employee.user.check_password('Password1'))
+        temporary_password = response.json()['initial_password']
+        self.assertGreaterEqual(len(temporary_password), 24)
+        self.assertEqual(response['Cache-Control'], 'no-store')
+        self.assertNotEqual(temporary_password, 'Password1')
+        self.assertTrue(employee.user.check_password(temporary_password))
         self.assertTrue(employee.user.account_security.force_password_change)
-        self.assertEqual(response.json()['initial_password'], 'Password1')
 
     def test_shared_temporary_password_is_not_used_outside_staging(self):
         from django.test import override_settings

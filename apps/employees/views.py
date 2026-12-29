@@ -147,7 +147,7 @@ def _employee_role_options():
     ]
 
 
-def _create_employee_account(employee_values, organization, role=OrganizationMembership.Role.EMPLOYEE):
+def _create_employee_account(employee_values, organization, role=OrganizationMembership.Role.EMPLOYEE, temporary_password=None):
     User = get_user_model()
     username_field = User.USERNAME_FIELD
     username_base = slugify(employee_values['employee_number'])[:120] or 'employee'
@@ -162,7 +162,7 @@ def _create_employee_account(employee_values, organization, role=OrganizationMem
         email=email,
         first_name=employee_values['first_name'],
         last_name=employee_values['last_name'],
-        password='Password1' if settings.ENVIRONMENT == 'staging' else secrets.token_urlsafe(48),
+        password=temporary_password or secrets.token_urlsafe(48),
     )
     user.is_active = True
     user.save(update_fields=('is_active',))
@@ -202,7 +202,7 @@ def employee_directory(request):
                 raise ValidationError({'work_email': 'An account already uses this email address. Ask an administrator to review the existing account.'})
             if not activation_allowed(membership.organization):
                 raise ValidationError('Your organization cannot add another active employee under its current plan or subscription.')
-            initial_password = 'Password1' if settings.ENVIRONMENT == 'staging' else None
+            initial_password = secrets.token_urlsafe(24) if settings.ENVIRONMENT == 'staging' else None
             with transaction.atomic():
                 organization = Organization.objects.select_for_update().get(pk=membership.organization_id)
                 sequence = Employee.objects.filter(organization=organization).count() + 1
@@ -212,7 +212,7 @@ def employee_directory(request):
                     sequence += 1
                     employee_number = f'EMP-{organization_code}-{sequence:06d}'
                 values['employee_number'] = employee_number
-                user = _create_employee_account(values, organization, role=role)
+                user = _create_employee_account(values, organization, role=role, temporary_password=initial_password)
                 employee = Employee(user=user, organization=organization, **values)
                 employee.is_active = employee.status in {Employee.Status.ONBOARDING, Employee.Status.PROBATIONARY, Employee.Status.REGULAR}
                 employee.full_clean()
@@ -228,7 +228,11 @@ def employee_directory(request):
             response_data = {'employee': _employee_payload(employee, private=True)}
             if initial_password:
                 response_data['initial_password'] = initial_password
-            return JsonResponse(response_data, status=201)
+            response = JsonResponse(response_data, status=201)
+            if initial_password:
+                response['Cache-Control'] = 'no-store'
+                response['Pragma'] = 'no-cache'
+            return response
         except (ValueError, TypeError, ValidationError) as exc:
             detail = exc.message_dict if hasattr(exc, 'message_dict') else str(exc)
             return JsonResponse({'detail': detail}, status=400)
