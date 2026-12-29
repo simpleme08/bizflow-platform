@@ -166,6 +166,12 @@ class AttendanceCalculatorTests(TestCase):
         self.assertContains(response, '<form id="login-form" method="post" action="/clock/login/">')
         self.assertContains(response, 'name="csrfmiddlewaretoken"')
 
+    def test_clock_kiosk_resets_server_session_after_each_saved_transaction(self):
+        response = self.client.get('/clock/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, "await send('/clock/logout/',{method:'POST'")
+
     def test_clock_logout_clears_employee_session_after_transaction(self):
         response = self.client.post('/clock/logout/')
 
