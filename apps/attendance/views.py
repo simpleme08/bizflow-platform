@@ -579,7 +579,6 @@ def record_attendance(request):
                     segment_number=segment_number,
                     defaults={
                         'cover_shift': resolved_schedule.get('cover_shift'),
-                        'cover_shift': resolved_schedule.get('cover_shift'),
                         'assignment': assignment,
                         'clock_shift': scheduled_shift,
                         'clock_in_mode': AttendanceRecord.ClockInMode.COVER if resolved_schedule['kind'] == 'COVER' else AttendanceRecord.ClockInMode.SCHEDULED,
@@ -707,6 +706,7 @@ def import_timekeeping(request):
                     attendance_date=attendance_day,
                     segment_number=1,
                     defaults={
+                        'cover_shift': resolved_schedule.get('cover_shift'),
                         'assignment': assignment,
                         'clock_shift': scheduled_shift,
                         'clock_in_mode': AttendanceRecord.ClockInMode.COVER if resolved_schedule['kind'] == 'COVER' else AttendanceRecord.ClockInMode.SCHEDULED,
