@@ -126,3 +126,16 @@ These final items depend on live infrastructure, third-party accounts and organi
 - `docs/OPERATIONS.md` — routine operations and releases
 - `docs/production-launch.md` — production go-live gate
 - `docs/CONTRIBUTING.md` — development workflow
+
+
+## Recent staging hardening — 30 December 2026
+
+- [x] PR #137 merged: recurring schedule and approved cover-shift resolution is used by clock-in, manual attendance and timekeeping import; attendance retains cover-shift provenance.
+- [x] PR #138 merged: payroll role-boundary and cross-organization authorization regression tests.
+- [x] PR #139 merged: private attendance-proof and employee-document tenant-isolation regression tests; Django CI, Windows local-trial and separate Django tests workflows passed.
+- [ ] Confirm fresh Supabase staging backup/restore point.
+- [ ] Review the four Render demo startup flags safely; never expose their values.
+- [ ] Review migration and rollback plan before staging deployment.
+- [ ] Complete staging browser acceptance after a separately authorized, safety-gated deployment.
+
+The latest verified staging-branch merge commit is `6eade7f0d3cdd3eadddc83aa8c2745346c124a15`. The latest verified Render live commit remains `4ec7b9747f92be3055112d66269349219b725d6f`; merged staging changes are not assumed deployed. Production remains locked pending all operational, security, privacy and compliance gates.
