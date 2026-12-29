@@ -20,6 +20,7 @@ def resolve_schedule(employee, work_date):
             'client': cover.client,
             'client_site': cover.client_site,
             'cover_shift': cover,
+            'assignment': None,
         }
 
     exception = ScheduleException.objects.filter(
@@ -34,6 +35,7 @@ def resolve_schedule(employee, work_date):
             'client': None,
             'client_site': None,
             'cover_shift': None,
+            'assignment': None,
         }
 
     rules = ScheduleRule.objects.filter(
@@ -63,12 +65,13 @@ def resolve_schedule(employee, work_date):
             'client': None,
             'client_site': None,
             'cover_shift': None,
+            'assignment': None,
         }
 
     # An effective recurring rule also defines its off-days. Do not let a legacy
     # assignment silently turn an explicit rule rest-day back into a workday.
     if has_effective_rules:
-        return {'kind': 'REST', 'shift': None, 'client': None, 'client_site': None, 'cover_shift': None}
+        return {'kind': 'REST', 'shift': None, 'client': None, 'client_site': None, 'cover_shift': None, 'assignment': None}
 
     # Legacy/effective-dated assignments are the base schedule when no recurring
     # rule or approved date-specific override applies. Keep the same precedence
@@ -86,6 +89,7 @@ def resolve_schedule(employee, work_date):
             'client': assignment.client,
             'client_site': assignment.client_site,
             'cover_shift': None,
+            'assignment': assignment,
         }
 
     return {'kind': 'REST', 'shift': None, 'client': None, 'client_site': None, 'cover_shift': None}
