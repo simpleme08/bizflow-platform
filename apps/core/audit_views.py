@@ -27,6 +27,13 @@ def _can_view_audit(membership):
     )
 
 
+def _safe_csv_cell(value):
+    """Keep untrusted audit values from being interpreted as spreadsheet formulas."""
+    value = '' if value is None else str(value)
+    if value.lstrip().startswith(('=', '+', '-', '@')):
+        return "'" + value
+    return value
+
 @require_GET
 def audit_api(request):
     if not request.user.is_authenticated:
@@ -67,17 +74,20 @@ def audit_api(request):
     if request.GET.get('format') == 'csv':
         response = HttpResponse(content_type='text/csv')
         response['Content-Disposition'] = 'attachment; filename="audit-log.csv"'
+        response['Cache-Control'] = 'private, no-store'
+        response['Pragma'] = 'no-cache'
+        response['X-Content-Type-Options'] = 'nosniff'
         writer = csv.writer(response)
         writer.writerow(['Timestamp', 'Action', 'Entity Type', 'Entity ID', 'Actor', 'Details'])
         for event in events[:limit]:
-            writer.writerow([
+            writer.writerow(_safe_csv_cell(value) for value in (
                 event.created_at.isoformat(),
                 event.action,
                 event.entity_type,
                 event.entity_id,
                 event.actor.username if event.actor else '',
                 event.details,
-            ])
+            ))
         return response
 
     return JsonResponse({

@@ -1,3 +1,6 @@
+import csv
+import io
+
 from django.contrib.auth import get_user_model
 from django.test import TestCase
 
@@ -30,3 +33,29 @@ class AuditApiTests(TestCase):
         response = self.client.get('/api/audit/?format=csv')
         self.assertEqual(response.status_code, 200)
         self.assertIn('test.action', response.content.decode())
+
+    def test_audit_csv_export_neutralizes_spreadsheet_formulas(self):
+        AuditEvent.objects.create(
+            organization=self.org,
+            actor=self.user,
+            action='=HYPERLINK("https://example.invalid","open")',
+            entity_type='\v=HYPERLINK("https://example.invalid","open")',
+            entity_id='  +SUM(1,1)',
+            details={'ok': True},
+        )
+
+        response = self.client.get('/api/audit/?format=csv')
+
+        self.assertEqual(response.status_code, 200)
+        rows = list(csv.reader(io.StringIO(response.content.decode(), newline='')))
+        self.assertTrue(rows[1][1].startswith("'=HYPERLINK"))
+        self.assertTrue(rows[1][2].startswith("'\v=HYPERLINK"))
+        self.assertTrue(rows[1][3].startswith("'  +SUM"))
+
+    def test_audit_csv_export_is_not_cached(self):
+        response = self.client.get('/api/audit/?format=csv')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response['Cache-Control'], 'private, no-store')
+        self.assertEqual(response['Pragma'], 'no-cache')
+        self.assertEqual(response['X-Content-Type-Options'], 'nosniff')
