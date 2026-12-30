@@ -65,6 +65,9 @@ class SeedHsisManilaDemoTests(TestCase):
         user = get_user_model().objects.get(username="hsi_manila_agent_01")
         user.set_password("ManuallyChanged-Password-2026!")
         user.save(update_fields=["password"])
+        security = AccountSecurity.objects.get(user=user)
+        security.force_password_change = False
+        security.save(update_fields=["force_password_change"])
 
         before = {
             "employees": Employee.objects.filter(organization=org).count(),
@@ -86,6 +89,8 @@ class SeedHsisManilaDemoTests(TestCase):
         }
         self.assertEqual(after, before)
         self.assertTrue(user.check_password("ManuallyChanged-Password-2026!"))
+        security.refresh_from_db()
+        self.assertFalse(security.force_password_change)
 
     def test_dry_run_rolls_back_all_created_records(self):
         call_command("seed_hsis_manila_demo", dry_run=True, verbosity=0)
