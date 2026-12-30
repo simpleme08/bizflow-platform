@@ -152,6 +152,7 @@ class EmployeeDocument(BaseModel):
     issued_date = models.DateField(null=True, blank=True)
     expiry_date = models.DateField(null=True, blank=True)
     is_required = models.BooleanField(default=False)
+    retention_hold = models.BooleanField(default=False)
     status = models.CharField(max_length=20, default='ACTIVE')
 
     class Meta:
