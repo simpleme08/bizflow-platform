@@ -50,6 +50,20 @@ class SeedHsisManilaDemoTests(TestCase):
         )
         self.assertEqual(statuses, {"PENDING", "APPROVED", "REJECTED"})
 
+    def test_uses_existing_staging_demo_password_when_hsis_password_is_unset(self):
+        with patch.dict(
+            "os.environ",
+            {
+                "BIZFLOW_HSIS_DEMO_PASSWORD": "",
+                "BIZFLOW_DEMO_PASSWORD": self.password,
+            },
+        ):
+            self.seed()
+
+        owner = get_user_model().objects.get(username="hsi_manila_owner")
+        self.assertTrue(owner.check_password(self.password))
+        self.assertTrue(owner.account_security.force_password_change)
+
     def test_new_demo_accounts_require_password_change_on_first_login(self):
         self.seed()
 
