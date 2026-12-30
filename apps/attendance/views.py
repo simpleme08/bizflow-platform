@@ -128,7 +128,7 @@ def _clock_state(employee):
     today = timezone.localdate()
     open_record = employee.attendance_records.filter(attendance_date=today, time_in__isnull=False, time_out__isnull=True).order_by('-time_in').first()
     today_record = employee.attendance_records.filter(attendance_date=today).order_by('-created_at').first()
-    latest_record = employee.attendance_records.order_by('-attendance_date', '-time_in', '-created_at').first()
+    latest_record = employee.attendance_records.order_by('-attendance_date', '-created_at').first()
     last_action = 'CLOCKED_IN' if open_record else ('CLOCKED_OUT' if latest_record and latest_record.time_out else ('CLOCKED_IN' if latest_record and latest_record.time_in else 'NOT_STARTED'))
     last_action_at = open_record.time_in if open_record else (latest_record.time_out if latest_record and latest_record.time_out else (latest_record.time_in if latest_record else None))
     resolved_schedule = resolve_schedule(employee, today)
