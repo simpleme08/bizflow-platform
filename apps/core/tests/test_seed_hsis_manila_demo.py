@@ -125,4 +125,42 @@ class SeedHsisManilaDemoTests(TestCase):
         self.assertEqual(membership.organization_id, other_org.id)
         self.assertEqual(membership.role, OrganizationMembership.Role.EMPLOYEE)
 
+    def test_refuses_to_claim_an_existing_unlinked_owner_account(self):
+        owner = get_user_model().objects.create_user(
+            username="hsi_manila_owner",
+            password="Existing-Owner-Password-2026!",
+            first_name="Existing",
+            last_name="Account",
+        )
+
+        with self.assertRaises(CommandError):
+            self.seed()
+
+        self.assertFalse(
+            Organization.objects.filter(slug="high-speed-internet-support").exists()
+        )
+        owner.refresh_from_db()
+        self.assertTrue(owner.check_password("Existing-Owner-Password-2026!"))
+        self.assertEqual(owner.first_name, "Existing")
+        self.assertFalse(owner.organization_memberships.exists())
+
+    def test_refuses_to_claim_an_existing_unlinked_employee_account(self):
+        user = get_user_model().objects.create_user(
+            username="hsi_manila_hr",
+            password="Existing-HR-Password-2026!",
+            first_name="Existing",
+            last_name="HR",
+        )
+
+        with self.assertRaises(CommandError):
+            self.seed()
+
+        self.assertFalse(
+            Organization.objects.filter(slug="high-speed-internet-support").exists()
+        )
+        user.refresh_from_db()
+        self.assertTrue(user.check_password("Existing-HR-Password-2026!"))
+        self.assertEqual(user.first_name, "Existing")
+        self.assertFalse(user.organization_memberships.exists())
+
 # Staging-branch CI validation.
