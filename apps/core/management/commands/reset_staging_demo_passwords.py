@@ -14,7 +14,6 @@ class Command(BaseCommand):
         "verified staging service. Does not create or reactivate accounts."
     )
 
-    STAGING_HOST = "bizflow-hris-staging.onrender.com"
     DEMO_USERNAMES = (
         "demo_hr",
         "demo_sme",
