@@ -4,9 +4,9 @@ This document separates automated code readiness from the manual work-PC checks 
 
 ## Current status — 30 December 2026
 
-**Staging code:** PRs #132, #133, #137–139, #141–148 and #150 are merged into `staging/ceo-demo`. PR #147 adds the isolated High Speed Internet Support Manila demo dataset command; PR #148 corrects staging-only environment guards and adds an explicitly disabled HSIS seed-on-start switch; PR #150 enforces first-login password change for newly created HSIS demo accounts and safely reuses the existing staging demo password when the HSIS-specific setting is absent.
+**Staging code:** PRs #132, #133, #137–139, #141–148 and #150, #152 and #153 are merged into `staging/ceo-demo`. PR #147 adds the isolated High Speed Internet Support Manila demo dataset command; PR #148 corrects staging-only environment guards and adds an explicitly disabled HSIS seed-on-start switch; PR #150 enforces first-login password change for newly created HSIS demo accounts and safely reuses the existing staging demo password when the HSIS-specific setting is absent.
 
-**Staging branch head:** PR #150 merged as `606652e10cb119e4aa65f5b1fb3ba0ca6796f93e`. PR #150's Django CI, Windows local-trial smoke test, PostgreSQL migration/test workflow and production deployment checks all passed. The merge commit's own push workflows and subsequent live staging deployment are separate verification gates.
+**Staging branch head:** PR #153 (duplicate leave-type index removal) merged as `99d5ece1cded540c6b9c0f4c481dd0e6d22f6ed8`, followed by PR #152 (this readiness documentation refresh) merged as `60f3e53782a7146ca1c83879b9011fda365f8ece`. PR #153's Django CI, PostgreSQL migration/tests and Windows local-trial checks passed. PR #152's Django CI and Windows local-trial checks passed. The migration is merged in source control but has not been applied to the live staging database.
 
 **Render configuration:** The `bizflow-hris-staging` service is configured for `staging/ceo-demo`; auto-deploy remains disabled. The latest deployed Render commit remains `4ec7b9747f92be3055112d66269349219b725d6f`; newer staging code is not live. `DJANGO_ENV=staging`, `DJANGO_DEBUG=False`, and `DJANGO_STORAGE=s3` are configured without triggering a deploy. All staging demo startup mutation flags are explicitly false, including `BIZFLOW_HSIS_DEMO_SEED_ON_START=false`.
 
@@ -52,7 +52,9 @@ The command must refuse production mode, remote database hosts, and a default or
 - [x] Isolated HSIS Manila demo seed command merged (PR #147); staging data has not been seeded.
 - [x] Exact staging environment guard and disabled-by-default seed-on-start control merged (PR #148).
 - [x] PR #150 first-login password-change safeguard and existing staging password fallback merged after Django CI, Windows local trial, PostgreSQL migration/tests and production deployment checks passed.
-- [ ] Confirm all post-merge staging-head GitHub Actions workflows pass, including Windows local trial and PostgreSQL tests.
+- [x] PR #153 removes the duplicate LeaveType code unique index in a migration while preserving field-level uniqueness; Django CI, PostgreSQL migration/tests and Windows local-trial checks passed. The migration is not yet applied to staging.
+- [x] PR #152 refreshes this readiness documentation; Django CI and Windows local-trial checks passed.
+- [ ] Verify the latest staging branch head workflows and deployment readiness before applying migrations.
 - [ ] Confirm a fresh Supabase staging backup/restore point before deployment or seeding.
 - [x] Revoke public Supabase REST role access to the 78 Django-owned public tables and remove PostgreSQL default grants to `anon`/`authenticated`; post-change checks confirmed no direct grants and no public-schema USAGE. Keep RLS policy rollout as a separate, tested task.
 - [ ] Review migrations and rollback plan; verify all startup mutation flags remain false before deployment.
@@ -114,10 +116,11 @@ See `docs/master-checklist.md`, `docs/production-launch.md`, and `docs/FIRST_CUS
 - HSIS Manila seed creates an isolated tenant and synthetic demo dataset; production guard, conflict checks and dry-run rollback are included (PR #147).
 - Staging startup guards require the staging environment and exact HTTPS Render staging hostname. The HSIS seed-on-start flag is disabled by default and currently false in Render (PR #148).
 - PR #150 adds first-login password-change enforcement for newly created HSIS demo accounts and reuses the existing staging demo password only when the HSIS-specific value is absent; required PR CI passed and the change is merged.
+- PR #153 removes the duplicate `LeaveType.code` unique constraint/index while retaining the field-level unique constraint; its migration is merged but not yet applied to staging.
 
 ## Staging release blocker
 
-The Render service remains on its existing live deployment and auto-deploy is disabled. The merged staging branch is not live. Before deployment, confirm a fresh Supabase staging backup/restore point, inspect startup flags without exposing secret values, review migrations and rollback, and verify private storage connectivity. Keep all startup mutation flags false until deployment is authorized and the data-seed decision is made. Only after backup confirmation and explicit staging deployment authorization should the HSIS seed be run, preferably first with `--dry-run`, followed by a controlled real seed. No staging data has been seeded by this work.
+The Render service remains on its existing live deployment and auto-deploy is disabled. Its start command runs `python manage.py migrate --noinput` before Gunicorn, so a manual deploy also applies pending migrations. The merged staging branch is not live. Before deployment, confirm a fresh Supabase staging backup/restore point, inspect startup flags without exposing secret values, review migrations and rollback, and verify private storage connectivity. Keep all startup mutation flags false until deployment is authorized and the data-seed decision is made. Only after backup confirmation and explicit staging deployment authorization should the HSIS seed be run, preferably first with `--dry-run`, followed by a controlled real seed. No staging data has been seeded by this work.
 
 After deployment, perform browser acceptance for the clock transaction reset, camera, GPS/geofence, role boundaries, private media, leave, payroll, reports and HR workflows. CI green is not live acceptance.
 
