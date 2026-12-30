@@ -5,6 +5,8 @@ from django.core.management import call_command, CommandError
 from django.test import TestCase
 from django.utils import timezone
 
+from apps.accounts.models import AccountSecurity
+
 from apps.attendance.models import AttendanceRecord
 from apps.employees.models import Employee
 from apps.leave.models import EmployeeLeaveBalance, LeaveApplication
@@ -47,6 +49,15 @@ class SeedHsisManilaDemoTests(TestCase):
             LeaveApplication.objects.filter(employee__organization=org).values_list("status", flat=True)
         )
         self.assertEqual(statuses, {"PENDING", "APPROVED", "REJECTED"})
+
+    def test_new_demo_accounts_require_password_change_on_first_login(self):
+        self.seed()
+
+        owner = get_user_model().objects.get(username="hsi_manila_owner")
+        employee = get_user_model().objects.get(username="hsi_manila_agent_01")
+
+        self.assertTrue(owner.account_security.force_password_change)
+        self.assertTrue(employee.account_security.force_password_change)
 
     def test_repeat_run_is_idempotent_and_does_not_reset_existing_passwords(self):
         self.seed()
