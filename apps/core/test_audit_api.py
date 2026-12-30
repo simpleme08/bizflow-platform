@@ -36,7 +36,7 @@ class AuditApiTests(TestCase):
             organization=self.org,
             actor=self.user,
             action='=HYPERLINK("https://example.invalid","open")',
-            entity_type='Employee',
+            entity_type='\\v=HYPERLINK(\"https://example.invalid\",\"open\")',
             entity_id='  +SUM(1,1)',
             details={'ok': True},
         )
