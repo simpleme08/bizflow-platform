@@ -45,6 +45,7 @@ class RetentionCommandTests(TestCase):
             status='ARCHIVED',
             expiry_date=timezone.localdate() - timedelta(days=3),
         )
+        EmployeeDocument.objects.filter(pk=document.pk).update(updated_at=old)
         call_command('apply_retention_policy')
         self.assertFalse(AuditEvent.objects.filter(pk=event.pk).exists())
         self.assertFalse(EmployeeDocument.objects.filter(pk=document.pk).exists())
