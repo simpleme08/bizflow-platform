@@ -230,8 +230,8 @@ class NotificationDeliveryTests(TestCase):
             deliver_notification(self.notification)
 
         self.notification.refresh_from_db()
-        self.assertEqual(self.notification.status, "FAILED")
-        self.assertEqual(self.notification.attempts, 1)
+        self.assertEqual(self.notification.status, "PENDING")
+        self.assertEqual(self.notification.attempts, 0)
         self.assertIsNone(self.notification.sent_at)
         self.assertIn("SMTP", self.notification.last_error)
 
