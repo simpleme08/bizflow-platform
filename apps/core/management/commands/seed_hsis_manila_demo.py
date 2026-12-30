@@ -196,6 +196,10 @@ class Command(BaseCommand):
         if owner_created:
             owner.set_password(password)
             owner.save(update_fields=["password"])
+        elif not owner.organization_memberships.filter(organization=organization).exists():
+            raise CommandError(
+                "The HSIS owner username already exists without an HSIS membership; refusing to claim the account."
+            )
         if owner.organization_memberships.exclude(organization=organization).exists():
             raise CommandError("The HSIS owner username is already linked to another organization.")
         owner_membership, _ = OrganizationMembership.objects.get_or_create(
@@ -216,6 +220,10 @@ class Command(BaseCommand):
             if created:
                 user.set_password(password)
                 user.save(update_fields=["password"])
+            elif not user.organization_memberships.filter(organization=organization).exists():
+                raise CommandError(
+                    f"User {username} already exists without an HSIS membership; refusing to claim the account."
+                )
 
             existing_profile = Employee.objects.filter(user=user).first()
             if existing_profile and existing_profile.organization_id != organization.id:
