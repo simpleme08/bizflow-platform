@@ -3,6 +3,8 @@ from datetime import datetime, time, timedelta
 from decimal import Decimal
 
 from django.conf import settings
+
+from apps.accounts.models import AccountSecurity
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
@@ -196,6 +198,10 @@ class Command(BaseCommand):
         if owner_created:
             owner.set_password(password)
             owner.save(update_fields=["password"])
+            AccountSecurity.objects.get_or_create(
+                user=owner,
+                defaults={"force_password_change": True},
+            )
         elif not owner.organization_memberships.filter(organization=organization).exists():
             raise CommandError(
                 "The HSIS owner username already exists without an HSIS membership; refusing to claim the account."
@@ -220,6 +226,10 @@ class Command(BaseCommand):
             if created:
                 user.set_password(password)
                 user.save(update_fields=["password"])
+                AccountSecurity.objects.get_or_create(
+                    user=user,
+                    defaults={"force_password_change": True},
+                )
             elif not user.organization_memberships.filter(organization=organization).exists():
                 raise CommandError(
                     f"User {username} already exists without an HSIS membership; refusing to claim the account."
