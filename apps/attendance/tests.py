@@ -201,6 +201,36 @@ class AttendanceCalculatorTests(TestCase):
         self.assertGreaterEqual(record.hours_worked.total_seconds(), 0)
         self.assertEqual(AttendanceRecord.objects.filter(employee=self.assignment.employee).count(), 1)
 
+    def test_clock_login_shows_latest_transaction_even_when_it_was_on_a_previous_day(self):
+        previous_day = timezone.localdate() - timedelta(days=1)
+        record = AttendanceRecord.objects.create(
+            employee=self.assignment.employee,
+            assignment=self.assignment,
+            attendance_date=previous_day,
+            time_in=timezone.make_aware(datetime.combine(previous_day, time(8))),
+            time_out=timezone.make_aware(datetime.combine(previous_day, time(17))),
+        )
+
+        response = self.client.post('/clock/login/', {'username': 'juan', 'password': 'clock-password'})
+
+        self.assertEqual(response.status_code, 200)
+        state = response.json()
+        self.assertEqual(state['last_action'], 'CLOCKED_OUT')
+        self.assertEqual(state['last_transaction_date'], previous_day.isoformat())
+        self.assertEqual(state['last_transaction_time_in'], record.time_in.isoformat())
+        self.assertEqual(state['last_transaction_time_out'], record.time_out.isoformat())
+        self.assertTrue(state['can_clock_in'])
+
+    def test_clock_page_requires_confirmation_before_returning_to_employee_login(self):
+        response = self.client.get('/clock/')
+
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, 'Transaction confirmed')
+        self.assertContains(response, 'Continue to next employee')
+        self.assertContains(response, 'showConfirmation(data,value)')
+        self.assertContains(response, 'Last transaction:')
+        self.assertContains(response, "timeZone:'Asia/Manila'")
+
     def test_clock_in_does_not_store_location_when_geofencing_is_disabled(self):
         response = self.client.post('/clock/action/', {
             'action': 'CLOCK_IN',
