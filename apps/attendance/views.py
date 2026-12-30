@@ -127,9 +127,10 @@ def clock_page(request): return render(request, 'attendance/clock.html')
 def _clock_state(employee):
     today = timezone.localdate()
     open_record = employee.attendance_records.filter(attendance_date=today, time_in__isnull=False, time_out__isnull=True).order_by('-time_in').first()
-    latest_record = employee.attendance_records.filter(attendance_date=today).order_by('-created_at').first()
-    last_action = 'CLOCKED_IN' if open_record else ('CLOCKED_OUT' if latest_record and latest_record.time_out else 'NOT_STARTED')
-    last_action_at = open_record.time_in if open_record else (latest_record.time_out if latest_record else None)
+    today_record = employee.attendance_records.filter(attendance_date=today).order_by('-created_at').first()
+    latest_record = employee.attendance_records.order_by('-attendance_date', '-created_at').first()
+    last_action = 'CLOCKED_IN' if open_record else ('CLOCKED_OUT' if latest_record and latest_record.time_out else ('CLOCKED_IN' if latest_record and latest_record.time_in else 'NOT_STARTED'))
+    last_action_at = open_record.time_in if open_record else (latest_record.time_out if latest_record and latest_record.time_out else (latest_record.time_in if latest_record else None))
     resolved_schedule = resolve_schedule(employee, today)
     scheduled_shift = resolved_schedule.get('shift')
     is_scheduled = resolved_schedule['kind'] in ('SCHEDULED', 'EXCEPTION')
@@ -140,14 +141,17 @@ def _clock_state(employee):
         'last_action': last_action,
         'last_action_at': last_action_at.isoformat() if last_action_at else None,
         'attendance_date': today.isoformat(),
-        'shift_name': scheduled_shift.name if scheduled_shift else (latest_record.clock_shift.name if latest_record and latest_record.clock_shift_id else None),
+        'shift_name': scheduled_shift.name if scheduled_shift else (today_record.clock_shift.name if today_record and today_record.clock_shift_id else None),
         'can_clock_in': open_record is None and employee.is_active,
         'can_clock_out': open_record is not None,
         'assignment_available': is_scheduled or is_cover,
-        'clock_in_mode': latest_record.clock_in_mode if latest_record else None,
+        'clock_in_mode': today_record.clock_in_mode if today_record else None,
+        'last_transaction_date': latest_record.attendance_date.isoformat() if latest_record else None,
+        'last_transaction_time_in': latest_record.time_in.isoformat() if latest_record and latest_record.time_in else None,
+        'last_transaction_time_out': latest_record.time_out.isoformat() if latest_record and latest_record.time_out else None,
         'clocking_note': 'Approved cover shift' if is_cover else ('Scheduled shift' if is_scheduled else 'No scheduled shift. You may still clock in for an approved cover or unscheduled shift; the punch will be flagged for schedule reconciliation before payroll approval.'),
         'clock_in_photo_captured': bool(open_record and open_record.clock_in_photo),
-        'clock_out_photo_captured': bool(latest_record and latest_record.time_out and latest_record.clock_out_photo),
+        'clock_out_photo_captured': bool(today_record and today_record.time_out and today_record.clock_out_photo),
         'geofence_enabled': employee.organization.clock_geofence_enabled,
     }
 
