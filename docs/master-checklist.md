@@ -78,7 +78,7 @@
 - [x] Add configurable employee onboarding/offboarding checklists and required-document gates per organization.
 - [x] Add employee document expiry notifications and configurable retention rules.
 - [x] Add notifications/email delivery for approvals, payroll release, leave decisions and important HR events.
-  - Transactional SMTP infrastructure, retryable notification outbox, leave decisions and payroll release/payment notifications are implemented.
+  - Code-level SMTP infrastructure, retryable notification outbox, leave decisions and payroll release/payment notifications are implemented. Render staging SMTP host configuration is absent, so outbound delivery is not verified.
 - [x] Add self-service password recovery/email verification for production onboarding.
 
 ### Reporting and audit
@@ -130,12 +130,28 @@ These final items depend on live infrastructure, third-party accounts and organi
 
 ## Recent staging hardening — 30 December 2026
 
-- [x] PR #137 merged: recurring schedule and approved cover-shift resolution is used by clock-in, manual attendance and timekeeping import; attendance retains cover-shift provenance.
+- [x] PR #132 merged: Pantone Aqua Splash shared UI styling, login and ESS.
+- [x] PR #133 merged: clock-in GPS coordinates/accuracy, geofence validation, role-scoped location access and provisional 90-day GPS retention controls.
+- [x] PR #137 and #146 merged: recurring schedule and approved cover-shift resolution with regression coverage for clocking, manual attendance and imports.
 - [x] PR #138 merged: payroll role-boundary and cross-organization authorization regression tests.
-- [x] PR #139 merged: private attendance-proof and employee-document tenant-isolation regression tests; Django CI, Windows local-trial and separate Django tests workflows passed.
+- [x] PR #139 merged: private attendance-proof and employee-document tenant-isolation regression tests.
+- [x] PR #142 merged: statutory payroll remittance export audit logging without employee identifiers or export contents.
+- [x] PR #143 merged: unique temporary credentials and no-store staging demo password repair; existing accounts are not automatically rotated.
+- [x] PR #144 merged: audit CSV formula-injection protection and private/no-cache response headers.
+- [x] PR #145 merged: employee document retention holds; cutoff uses `updated_at` as a conservative proxy. Cleanup has not been run.
+- [x] PR #147 merged: isolated HSIS Manila demo seed command, with production guard, conflict checks and dry-run rollback. No staging seed has been run.
+- [x] PR #148 merged: exact staging environment/host guards and disabled-by-default HSIS seed-on-start control.
+- [x] PR #150 merged: first-login password-change enforcement for new HSIS demo accounts and fallback to the existing staging demo password; Django CI, Windows local trial and PostgreSQL migration/test workflows passed.
+- [ ] Confirm all post-merge staging-head CI workflows pass.
 - [ ] Confirm fresh Supabase staging backup/restore point.
-- [ ] Review the four Render demo startup flags safely; never expose their values.
-- [ ] Review migration and rollback plan before staging deployment.
-- [ ] Complete staging browser acceptance after a separately authorized, safety-gated deployment.
+- [x] Revoke Supabase `anon`/`authenticated` public-schema and table/sequence/function access across the 78 Django-owned tables; remove PostgreSQL-owned default grants to those API roles and verify the post-change grants. RLS policy rollout remains a separate hardening task.
+- [ ] Verify private S3 storage connectivity and staging SMTP delivery.
+- [ ] Review migrations, rollback and all staging startup flags before any authorized deployment.
+- [ ] Perform staging browser acceptance after explicit deployment authorization.
+- [ ] Confirm the 90-day GPS retention period with CEO; this is provisional, not permanent policy.
 
-The latest verified staging-branch merge commit is `6eade7f0d3cdd3eadddc83aa8c2745346c124a15`. The latest verified Render live commit remains `4ec7b9747f92be3055112d66269349219b725d6f`; merged staging changes are not assumed deployed. Production remains locked pending all operational, security, privacy and compliance gates.
+Supabase staging database hardening: direct `anon` and `authenticated` access to the public schema and all existing Django-owned tables/sequences/functions has been revoked, and PostgreSQL-owned default grants to those API roles removed. Post-change SQL checks confirmed no direct table grants and no public-schema USAGE; the Supabase issue scan no longer reports API-exposed RLS-disabled tables. RLS remains disabled on the Django tables, so Supabase REST access must remain disabled for these roles until policies are deliberately designed and tested. A fresh backup/restore point is still unverified.
+
+The current staging branch includes PR #150 merge commit `606652e10cb119e4aa65f5b1fb3ba0ca6796f93e`. PR #150's Django CI, Windows local-trial and separate PostgreSQL migration/test workflows all passed. The latest verified Render live commit remains `4ec7b9747f92be3055112d66269349219b725d6f`; merged staging changes are not assumed deployed. All staging startup mutation flags, including `BIZFLOW_HSIS_DEMO_SEED_ON_START`, remain false. No staging seed, migration, password reset, or retention deletion has been run.
+
+Production remains locked pending all operational, security, privacy and compliance gates.
