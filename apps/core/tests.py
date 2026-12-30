@@ -196,3 +196,58 @@ class StagingDemoPasswordResetTests(TestCase):
             self._run_command(password="short")
         user.refresh_from_db()
         self.assertTrue(user.check_password(self.OLD_PASSWORD))
+
+
+
+class NotificationDeliveryTests(TestCase):
+    def setUp(self):
+        self.organization = Organization.objects.create(
+            name="Notification Org",
+            slug="notification-org",
+        )
+        self.recipient = get_user_model().objects.create_user(
+            username="notification-recipient",
+            email="notification@example.com",
+        )
+        from apps.core.models import Notification
+
+        self.notification = Notification.objects.create(
+            organization=self.organization,
+            recipient=self.recipient,
+            event="TEST_EVENT",
+            subject="Test notification",
+            body="Test message",
+        )
+
+    def test_console_backend_does_not_mark_email_as_sent(self):
+        from django.test import override_settings
+        from apps.core.notifications import deliver_notification
+
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.console.EmailBackend",
+            SMTP_CONFIGURED=False,
+        ):
+            deliver_notification(self.notification)
+
+        self.notification.refresh_from_db()
+        self.assertEqual(self.notification.status, "PENDING")
+        self.assertEqual(self.notification.attempts, 0)
+        self.assertIsNone(self.notification.sent_at)
+        self.assertIn("SMTP", self.notification.last_error)
+
+    def test_smtp_backend_marks_email_as_sent_after_success(self):
+        from unittest.mock import patch
+        from django.test import override_settings
+        from apps.core.notifications import deliver_notification
+
+        with override_settings(
+            EMAIL_BACKEND="django.core.mail.backends.smtp.EmailBackend",
+            SMTP_CONFIGURED=True,
+        ), patch("apps.core.notifications.send_mail", return_value=1) as send_mail:
+            deliver_notification(self.notification)
+
+        self.notification.refresh_from_db()
+        self.assertEqual(self.notification.status, "SENT")
+        self.assertEqual(self.notification.attempts, 1)
+        self.assertIsNotNone(self.notification.sent_at)
+        send_mail.assert_called_once()

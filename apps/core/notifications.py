@@ -1,3 +1,4 @@
+from django.conf import settings
 from django.core.mail import send_mail
 from django.utils import timezone
 
@@ -13,6 +14,13 @@ def queue_notification(*, organization, recipient, event, subject, body):
 
 def deliver_notification(notification):
     if notification.status == Notification.Status.SENT:
+        return notification
+    if (
+        settings.EMAIL_BACKEND != "django.core.mail.backends.smtp.EmailBackend"
+        or not getattr(settings, "SMTP_CONFIGURED", False)
+    ):
+        notification.last_error = "SMTP email delivery is not configured."
+        notification.save(update_fields=("last_error", "updated_at"))
         return notification
     try:
         email = getattr(notification.recipient, 'email', '')
