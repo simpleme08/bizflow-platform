@@ -142,7 +142,9 @@ These final items depend on live infrastructure, third-party accounts and organi
 - [x] PR #147 merged: isolated HSIS Manila demo seed command, with production guard, conflict checks and dry-run rollback. No staging seed has been run.
 - [x] PR #148 merged: exact staging environment/host guards and disabled-by-default HSIS seed-on-start control.
 - [x] PR #150 merged: first-login password-change enforcement for new HSIS demo accounts and fallback to the existing staging demo password; Django CI, Windows local trial and PostgreSQL migration/test workflows passed.
-- [ ] Confirm all post-merge staging-head CI workflows pass.
+- [x] PR #153 merged: remove duplicate LeaveType code unique index while preserving field-level uniqueness; Django CI, PostgreSQL migration/tests and Windows local-trial checks passed. Migration has not been applied to staging.
+- [x] PR #152 merged: readiness documentation refresh; Django CI and Windows local-trial checks passed.
+- [ ] Verify latest staging branch head workflows and deployment readiness.
 - [ ] Confirm fresh Supabase staging backup/restore point.
 - [x] Revoke Supabase `anon`/`authenticated` public-schema and table/sequence/function access across the 78 Django-owned tables; remove PostgreSQL-owned default grants to those API roles and verify the post-change grants. RLS policy rollout remains a separate hardening task.
 - [ ] Verify private S3 storage connectivity and staging SMTP delivery.
@@ -152,6 +154,6 @@ These final items depend on live infrastructure, third-party accounts and organi
 
 Supabase staging database hardening: direct `anon` and `authenticated` access to the public schema and all existing Django-owned tables/sequences/functions has been revoked, and PostgreSQL-owned default grants to those API roles removed. Post-change SQL checks confirmed no direct table grants and no public-schema USAGE; the Supabase issue scan no longer reports API-exposed RLS-disabled tables. RLS remains disabled on the Django tables, so Supabase REST access must remain disabled for these roles until policies are deliberately designed and tested. A fresh backup/restore point is still unverified.
 
-The current staging branch includes PR #150 merge commit `606652e10cb119e4aa65f5b1fb3ba0ca6796f93e`. PR #150's Django CI, Windows local-trial and separate PostgreSQL migration/test workflows all passed. The latest verified Render live commit remains `4ec7b9747f92be3055112d66269349219b725d6f`; merged staging changes are not assumed deployed. All staging startup mutation flags, including `BIZFLOW_HSIS_DEMO_SEED_ON_START`, remain false. No staging seed, migration, password reset, or retention deletion has been run.
+The current staging branch includes PR #153 merge commit `99d5ece1cded540c6b9c0f4c481dd0e6d22f6ed8` and PR #152 documentation merge commit `60f3e53782a7146ca1c83879b9011fda365f8ece`. PR #153's Django CI, Windows local-trial and separate PostgreSQL migration/test workflows all passed; PR #152's Django CI and Windows local-trial checks passed. The latest verified Render live commit remains `4ec7b9747f92be3055112d66269349219b725d6f`; merged staging changes are not assumed deployed. All staging startup mutation flags, including `BIZFLOW_HSIS_DEMO_SEED_ON_START`, remain false. No staging seed, migration, password reset, or retention deletion has been run.
 
 Production remains locked pending all operational, security, privacy and compliance gates.
