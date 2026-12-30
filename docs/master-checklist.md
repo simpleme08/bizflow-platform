@@ -144,10 +144,13 @@ These final items depend on live infrastructure, third-party accounts and organi
 - [x] PR #150 merged: first-login password-change enforcement for new HSIS demo accounts and fallback to the existing staging demo password; Django CI, Windows local trial and PostgreSQL migration/test workflows passed.
 - [ ] Confirm all post-merge staging-head CI workflows pass.
 - [ ] Confirm fresh Supabase staging backup/restore point.
+- [x] Revoke Supabase `anon`/`authenticated` public-schema and table/sequence/function access across the 78 Django-owned tables; remove PostgreSQL-owned default grants to those API roles and verify the post-change grants. RLS policy rollout remains a separate hardening task.
 - [ ] Verify private S3 storage connectivity and staging SMTP delivery.
 - [ ] Review migrations, rollback and all staging startup flags before any authorized deployment.
 - [ ] Perform staging browser acceptance after explicit deployment authorization.
 - [ ] Confirm the 90-day GPS retention period with CEO; this is provisional, not permanent policy.
+
+Supabase staging database hardening: direct `anon` and `authenticated` access to the public schema and all existing Django-owned tables/sequences/functions has been revoked, and PostgreSQL-owned default grants to those API roles removed. Post-change SQL checks confirmed no direct table grants and no public-schema USAGE; the Supabase issue scan no longer reports API-exposed RLS-disabled tables. RLS remains disabled on the Django tables, so Supabase REST access must remain disabled for these roles until policies are deliberately designed and tested. A fresh backup/restore point is still unverified.
 
 The current staging branch includes PR #150 merge commit `606652e10cb119e4aa65f5b1fb3ba0ca6796f93e`. PR #150's Django CI, Windows local-trial and separate PostgreSQL migration/test workflows all passed. The latest verified Render live commit remains `4ec7b9747f92be3055112d66269349219b725d6f`; merged staging changes are not assumed deployed. All staging startup mutation flags, including `BIZFLOW_HSIS_DEMO_SEED_ON_START`, remain false. No staging seed, migration, password reset, or retention deletion has been run.
 
