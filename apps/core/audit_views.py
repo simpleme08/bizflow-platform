@@ -30,10 +30,9 @@ def _can_view_audit(membership):
 def _safe_csv_cell(value):
     """Keep untrusted audit values from being interpreted as spreadsheet formulas."""
     value = '' if value is None else str(value)
-    if value.startswith(('\\t', '\\r', '\\n')) or value.lstrip(' \\t\\r\\n').startswith(('=', '+', '-', '@')):
-        return f\"'{value}\"
+    if value.startswith(('\t', '\r', '\n')) or value.lstrip(' \t\r\n').startswith(('=', '+', '-', '@')):
+        return "'" + value
     return value
-
 
 @require_GET
 def audit_api(request):
