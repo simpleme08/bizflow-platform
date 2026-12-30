@@ -226,6 +226,9 @@ class AttendanceCalculatorTests(TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, 'Transaction confirmed')
+        self.assertContains(response, 'id="confirmation-photo"')
+        self.assertContains(response, 'Photo captured and transaction saved')
+        self.assertContains(response, 'photo-check')
         self.assertContains(response, 'Continue to next employee')
         self.assertContains(response, 'showConfirmation(data,value)')
         self.assertContains(response, 'Last transaction:')
