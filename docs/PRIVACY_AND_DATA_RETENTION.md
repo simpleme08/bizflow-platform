@@ -23,6 +23,8 @@ The scheduled maintenance process should:
 3. Queue document-expiry notifications.
 4. Deliver pending notifications with bounded retries.
 
+Archived employee documents become eligible after the configured retention period has elapsed since their last update; this timestamp is the available conservative proxy for the archive date. Set the document's **Retention hold** flag in Django admin to exclude it from automatic deletion while an approved legal hold or other exception applies.
+
 Retention deletion must be treated as a controlled destructive operation. Test the policy on non-production data first and preserve only records that have an approved legal hold or other documented exception.
 
 ## Customer onboarding record

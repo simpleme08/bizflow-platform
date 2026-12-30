@@ -38,6 +38,6 @@ class EmploymentHistoryAdmin(admin.ModelAdmin):
 
 @admin.register(EmployeeDocument)
 class EmployeeDocumentAdmin(admin.ModelAdmin):
-    list_display = ('employee', 'document_type', 'name', 'issued_date', 'expiry_date', 'is_required', 'status')
-    list_filter = ('document_type', 'is_required', 'status')
+    list_display = ('employee', 'document_type', 'name', 'issued_date', 'expiry_date', 'is_required', 'retention_hold', 'status')
+    list_filter = ('document_type', 'is_required', 'retention_hold', 'status')
     search_fields = ('employee__employee_number', 'employee__last_name', 'name')

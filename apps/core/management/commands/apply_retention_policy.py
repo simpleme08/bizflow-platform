@@ -36,8 +36,8 @@ class Command(BaseCommand):
             document_qs = EmployeeDocument.objects.filter(
                 employee__organization=organization,
                 status='ARCHIVED',
-                expiry_date__isnull=False,
-                expiry_date__lt=document_cutoff,
+                retention_hold=False,
+                updated_at__date__lt=document_cutoff,
             )
             document_count = document_qs.count()
             if document_count and not dry_run:
