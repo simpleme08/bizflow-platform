@@ -81,3 +81,22 @@ if os.environ.get("BIZFLOW_STAGING_DEMO_AUDIT_ON_START", "false").lower() == "tr
         logging.getLogger(__name__).error(
             "Staging demo audit flag ignored outside the exact staging service."
         )
+
+# Explicitly opt-in, idempotent HSIS Manila demo tenant seed.
+# Disabled by default; enable only after the staging database backup is confirmed.
+if os.environ.get("BIZFLOW_HSIS_DEMO_SEED_ON_START", "false").lower() == "true":
+    if is_verified_staging_service(
+        os.environ.get("DJANGO_ENV", ""),
+        os.environ.get("RENDER_EXTERNAL_URL", ""),
+    ):
+        from django.core.management import call_command
+        try:
+            call_command("seed_hsis_manila_demo")
+        except Exception:
+            logging.getLogger(__name__).exception(
+                "HSIS Manila demo seed failed; web startup will continue."
+            )
+    else:
+        logging.getLogger(__name__).error(
+            "HSIS Manila demo seed flag ignored outside the exact staging service."
+        )
