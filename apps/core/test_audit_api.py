@@ -39,7 +39,7 @@ class AuditApiTests(TestCase):
             organization=self.org,
             actor=self.user,
             action='=HYPERLINK("https://example.invalid","open")',
-            entity_type='\\v=HYPERLINK("https://example.invalid","open")',
+            entity_type='\v=HYPERLINK("https://example.invalid","open")',
             entity_id='  +SUM(1,1)',
             details={'ok': True},
         )
@@ -49,7 +49,7 @@ class AuditApiTests(TestCase):
         self.assertEqual(response.status_code, 200)
         rows = list(csv.reader(io.StringIO(response.content.decode(), newline='')))
         self.assertTrue(rows[1][1].startswith("'=HYPERLINK"))
-        self.assertTrue(rows[1][2].startswith("'\\v=HYPERLINK"))
+        self.assertTrue(rows[1][2].startswith("'\v=HYPERLINK"))
         self.assertTrue(rows[1][3].startswith("'  +SUM"))
 
     def test_audit_csv_export_is_not_cached(self):
