@@ -129,19 +129,19 @@ class StagingDemoPasswordResetTests(TestCase):
     DEMO_PASSWORD = "StagingDemo!2026"
     OLD_PASSWORD = "PreviousDemo!2026"
 
-    def _run_command(self, host=None, password=DEMO_PASSWORD):
+    def _run_command(self, host=None, password=DEMO_PASSWORD, environment="staging"):
         import os
         from unittest.mock import patch
         from django.test import override_settings
         from django.core.management import call_command
 
         with patch.dict(os.environ, {
-            "DJANGO_ENV": "production",
+            "DJANGO_ENV": environment,
             "RENDER_EXTERNAL_URL": f"https://{host or self.STAGING_HOST}",
             "BIZFLOW_DEMO_PASSWORD": password,
         }, clear=False):
             with override_settings(
-                ENVIRONMENT="production",
+                ENVIRONMENT=environment,
                 ALLOWED_HOSTS=[self.STAGING_HOST],
             ):
                 call_command("reset_staging_demo_passwords")
@@ -163,6 +163,17 @@ class StagingDemoPasswordResetTests(TestCase):
         self.assertFalse(inactive.check_password(self.DEMO_PASSWORD))
         self.assertTrue(inactive.check_password(self.OLD_PASSWORD))
         self.assertTrue(unrelated.check_password(self.OLD_PASSWORD))
+
+    def test_refuses_to_run_when_environment_is_production(self):
+        from django.core.management.base import CommandError
+
+        user = get_user_model().objects.create_user(
+            username="demo_hr", password=self.OLD_PASSWORD
+        )
+        with self.assertRaises(CommandError):
+            self._run_command(environment="production")
+        user.refresh_from_db()
+        self.assertTrue(user.check_password(self.OLD_PASSWORD))
 
     def test_refuses_to_run_outside_exact_staging_hostname(self):
         from django.core.management.base import CommandError
