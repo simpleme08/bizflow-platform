@@ -1,10 +1,11 @@
 import os
-from urllib.parse import urlparse
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+
+from config.environment import is_verified_staging_service
 
 
 class Command(BaseCommand):
@@ -13,7 +14,6 @@ class Command(BaseCommand):
         "verified staging service. Does not create or reactivate accounts."
     )
 
-    STAGING_HOST = "bizflow-hris-staging.onrender.com"
     DEMO_USERNAMES = (
         "demo_hr",
         "demo_sme",
@@ -31,14 +31,12 @@ class Command(BaseCommand):
     )
 
     def handle(self, *args, **options):
-        external_host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
         allowed_hosts = set(getattr(settings, "ALLOWED_HOSTS", ()))
 
-        if (
-            getattr(settings, "ENVIRONMENT", "") != "production"
-            or os.environ.get("DJANGO_ENV", "").lower() != "production"
-            or external_host != self.STAGING_HOST
-            or self.STAGING_HOST not in allowed_hosts
+        if not is_verified_staging_service(
+            getattr(settings, "ENVIRONMENT", ""),
+            os.environ.get("RENDER_EXTERNAL_URL", ""),
+            allowed_hosts,
         ):
             raise CommandError(
                 "Refusing password repair: this is not the verified BizFlow staging service."

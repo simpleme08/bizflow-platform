@@ -1,9 +1,10 @@
 import os
-from urllib.parse import urlparse
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
+
+from config.environment import is_verified_staging_service
 
 from apps.employees.models import Employee
 from apps.organization.models import Organization, OrganizationMembership
@@ -21,11 +22,10 @@ class Command(BaseCommand):
     help = "Read-only audit of BizFlow staging demo accounts and synthetic data."
 
     def handle(self, *args, **options):
-        host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
-        if (
-            getattr(settings, "ENVIRONMENT", "") != "production"
-            or os.environ.get("DJANGO_ENV", "").lower() != "production"
-            or host != "bizflow-hris-staging.onrender.com"
+        if not is_verified_staging_service(
+            getattr(settings, "ENVIRONMENT", ""),
+            os.environ.get("RENDER_EXTERNAL_URL", ""),
+            getattr(settings, "ALLOWED_HOSTS", ()),
         ):
             raise CommandError("This audit is restricted to the BizFlow staging service.")
 

@@ -1,10 +1,11 @@
 import os
-from urllib.parse import urlparse
 
 from django.conf import settings
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
+
+from config.environment import is_verified_staging_service
 
 from apps.attendance.models import AttendanceRecord
 from apps.employees.models import Employee
@@ -24,11 +25,12 @@ class Command(BaseCommand):
 
     @transaction.atomic
     def handle(self, *args, **options):
-        host = urlparse(os.environ.get("RENDER_EXTERNAL_URL", "")).hostname
         if (
-            getattr(settings, "ENVIRONMENT", "").lower() != "production"
-            or os.environ.get("DJANGO_ENV", "").lower() != "production"
-            or host != "bizflow-hris-staging.onrender.com"
+            not is_verified_staging_service(
+                getattr(settings, "ENVIRONMENT", ""),
+                os.environ.get("RENDER_EXTERNAL_URL", ""),
+                getattr(settings, "ALLOWED_HOSTS", ()),
+            )
             or os.environ.get("BIZFLOW_STAGING_DEMO_DATA_SEED_ON_START", "").lower() != "true"
         ):
             raise CommandError("Demo data seeding is restricted to the explicitly enabled BizFlow staging service.")
