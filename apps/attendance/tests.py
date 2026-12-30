@@ -229,6 +229,9 @@ class AttendanceCalculatorTests(TestCase):
         self.assertContains(response, 'Continue to next employee')
         self.assertContains(response, 'showConfirmation(data,value)')
         self.assertContains(response, 'Last transaction:')
+        self.assertContains(response, 'id="clock-date"')
+        self.assertContains(response, 'id="clock-auth-date"')
+        self.assertContains(response, 'weekday:\'long\'')
         self.assertContains(response, "timeZone:'Asia/Manila'")
 
     def test_clock_in_does_not_store_location_when_geofencing_is_disabled(self):
