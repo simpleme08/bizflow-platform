@@ -48,3 +48,45 @@ class RetentionCommandTests(TestCase):
         call_command('apply_retention_policy')
         self.assertFalse(AuditEvent.objects.filter(pk=event.pk).exists())
         self.assertFalse(EmployeeDocument.objects.filter(pk=document.pk).exists())
+
+    def test_archived_document_without_expiry_is_purged_after_retention_age(self):
+        document = EmployeeDocument.objects.create(
+            employee=self.employee,
+            document_type='Certificate',
+            name='Non-expiring certificate',
+            status='ARCHIVED',
+        )
+        old = timezone.now() - timedelta(days=3)
+        EmployeeDocument.objects.filter(pk=document.pk).update(updated_at=old)
+
+        call_command('apply_retention_policy')
+
+        self.assertFalse(EmployeeDocument.objects.filter(pk=document.pk).exists())
+
+    def test_active_document_is_not_purged_even_when_old(self):
+        document = EmployeeDocument.objects.create(
+            employee=self.employee,
+            document_type='Certificate',
+            name='Active certificate',
+            status='ACTIVE',
+        )
+        old = timezone.now() - timedelta(days=3)
+        EmployeeDocument.objects.filter(pk=document.pk).update(updated_at=old)
+
+        call_command('apply_retention_policy')
+
+        self.assertTrue(EmployeeDocument.objects.filter(pk=document.pk).exists())
+
+    def test_archived_document_retention_dry_run_does_not_delete(self):
+        document = EmployeeDocument.objects.create(
+            employee=self.employee,
+            document_type='Certificate',
+            name='Dry-run certificate',
+            status='ARCHIVED',
+        )
+        old = timezone.now() - timedelta(days=3)
+        EmployeeDocument.objects.filter(pk=document.pk).update(updated_at=old)
+
+        call_command('apply_retention_policy', '--dry-run')
+
+        self.assertTrue(EmployeeDocument.objects.filter(pk=document.pk).exists())
