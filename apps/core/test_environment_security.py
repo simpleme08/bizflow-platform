@@ -47,3 +47,44 @@ class EnvironmentSecurityDefaultsTests(SimpleTestCase):
         from config.environment import should_use_database_url
 
         self.assertFalse(should_use_database_url("postgresql", ""))
+
+    def test_staging_service_guard_accepts_only_the_exact_staging_host(self):
+        from config.environment import is_verified_staging_service
+
+        self.assertTrue(
+            is_verified_staging_service(
+                "staging",
+                "https://bizflow-hris-staging.onrender.com",
+            )
+        )
+
+    def test_staging_service_guard_rejects_production_environment(self):
+        from config.environment import is_verified_staging_service
+
+        self.assertFalse(
+            is_verified_staging_service(
+                "production",
+                "https://bizflow-hris-staging.onrender.com",
+            )
+        )
+
+    def test_staging_service_guard_rejects_non_staging_hosts(self):
+        from config.environment import is_verified_staging_service
+
+        self.assertFalse(
+            is_verified_staging_service("staging", "https://example.onrender.com")
+        )
+        self.assertFalse(
+            is_verified_staging_service("staging", "not-a-valid-url")
+        )
+
+    def test_staging_service_guard_checks_allowed_hosts_when_supplied(self):
+        from config.environment import is_verified_staging_service
+
+        self.assertFalse(
+            is_verified_staging_service(
+                "staging",
+                "https://bizflow-hris-staging.onrender.com",
+                allowed_hosts=("other.onrender.com",),
+            )
+        )
