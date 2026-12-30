@@ -91,3 +91,18 @@ class RetentionCommandTests(TestCase):
         call_command('apply_retention_policy', '--dry-run')
 
         self.assertTrue(EmployeeDocument.objects.filter(pk=document.pk).exists())
+
+    def test_archived_document_on_legal_hold_is_never_purged(self):
+        document = EmployeeDocument.objects.create(
+            employee=self.employee,
+            document_type='Contract',
+            name='Held contract',
+            status='ARCHIVED',
+            retention_hold=True,
+        )
+        old = timezone.now() - timedelta(days=4000)
+        EmployeeDocument.objects.filter(pk=document.pk).update(updated_at=old)
+
+        call_command('apply_retention_policy')
+
+        self.assertTrue(EmployeeDocument.objects.filter(pk=document.pk).exists())
