@@ -1,5 +1,6 @@
 from django.contrib.auth.models import User
 from django.core.exceptions import ValidationError
+from django.db import IntegrityError
 from django.test import TestCase, Client
 from unittest.mock import patch
 
@@ -20,6 +21,10 @@ class LeaveLifecycleIntegrationTests(TestCase):
         self.leave_type = LeaveType.objects.create(code='VL', name='Vacation Leave', annual_credits=10)
         EmployeeLeaveBalance.objects.create(employee=self.employee, leave_type=self.leave_type, year=2026, credits=10)
         self.client.login(username='employee', password='Pass12345!')
+
+    def test_leave_type_code_remains_unique(self):
+        with self.assertRaises(IntegrityError):
+            LeaveType.objects.create(code='VL', name='Duplicate Vacation Leave')
 
     def test_suspended_employee_cannot_submit_leave(self):
         self.employee.status = Employee.Status.SUSPENDED

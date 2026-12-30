@@ -16,9 +16,6 @@ class LeaveType(BaseModel):
 	is_paid = models.BooleanField(default=True)
 	is_active = models.BooleanField(default=True)
 
-	class Meta:
-		constraints = [models.UniqueConstraint(fields=('code',), name='unique_leave_type_code')]
-
 	def __str__(self):
 		return f'{self.code} - {self.name}'
 
