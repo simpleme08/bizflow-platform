@@ -47,6 +47,7 @@ class AuditApiTests(TestCase):
         rows = response.content.decode().splitlines()
         self.assertIn("'=HYPERLINK", rows[1])
         self.assertIn("'  +SUM", rows[1])
+        self.assertIn("'\\v=HYPERLINK", rows[1])
 
     def test_audit_csv_export_is_not_cached(self):
         response = self.client.get('/api/audit/?format=csv')
