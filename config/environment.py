@@ -1,5 +1,7 @@
 """Environment-specific secure defaults for BizFlow deployments."""
 
+from urllib.parse import urlparse
+
 SECURE_ENVIRONMENTS = frozenset({"staging", "production"})
 
 
@@ -27,12 +29,13 @@ def should_use_database_url(db_engine, database_url):
 
 def is_verified_staging_service(environment, external_url, allowed_hosts=None):
     """Return true only for the explicitly configured BizFlow staging service."""
-    from urllib.parse import urlparse
-
     if (environment or "").strip().lower() != "staging":
         return False
 
     host = urlparse((external_url or "").strip()).hostname
+    if urlparse((external_url or "").strip()).scheme != "https":
+        return False
+
     if host != "bizflow-hris-staging.onrender.com":
         return False
 
