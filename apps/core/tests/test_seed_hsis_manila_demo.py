@@ -5,6 +5,8 @@ from django.core.management import call_command, CommandError
 from django.test import TestCase
 from django.utils import timezone
 
+from apps.accounts.models import AccountSecurity
+
 from apps.attendance.models import AttendanceRecord
 from apps.employees.models import Employee
 from apps.leave.models import EmployeeLeaveBalance, LeaveApplication
@@ -48,12 +50,38 @@ class SeedHsisManilaDemoTests(TestCase):
         )
         self.assertEqual(statuses, {"PENDING", "APPROVED", "REJECTED"})
 
+    def test_uses_existing_staging_demo_password_when_hsis_password_is_unset(self):
+        with patch.dict(
+            "os.environ",
+            {
+                "BIZFLOW_HSIS_DEMO_PASSWORD": "",
+                "BIZFLOW_DEMO_PASSWORD": self.password,
+            },
+        ):
+            self.seed()
+
+        owner = get_user_model().objects.get(username="hsi_manila_owner")
+        self.assertTrue(owner.check_password(self.password))
+        self.assertTrue(owner.account_security.force_password_change)
+
+    def test_new_demo_accounts_require_password_change_on_first_login(self):
+        self.seed()
+
+        owner = get_user_model().objects.get(username="hsi_manila_owner")
+        employee = get_user_model().objects.get(username="hsi_manila_agent_01")
+
+        self.assertTrue(owner.account_security.force_password_change)
+        self.assertTrue(employee.account_security.force_password_change)
+
     def test_repeat_run_is_idempotent_and_does_not_reset_existing_passwords(self):
         self.seed()
         org = Organization.objects.get(slug="high-speed-internet-support")
         user = get_user_model().objects.get(username="hsi_manila_agent_01")
         user.set_password("ManuallyChanged-Password-2026!")
         user.save(update_fields=["password"])
+        security = AccountSecurity.objects.get(user=user)
+        security.force_password_change = False
+        security.save(update_fields=["force_password_change"])
 
         before = {
             "employees": Employee.objects.filter(organization=org).count(),
@@ -75,6 +103,8 @@ class SeedHsisManilaDemoTests(TestCase):
         }
         self.assertEqual(after, before)
         self.assertTrue(user.check_password("ManuallyChanged-Password-2026!"))
+        security.refresh_from_db()
+        self.assertFalse(security.force_password_change)
 
     def test_dry_run_rolls_back_all_created_records(self):
         call_command("seed_hsis_manila_demo", dry_run=True, verbosity=0)
