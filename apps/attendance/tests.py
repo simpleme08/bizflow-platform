@@ -217,8 +217,8 @@ class AttendanceCalculatorTests(TestCase):
         state = response.json()
         self.assertEqual(state['last_action'], 'CLOCKED_OUT')
         self.assertEqual(state['last_transaction_date'], previous_day.isoformat())
-        self.assertEqual(state['last_transaction_time_in'], record.time_in.isoformat())
-        self.assertEqual(state['last_transaction_time_out'], record.time_out.isoformat())
+        self.assertEqual(datetime.fromisoformat(state['last_transaction_time_in']), record.time_in)
+        self.assertEqual(datetime.fromisoformat(state['last_transaction_time_out']), record.time_out)
         self.assertTrue(state['can_clock_in'])
 
     def test_clock_page_requires_confirmation_before_returning_to_employee_login(self):
