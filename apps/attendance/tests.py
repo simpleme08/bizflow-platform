@@ -230,7 +230,7 @@ class AttendanceCalculatorTests(TestCase):
         self.assertContains(response, 'Photo captured and transaction saved')
         self.assertContains(response, 'photo-check')
         self.assertContains(response, 'Continue to next employee')
-        self.assertContains(response, 'showConfirmation(data,value)')
+        self.assertContains(response, 'showConfirmation(data,value,capturedPhoto)')
         self.assertContains(response, 'Last transaction:')
         self.assertContains(response, 'id="clock-date"')
         self.assertContains(response, 'id="clock-auth-date"')
