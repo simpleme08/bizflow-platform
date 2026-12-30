@@ -77,6 +77,9 @@ class EnvironmentSecurityDefaultsTests(SimpleTestCase):
         self.assertFalse(
             is_verified_staging_service("staging", "not-a-valid-url")
         )
+        self.assertFalse(
+            is_verified_staging_service("staging", "http://bizflow-hris-staging.onrender.com")
+        )
 
     def test_staging_service_guard_checks_allowed_hosts_when_supplied(self):
         from config.environment import is_verified_staging_service
