@@ -88,10 +88,10 @@ class Command(BaseCommand):
         if getattr(settings, "ENVIRONMENT", "").lower() == "production":
             raise CommandError("HSIS demo seeding is disabled in production.")
 
-        password = os.environ.get("BIZFLOW_HSIS_DEMO_PASSWORD", "")
+        password = os.environ.get("BIZFLOW_HSIS_DEMO_PASSWORD") or os.environ.get("BIZFLOW_DEMO_PASSWORD", "")
         if len(password) < 12:
             raise CommandError(
-                "Set BIZFLOW_HSIS_DEMO_PASSWORD to a value at least 12 characters long. "
+                "Set BIZFLOW_HSIS_DEMO_PASSWORD or BIZFLOW_DEMO_PASSWORD to a value at least 12 characters long. "
                 "The command never prints or resets passwords."
             )
 
