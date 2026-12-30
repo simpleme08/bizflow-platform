@@ -23,3 +23,20 @@ def security_defaults(environment):
 def should_use_database_url(db_engine, database_url):
     """Honor an explicit SQLite choice even when a hosted DATABASE_URL leaks into the local shell."""
     return bool(database_url) and (db_engine or "").strip().lower() != "sqlite"
+
+
+def is_verified_staging_service(environment, external_url, allowed_hosts=None):
+    """Return true only for the explicitly configured BizFlow staging service."""
+    from urllib.parse import urlparse
+
+    if (environment or "").strip().lower() != "staging":
+        return False
+
+    host = urlparse((external_url or "").strip()).hostname
+    if host != "bizflow-hris-staging.onrender.com":
+        return False
+
+    if allowed_hosts is not None and host not in set(allowed_hosts):
+        return False
+
+    return True
