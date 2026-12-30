@@ -36,6 +36,7 @@ class Command(BaseCommand):
             document_qs = EmployeeDocument.objects.filter(
                 employee__organization=organization,
                 status='ARCHIVED',
+                retention_hold=False,
                 updated_at__date__lt=document_cutoff,
             )
             document_count = document_qs.count()
