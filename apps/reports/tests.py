@@ -143,6 +143,17 @@ class ReportsLeaveDateRangeTests(TestCase):
             'overtime_minutes': 15,
         })
 
+    def test_sme_without_payroll_permission_does_not_receive_payroll_metrics(self):
+        membership = self.organization.memberships.get(user=self.user)
+        membership.role = OrganizationMembership.Role.SME
+        membership.save(update_fields=("role", "updated_at"))
+
+        response = self.client.get("/api/reports/")
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("payroll", response.json())
+        self.assertNotIn("payroll_review_or_blocked_periods", response.json()["exceptions"])
+
     def test_employee_without_report_permission_is_denied(self):
         membership = self.organization.memberships.get(user=self.user)
         membership.role = OrganizationMembership.Role.EMPLOYEE
