@@ -72,9 +72,8 @@ def reports_api(request):
     )
     open_punches = attendance.filter(time_in__isnull=False, time_out__isnull=True).count()
     cover_or_unscheduled = attendance.filter(clock_in_mode__in=(AttendanceRecord.ClockInMode.COVER, AttendanceRecord.ClockInMode.UNSCHEDULED)).count()
-    payroll_exceptions = periods.filter(confidence_status__in=('REVIEW', 'BLOCKED')).count()
-    billing_exception = organization.subscription_status in ('PAST_DUE', 'CANCELED')
-    return JsonResponse({
+
+    response_data = {
         'date': today.isoformat(),
         'filters': {'start': start_date.isoformat() if start_date else None, 'end': end_date.isoformat() if end_date else None},
         'attendance': {
@@ -89,15 +88,25 @@ def reports_api(request):
             'pending': leave.filter(status=LeaveApplication.Status.PENDING).count(),
             'approved': leave.filter(status=LeaveApplication.Status.APPROVED).count(),
         },
-        'payroll': {
-            'total_records': payroll.count(),
-            'approved': payroll.filter(status=PayrollRecord.Status.APPROVED).count(),
-            'paid': payroll.filter(status=PayrollRecord.Status.PAID).count(),
-        },
         'exceptions': {
             'open_attendance_punches': open_punches,
             'cover_or_unscheduled_attendance': cover_or_unscheduled,
-            'payroll_review_or_blocked_periods': payroll_exceptions,
-            'billing_attention_required': billing_exception,
         },
-    })
+    }
+
+    if membership.has_permission('view_payroll'):
+        response_data['payroll'] = {
+            'total_records': payroll.count(),
+            'approved': payroll.filter(status=PayrollRecord.Status.APPROVED).count(),
+            'paid': payroll.filter(status=PayrollRecord.Status.PAID).count(),
+        }
+        response_data['exceptions']['payroll_review_or_blocked_periods'] = periods.filter(
+            confidence_status__in=('REVIEW', 'BLOCKED')
+        ).count()
+
+    if membership.has_permission('manage_organization'):
+        response_data['exceptions']['billing_attention_required'] = (
+            organization.subscription_status in ('PAST_DUE', 'CANCELED')
+        )
+
+    return JsonResponse(response_data)
